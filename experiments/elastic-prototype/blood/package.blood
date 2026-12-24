@@ -1,0 +1,5 @@
+Package {
+    name: "elastic-blood"
+    src: "."
+    entry: "exp.elastic.main"
+}

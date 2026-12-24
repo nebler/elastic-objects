@@ -1,0 +1,115 @@
+/// Elastic-object kernel in Blood: Merge-class ops (pure, `needs {}`) fan out over
+/// N parallel partial-state replicas via par_map, deltas are folded, and each
+/// Exclusive op runs serially on the folded state (a fence). Verified against a
+/// sequential reference.
+namespace exp.elastic;
+
+priv const K: u64 = 1024
+priv const WORK: u64 = 700
+
+@derive(Copy)
+priv struct Shard { priv first: u64, priv count: u64 }
+
+@overflow(wrap)
+priv fn burn(seed: u64) -> u64 {
+    let x = seed
+    for j in 0..WORK {
+        x = x * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407 + (j & 0)
+        x = x ^ (x >> 29)
+    }
+    x
+}
+
+@overflow(wrap)
+priv fn key_of(i: u64) -> u64 {
+    let b = std.rand.splitmix_mix(i + 1)
+    if (b & 1) == 0 { 0 } else { (b >> 8) % K }
+}
+
+@overflow(wrap)
+priv fn amt_of(i: u64) -> i64 { ((std.rand.splitmix_mix(i + 7) % 10) + 1).to_i64() }
+
+@overflow(wrap)
+priv fn is_excl(i: u64, pct: u64) -> bool { std.rand.splitmix_mix(i + 3) % 100 < pct }
+
+/// Merge-class handler: no `needs`, owns its partial state, so the runtime may
+/// run it on any replica. (Commutativity of `+` is our claim, not the compiler's.)
+priv fn merge_delta(s: Shard) -> Vec<i64> {
+    let d: Vec<i64> = [0 for j in 0..K]
+    for i in s.first..s.first + s.count {
+        let h = burn(i)
+        let k = key_of(i)
+        d[k] = d[k] + amt_of(i)
+        if h == 7 { d[k] = d[k] + 1 }
+    }
+    d
+}
+
+/// Exclusive-class handler: conditional on current state, must see every prior op.
+priv fn excl(mut st: Vec<i64>, i: u64) {
+    let h = burn(i)
+    let k = key_of(i)
+    let a = amt_of(i) * 2
+    if st[k] >= a { st[k] = st[k] - a }
+    if h == 7 { st[k] = st[k] + 1 }
+}
+
+priv fn sequential(m: u64, pct: u64) -> Vec<i64> {
+    let st: Vec<i64> = [1000 for j in 0..K]
+    for i in 0..m {
+        if is_excl(i, pct) {
+            excl(mut st, i)
+        } else {
+            let h = burn(i)
+            let k = key_of(i)
+            st[k] = st[k] + amt_of(i)
+            if h == 7 { st[k] = st[k] + 1 }
+        }
+    }
+    st
+}
+
+priv fn elastic(m: u64, pct: u64, width: u64) -> Vec<i64> needs { std.tasks.Tasks } {
+    let st: Vec<i64> = [1000 for j in 0..K]
+    let start: u64 = 0
+    for i in 0..m + 1 {
+        if i == m || is_excl(i, pct) {
+            let n = i - start
+            if n > 0 {
+                let per = (n + width - 1) / width
+                let shards: Vec<Shard> = []
+                let f = start
+                while f < i {
+                    let c = std.num.min(per, i - f)
+                    shards.push(Shard { first: f, count: c })
+                    f += c
+                }
+                let parts = std.tasks.par_map(shards.view_of(), merge_delta)
+                for p in parts {
+                    for k in 0..K { st[k] = st[k] + p[k] }
+                }
+            }
+            if i < m { excl(mut st, i) }
+            start = i + 1
+        }
+    }
+    st
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let m = (std.sys.Env.var("M") ?? "200000").parse_u64() ?? return 2
+        let pct = (std.sys.Env.var("PCT") ?? "0").parse_u64() ?? return 2
+        let width = std.tasks.Tasks.width()
+        let t0 = std.perf.now_ns()
+        let a = sequential(m, pct)
+        let t1 = std.perf.now_ns()
+        let b = elastic(m, pct, width)
+        let t2 = std.perf.now_ns()
+        let same = a.view_of().eq(b.view_of())
+        let seq_rate = m * 1_000_000_000 / (t1 - t0)
+        let ela_rate = m * 1_000_000_000 / (t2 - t1)
+        std.sys.Stdio.eprintln("blood width=$width m=$m excl_pct=$pct seq_ops_s=$seq_rate elastic_ops_s=$ela_rate equal=$same")
+        if same { 0 } else { 1 }
+    }
+}

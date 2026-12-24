@@ -1,0 +1,10 @@
+blood-src-download/
+.venv/
+target/
+.blood/
+node_modules/
+dist/
+.astro/
+.wrangler/
+.DS_Store
+experiments/elastic-prototype/blood/elastic-blood

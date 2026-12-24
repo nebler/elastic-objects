@@ -1,0 +1,10 @@
+ 2:00  up 1 day, 11:25, 2 users, load averages: 30.40 31.74 26.51
+blood width=1 m=200000 excl_pct=0 seq_ops_s=55864 elastic_ops_s=60395 equal=true
+blood width=8 m=200000 excl_pct=0 seq_ops_s=71476 elastic_ops_s=432798 equal=true
+blood width=1 m=200000 excl_pct=1 seq_ops_s=77229 elastic_ops_s=127755 equal=true
+blood width=8 m=200000 excl_pct=1 seq_ops_s=97171 elastic_ops_s=150488 equal=true
+blood width=1 m=200000 excl_pct=10 seq_ops_s=69129 elastic_ops_s=41354 equal=true
+blood width=8 m=200000 excl_pct=10 seq_ops_s=52113 elastic_ops_s=33957 equal=true
+blood width=1 m=200000 excl_pct=50 seq_ops_s=67521 elastic_ops_s=46362 equal=true
+blood width=8 m=200000 excl_pct=50 seq_ops_s=74050 elastic_ops_s=27749 equal=true
+ 2:01  up 1 day, 11:26, 2 users, load averages: 39.02 33.80 27.59

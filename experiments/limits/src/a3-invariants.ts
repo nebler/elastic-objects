@@ -1,5 +1,5 @@
 /** Axis 3: which invariants can escrow keep, which need the leader, which need a transaction across objects? */
-import { defineElastic, lattice } from "@rt/define.js";
+import { defineCore, lattice } from "@rt/define.js"; // the engine, not the public API: these objects include mistakes that the typed API refuses
 import { save, table } from "./util.js";
 import { LimitWorld, REGIONS, UNIFORM, load, pct, r1 } from "./world.js";
 
@@ -7,7 +7,7 @@ const SEEDS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 /** Seats, at most one per user. `buy` checks the local copy (wrong); `book` asks the leader (right). */
 export interface Book { rows: Record<string, string> }
-export const Booking = defineElastic<Book, { seats: number }>({
+export const Booking = defineCore<Book, { seats: number }>({
   name: "Booking",
   state: () => ({ rows: {} }),
   join: (a, b) => (lattice.union(a.rows, b.rows), a),
@@ -31,7 +31,7 @@ export const Booking = defineElastic<Book, { seats: number }>({
 /** Unique names, and children that must have a parent. */
 export interface Names { own: Record<string, string>; dead: Record<string, 1>; kids: Record<string, string> }
 const n0 = (): Names => ({ own: {}, dead: {}, kids: {} });
-export const Registry = defineElastic<Names>({
+export const Registry = defineCore<Names>({
   name: "Registry",
   state: n0,
   join: (a, b) => {
@@ -55,7 +55,7 @@ export const Registry = defineElastic<Names>({
 /** Account balances as per-op ledger entries. */
 export interface Bank { log: Record<string, [acct: string, amount: number]> }
 const bal = (s: Bank, a: string) => Object.values(s.log).reduce((x, [k, v]) => x + (k === a ? v : 0), 0);
-export const Accounts = (name: string) => defineElastic<Bank, { open: Record<string, number> }>({
+export const Accounts = (name: string) => defineCore<Bank, { open: Record<string, number> }>({
   name,
   state: () => ({ log: {} }),
   init: (p) => ({ log: Object.fromEntries(Object.entries(p.open).map(([k, v]) => [`open-${k}`, [k, v] as [string, number]])) }),
@@ -73,7 +73,7 @@ export const Accounts = (name: string) => defineElastic<Bank, { open: Record<str
 
 /** Exclusive op that decides on a merge-class count. */
 export interface Poll { votes: Record<string, number>; closedAt: number }
-export const Poll = defineElastic<Poll>({
+export const Poll = defineCore<Poll>({
   name: "Poll",
   state: () => ({ votes: {}, closedAt: 0 }),
   join: (a, b) => ((a.closedAt = Math.max(a.closedAt, b.closedAt)), lattice.maxMap(a.votes, b.votes), a),
@@ -93,7 +93,7 @@ async function world(def: any, params: any, seed: number, opts = {}) {
   const w = new LimitWorld(def, { seed, ...opts });
   await w.run(async () => {
     await w.client.reset(params);
-    const read = Object.keys(def.read)[0]!;
+    const read = Object.keys(def.spec.read)[0]!;
     await load(w, { ms: 2000, rate: 200, weights: UNIFORM, pick: () => ({ op: read, args: { name: "?" } }) });
   });
   return w;

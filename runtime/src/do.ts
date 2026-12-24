@@ -9,13 +9,15 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
 import { coalescingClock, realClock } from "./core/clock.js";
 import { ElasticClient } from "./core/client.js";
-import type { ElasticDef } from "./core/define.js";
+import type { Elastic, Methods } from "./core/elastic.js";
 import { ElasticError } from "./core/errors.js";
+import type { Shape } from "./core/fields.js";
 import type { Secret } from "./core/envelope.js";
 import { CHECKPOINT } from "./core/journal.js";
 import { type ElasticNode, createNode } from "./core/host.js";
 import { type Config, type DeepPartial, type Net, names, withConfig } from "./core/node.js";
 import { LOCATION_HINTS, Latency, type LatencyOptions } from "./core/regions.js";
+import { type Client, typedClient } from "./core/typed.js";
 
 export interface RuntimeOptions {
   config?: DeepPartial<Config>;
@@ -74,7 +76,7 @@ export class DoNet implements Net {
  * bind it in wrangler config, e.g. `export const TicketSaleDO = elasticObject(TicketSale, "ELASTIC")`.
  */
 export function elasticObject(
-  def: ElasticDef,
+  def: Pick<Elastic, "core">,
   binding: string,
   options: (env: any) => RuntimeOptions = () => ({}),
 ) {
@@ -111,7 +113,7 @@ export function elasticObject(
         },
         // Memory is ahead of the disk: restart this object from storage.
         fatal: (e) => this.ctx.abort(e.message),
-        def,
+        def: def.core,
         net: new DoNet(this.env[binding], latency, config.locationHints),
         clock: this.clock,
         rand: Math.random,
@@ -217,13 +219,21 @@ async function writeAtomically(storage: DurableObjectStorage, rows: Record<strin
 }
 
 /**
- * A router for use inside a Worker. Keep one per isolate so the topology
- * cache is shared; it never shares I/O objects between requests. `.get(id)`
- * gives the router of one object among many.
+ * The typed client for use inside a Worker. Keep one per isolate, so that what
+ * it learns about where objects live is shared; it never shares I/O objects
+ * between requests.
+ *
+ *   const sales = elasticClient(TicketSale, env.TICKETS);
+ *   await sales.get("show-7", { region: "eu" }).buy({ userId: "ann" });
  */
-export function elasticClient(def: ElasticDef, ns: DurableObjectNamespace<any>, opts: RuntimeOptions = {}) {
+export function elasticClient<S extends Shape, P, M extends Methods>(def: Elastic<S, P, M>, ns: DurableObjectNamespace<any>, opts: RuntimeOptions = {}): Client<S, P, M> {
+  return typedClient(def, elasticRouter(def, ns, opts));
+}
+
+/** The untyped router under it. Not exported from the package. */
+export function elasticRouter(def: Pick<Elastic, "core">, ns: DurableObjectNamespace<any>, opts: RuntimeOptions = {}): ElasticClient {
   const config = withConfig(opts.config);
   const latency = new Latency(opts.latency);
   const net = new DoNet(ns, latency, config.locationHints, false);
-  return new ElasticClient({ def, net, clock: realClock, rand: Math.random, latency, config, secret: opts.secret, background: (p) => waitUntil(p) });
+  return new ElasticClient({ def: def.core, net, clock: realClock, rand: Math.random, latency, config, secret: opts.secret, background: (p) => waitUntil(p) });
 }

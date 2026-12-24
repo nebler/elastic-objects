@@ -3,9 +3,9 @@ import { VirtualCpu } from "./cpu.js";
 import type { Ctx } from "./define.js";
 import { DurableNode } from "./durable.js";
 import { ElasticError, type Failure, failure, failureOf } from "./errors.js";
-import { MAX_TAKE, quantity } from "./escrow.js";
+import { type Purse, type Short, Till } from "./escrow.js";
 import { RateMeter } from "./events.js";
-import { detach, readonly } from "./guard.js";
+import { detach } from "./guard.js";
 import { KeyTable, type KeyEntry, type KeyRecord, fingerprint, replay } from "./keys.js";
 import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, names } from "./node.js";
 
@@ -63,29 +63,41 @@ export abstract class Replica extends DurableNode {
     const { stale, sync } = this.age();
     const at = { stalenessMs: Math.min(STALE_UNKNOWN, stale), sinceSyncMs: Math.min(STALE_UNKNOWN, sync) };
     try {
-      const value = this.deps.def.read![req.op]!(readonly(this.state), req.args, { ...this.ctx(req), ...at });
+      const value = this.deps.def.read(req.op, this.state, req.args, { ...this.ctx(req), ...at });
       return { ok: true, value: detach(settled(value, req.op), false), ...at, served: this.name };
     } catch (e) {
       return this.threw(e);
     }
   }
 
+  /** The tokens a method that runs here may use. */
+  protected abstract purse(): Purse;
+  /** Move what a finished run took and put. Runs in the same step as `applyDelta`, so one journal row holds both. */
+  protected abstract settle(till: Till, req: OpRequest): void;
+
   /**
    * Run one method as a transaction. Everything that can fail happens first,
    * on copies: the handler, copying what it returned, a trial join. Then the
-   * delta, the key and `commit` (tokens, mints, seq) take effect in one
-   * synchronous step, which the journal writes as one atomic row.
+   * delta, the key and the tokens take effect in one synchronous step, which
+   * the journal writes as one atomic row.
+   *
+   * Returns a `Short` if the run needs tokens that are not here. Nothing has
+   * happened then, and the caller fetches them and runs the method again.
    */
-  protected transact(req: OpRequest, run: () => { result: unknown; delta?: unknown }, commit?: () => void): Outcome {
+  protected transact(req: OpRequest, none: ReadonlyMap<string, number>, seq?: number): Outcome | Short {
+    const till = new Till(this.purse(), none);
     let out: Outcome;
     let delta: unknown;
     try {
-      const r = settled(run(), req.op);
+      const r = settled(this.deps.def.write(req.op, this.state, req.args, seq === undefined ? this.ctx(req) : { ...this.ctx(req), seq }, till), req.op);
+      if (till.short) return till.short;
       out = { ok: true, value: detach(settled(r.result, req.op), req.key !== undefined), served: this.name };
       delta = r.delta === undefined || r.delta === null ? undefined : this.schema.sparse(detach(settled(r.delta, req.op)));
       if (delta !== undefined) this.schema.check(delta);
     } catch (e) {
-      return this.threw(e);
+      return till.short ?? this.threw(e);
+    } finally {
+      till.close();
     }
     const now = this.deps.clock.now();
     const rec: KeyRecord = { op: req.op, at: now, out };
@@ -97,41 +109,13 @@ export abstract class Replica extends DurableNode {
       return failureOf(e);
     }
     if (keys) this.keys.set(req.key!, rec, now);
-    commit?.();
+    this.settle(till, req);
     return out;
   }
 
   private threw(e: unknown): Failure {
     const x = ElasticError.from(e);
     return x ? failure(x.code, "no", x.message) : failure("threw", "no", String(e));
-  }
-
-  protected serveMerge(req: OpRequest): Outcome {
-    return this.transact(req, () => ({ result: null, delta: this.deps.def.merge![req.op]!(readonly(this.state), req.args, this.ctx(req)) }));
-  }
-
-  /** Spend `n` tokens on an escrow op. They leave `purse` only if it succeeds. */
-  protected spendEscrow(req: OpRequest, purse: { peek(n: number): number[]; take(n: number): number[] }, n: number, commit: () => void): Outcome {
-    const op = this.deps.def.escrow!.ops[req.op]!;
-    return this.transact(
-      req,
-      () => op.apply(readonly(this.state), req.args, purse.peek(n), this.ctx(req)),
-      () => (purse.take(n), commit()),
-    );
-  }
-
-  /** How many tokens an op wants, or why it cannot run. */
-  protected tokensFor(req: OpRequest): number | Failure {
-    try {
-      const take = this.deps.def.escrow!.ops[req.op]!.take ?? 1;
-      return quantity(typeof take === "function" ? take(req.args) : take, `${req.op}: the number of units`, 1, MAX_TAKE);
-    } catch (e) {
-      return this.threw(e);
-    }
-  }
-
-  protected exhausted(req: OpRequest): Outcome {
-    return this.transact(req, () => ({ result: this.deps.def.escrow!.ops[req.op]!.exhausted(req.args) }));
   }
 
   /** The recorded answer for this op's key, if there is one. */
@@ -150,6 +134,8 @@ export abstract class Replica extends DurableNode {
     return { ...out, topo: t };
   }
 }
+
+export const isShort = (x: Outcome | Short): x is Short => "pool" in x;
 
 /** An async method would run past its transaction. */
 function settled<T>(v: T, op: string): T {

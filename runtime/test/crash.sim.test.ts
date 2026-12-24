@@ -4,13 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { Copy } from "../src/core/copy.js";
-import { defineElastic } from "../src/core/define.js";
+import { defineCore, serials } from "../src/core/define.js";
+import { defineElastic } from "../src/core/elastic.js";
 import { Tokens } from "../src/core/escrow.js";
+import { log, quantity } from "../src/core/fields.js";
 import { Journal, decode, encode } from "../src/core/journal.js";
 import { Leader } from "../src/core/leader.js";
 import type { Outcome } from "../src/core/node.js";
 import { SimWorld, type SimOptions } from "../src/core/sim.js";
-import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
+import { TicketSale, auditSale, joined, released, sales } from "./sale.js";
 import { Register, checkLinearizable } from "./objects.js";
 
 const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
@@ -61,8 +63,8 @@ class Ledger {
     if (op === "join") this.joins++;
     if (op === "addTickets") this.added += a.n;
   };
-  lost(s: Sale) {
-    const by = new Map(Object.values(s.sales).map(([t, u]) => [t, u]));
+  lost(s: unknown) {
+    const by = new Map(sales(s));
     return [...this.sales].filter(([t, u]) => by.get(t) !== u).length;
   }
 }
@@ -70,14 +72,14 @@ class Ledger {
 /** Every promise the runtime makes about a sale, after things have settled. */
 async function check(w: SimWorld, l: Ledger, tickets: number, label: string) {
   const a = (await w.client.audit())!;
-  const s = a.state as Sale;
+  const s = a.state;
   const audit = auditSale(s);
   expect(a.consistent, `${label}: consistent`).toBe(true);
   expect(audit.ok, `${label}: ${JSON.stringify(audit)}`).toBe(true);
   expect(l.twice, `${label}: sold twice`).toBe(0);
   expect(l.lost(s), `${label}: lost sales`).toBe(0);
-  expect(TicketSale.summary!(s).joined, `${label}: lost joins`).toBeGreaterThanOrEqual(l.joins);
-  expect(s.total, `${label}: lost mint`).toBeGreaterThanOrEqual(tickets + l.added);
+  expect(joined(s), `${label}: lost joins`).toBeGreaterThanOrEqual(l.joins);
+  expect(released(s), `${label}: lost mint`).toBeGreaterThanOrEqual(tickets + l.added);
   // Exact: no token leaked and none is in two places.
   expect(held(a) + audit.sold, `${label}: conservation`).toBe(a.minted);
   expect(serving(w), `${label}: leaders`).toHaveLength(1);
@@ -136,7 +138,7 @@ describe("crash: single node", () => {
           const up = copies(w);
           if (!up.length) continue;
           const c = up[Math.floor(w.rand() * up.length)]!;
-          if (c.share.count > 0 && (c as any).pendingCount > 0) holding++;
+          if (c.share().count > 0 && (c as any).pendingCount > 0) holding++;
           w.crash(c.name, w.rand() * 300);
         }
         await running;
@@ -178,7 +180,7 @@ describe("crash: single node", () => {
       w.crash(eu.name, 0);
       await load(w, 500, 200, join, () => "eu", l.sink);
       await w.clock.sleep(1500);
-      expect((copies(w).find((c) => c.name === eu.name)!.state as Sale).joined[eu.name]).toBeGreaterThan(200);
+      expect(copies(w).find((c) => c.name === eu.name)!.state.queue[eu.name][1]).toBeGreaterThan(200);
       await check(w, l, 10, "slots");
     });
   });
@@ -205,7 +207,7 @@ describe("crash: single node", () => {
 describe("crash: borrowing", () => {
   it("a copy crashing between two borrows of one op leaks no tokens", async () => {
     // An op that takes many tokens borrows twice in a row when the first grant is too small.
-    const Bulk = defineElastic<{ taken: Record<string, number> }, { tickets: number }>({
+    const Bulk = defineCore<{ taken: Record<string, number> }, { tickets: number }>({
       name: "Bulk",
       state: () => ({ taken: {} }),
       join: (a, b) => (Object.assign(a.taken, b.taken), a),
@@ -537,11 +539,19 @@ describe("audit (REVIEW #11)", () => {
 });
 
 describe("fresh exclusive ops (REVIEW #10)", () => {
-  const Counted = defineElastic<Sale, { tickets: number }>({
-    ...TicketSale,
+  const { core: Counted } = defineElastic({
     name: "Counted",
-    exclusive: { stale: (s) => ({ result: TicketSale.summary!(s) }), exact: (s) => ({ result: TicketSale.summary!(s) }) },
-    fresh: ["exact"],
+    state: { stock: quantity(), sales: log<{ ticketId: number }>() },
+    create: (s, { tickets }: { tickets: number }) => s.stock.put(tickets),
+    methods: ({ merge, exclusive }) => ({
+      buy: merge((s) => {
+        const t = s.stock.take(1);
+        if (t) s.sales.append({ ticketId: t.first });
+        return { ticketId: t?.first };
+      }),
+      stale: exclusive((s) => ({ sold: s.sales.peekSize() })),
+      exact: exclusive({ sees: "acknowledged" }, (s) => ({ sold: s.sales.value().length })),
+    }),
   });
 
   it("sees every sale acknowledged before the call; a plain exclusive op may not", async () => {
@@ -556,10 +566,10 @@ describe("fresh exclusive ops (REVIEW #10)", () => {
         await w.clock.sleep(200);
         let before = l.sales.size;
         const stale = (await w.client.call("us-east", "stale", {})) as any;
-        if (stale.value.result.sold < before) behind++;
+        if (stale.value.sold < before) behind++;
         before = l.sales.size;
         const exact = (await w.client.call("us-east", "exact", {})) as any;
-        expect(exact.value.result.sold).toBeGreaterThanOrEqual(before);
+        expect(exact.value.sold).toBeGreaterThanOrEqual(before);
       }
       await running;
       w.crash(copies(w)[0]!.name);
@@ -569,7 +579,7 @@ describe("fresh exclusive ops (REVIEW #10)", () => {
   });
 
   it("rejects a `fresh` op that is not exclusive", () => {
-    expect(() => defineElastic({ ...TicketSale, fresh: ["buy"] })).toThrow(/not exclusive/);
+    expect(() => defineCore({ ...Register.spec, fresh: ["like"] })).toThrow(/not exclusive/);
   });
 });
 
@@ -724,7 +734,7 @@ describe("journal", () => {
     for (let i = 0; i < 997; i++) t.add([(i * 7) % 997, ((i * 7) % 997) + 1]);
     expect(t.count).toBe(997);
     expect(t.ranges.length).toBeLessThan(500); // compacted when it has doubled
-    expect(new Set(t.take(997)).size).toBe(997);
+    expect(new Set(serials(t.take(997))).size).toBe(997);
   });
 
   it("an idle object writes nothing", async () => {

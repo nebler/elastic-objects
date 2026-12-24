@@ -1,5 +1,6 @@
 /** Axis 5: what copies, state size, history and idle objects cost. */
 import { serialize, deserialize } from "node:v8";
+import { settled } from "@rt/elastic.js";
 import { TicketSale } from "@ex/ticket-sale.js";
 import { Mixed, Pool } from "./objects.js";
 import { save, table } from "./util.js";
@@ -82,12 +83,12 @@ export async function run() {
   // (c) history: state that grows with every op, and the delta log
   const hist = [];
   for (const sales of [1000, 10_000, 50_000]) {
-    const w = await fixed(TicketSale, { tickets: sales }, 5, { config: { escrow: { minChunk: 200, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100 } } });
+    const w = await fixed(TicketSale.core, { tickets: sales }, 5, { config: { escrow: { minChunk: 200, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100 } } });
     const r = await w.run(async () => {
       await load(w, { ms: (sales / 2500) * 1000 * 1.3, rate: 2500, weights: UNIFORM, pick: (i) => ({ op: "buy", args: { userId: `user-${i}` } }) });
       await w.clock.sleep(2000);
       const L = w.leader() as any;
-      return { sold: Object.keys(L.state.sales).length, state: serialize(L.state).length, log: L.log.length, logBytes: serialize(L.log).length };
+      return { sold: settled(TicketSale, L.state).sales.value().length, state: serialize(L.state).length, log: L.log.length, logBytes: serialize(L.log).length };
     });
     hist.push({ "tickets sold": r.sold, "state KB": Math.round(r.state / 1024), "bytes per sale": Math.round(r.state / r.sold), "log entries": r.log, "log KB": Math.round(r.logBytes / 1024) });
   }

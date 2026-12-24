@@ -30,7 +30,7 @@ for (const rate of [200, 1000, 3000]) {
   let ok = 0, failed = 0, writes = 0, rows = 0, messages = 0;
   const cpu0 = process.cpuUsage();
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const w = new SimWorld(TicketSale, { seed });
+    const w = new SimWorld(TicketSale.core ?? TicketSale, { seed });
     await w.run(async () => {
       await w.client.reset({ tickets: 1_000_000 });
       const start = w.clock.now() + 2000;

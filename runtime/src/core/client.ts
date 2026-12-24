@@ -2,7 +2,7 @@
  * The router. It runs in the stateless Worker in front of the object.
  *
  *  - exclusive ops go to the leader;
- *  - read / merge / escrow ops go to a copy in the caller's region, or to the
+ *  - read and merge ops go to a copy in the caller's region, or to the
  *    nearest region that has one (or the leader, if that is nearer);
  *  - a call with an idempotency key that may have been sent before goes to the
  *    leader, the only node that can find out whether it ran.
@@ -10,6 +10,9 @@
  * The topology comes from the directory once. After that, nodes attach a newer
  * one to the answers of ops, and an old one is refreshed in the background, so
  * no op waits for the directory unless its route turned out to be wrong.
+ *
+ * After an ambiguous failure the router repeats only what cannot do harm: a
+ * read, or a call with an idempotency key. Anything else is the caller's call.
  *
  * `call` never throws: a failure says whether the op ran. The lifecycle and
  * admin calls throw an `ElasticError`, which says the same.
@@ -44,6 +47,7 @@ export interface CallOptions {
    * Idempotency key, 1 to 200 characters, unique per logical call. Calls with
    * the same key run at most once and get the same answer, whichever copy or
    * leader they reach, for as long as the key is remembered (`config.keys`).
+   * After a lost answer the router repeats such a call by itself.
    */
   key?: string;
   /**
@@ -56,6 +60,8 @@ export interface CallOptions {
   timeoutMs?: number;
 }
 
+/** Attempts at one call with an idempotency key, while its outcome is unknown. */
+const KEYED_ATTEMPTS = 5;
 /** Routers kept by `get()`. */
 const MAX_OBJECTS = 1000;
 
@@ -158,7 +164,7 @@ export class ElasticClient {
     else if (!this.deps.latency.regions.includes(origin)) out = failure("bad_argument", "no", `unknown region ${origin}`);
     else if (opts.key !== undefined && !validKey(opts.key)) out = failure("bad_argument", "no", "a key is a string of 1 to 200 characters");
     else out = await this.dispatch(origin, op, args, cls, opts);
-    this.window.record(this.deps.clock.now(), cls ?? "error", this.deps.clock.now() - t0, out.ok);
+    this.window.record(this.deps.clock.now(), cls ?? "error", this.deps.clock.now() - t0, out.ok, op);
     return out;
   }
 
@@ -179,11 +185,16 @@ export class ElasticClient {
     const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
     const pick = (avoid?: string) => (cls === "exclusive" || (req.key !== undefined && !req.first) ? t!.leader.name : this.route(origin, t!, avoid));
     let target = pick();
+    /** Some attempt may have run, so a later "no" is only about the later one. */
+    let doubt = false;
+    const verdict = (f: Failure): Failure => (doubt && f.ran === "no" ? { ...f, ran: "unknown", retryable: true } : f);
     for (let attempt = 1; ; attempt++) {
       let out: Reply;
       let silent = false;
+      const left = Math.max(0, until - clock.now());
       try {
-        out = await this.send<Reply>(origin, target, "op", req, Math.max(0, until - clock.now()));
+        // A node that hangs must leave a keyed call time to ask again.
+        out = await this.send<Reply>(origin, target, "op", req, req.key !== undefined && attempt < KEYED_ATTEMPTS ? Math.max(left / 2, Math.min(left, 500)) : left);
       } catch (e) {
         // A thrown RPC may have run on the far side (only the reply was lost).
         out = failureOf(e);
@@ -196,11 +207,26 @@ export class ElasticClient {
       }
       if (silent) {
         this.suspect(target);
-        this.refreshSoon(origin); // the next call should not hit the same dead route
-        // A retry may run the op twice, so only the caller can decide on one: by key, or for a read.
+        if (read || req.key === undefined) this.refreshSoon(origin); // the next call should not hit the same dead route
         out = { ...(out as Failure), retryable: read || req.key !== undefined };
       }
-      if (out.ok || attempt >= (read ? 3 : 2) || clock.now() >= until) return out;
+      if (out.ok) return out;
+      if (!read && req.key !== undefined && (doubt || out.ran === "unknown")) {
+        // It may have run. The key makes another attempt safe: the leader finds
+        // the first one's answer, or makes sure that it never runs.
+        doubt = true;
+        const again = attempt < KEYED_ATTEMPTS && clock.now() < until && (out.ran === "unknown" || out.retryable);
+        if (!again) return verdict(out);
+        const wait = Math.min(1000, config.gossipMs * 2 ** attempt) * (0.5 + this.deps.rand());
+        await clock.sleep(Math.min(wait, Math.max(0, until - clock.now())));
+        const asked = await this.fetchTopology(origin).catch(() => null);
+        if (asked?.destroyed) return verdict(failure("not_found", "no", "the object was destroyed"));
+        t = this.topo?.leader.name ? this.topo : t;
+        req.first = undefined;
+        target = pick();
+        continue;
+      }
+      if (attempt >= (read ? 3 : 2) || clock.now() >= until) return out;
       const last = target;
       if (silent) {
         if (!read) return out;

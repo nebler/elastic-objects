@@ -5,7 +5,7 @@
  * near 1000 / CPU_MS_PER_OP ops/s and then sheds with "overloaded".
  */
 import { DurableObject } from "cloudflare:workers";
-import { VirtualCpu, coalescingClock } from "@elastic-objects/runtime";
+import { VirtualCpu, coalescingClock } from "@elastic-objects/runtime/core";
 import { blood } from "./blood.js";
 import { type Env, settings } from "./config.js";
 

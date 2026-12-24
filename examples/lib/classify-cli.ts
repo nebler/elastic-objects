@@ -1,16 +1,24 @@
-/** npm run classify: check both example objects and print a table. */
+/** npm run classify: look for calls of the example objects that go wrong when two copies run them apart, and print a table. */
 import { TicketSale } from "../../runtime/examples/ticket-sale.js";
+import type { Elastic } from "../../runtime/src/index.js";
+import { type ExploreOptions, explore } from "../../runtime/src/testing.js";
 import { SwarmBoard } from "../agent-swarm/swarm-board.js";
-import { classify } from "./classify.js";
-import { swarmArgs, swarmParams, ticketArgs, ticketParams } from "./generators.js";
+import { swarmBoard, ticketSale } from "./generators.js";
 
-let bad = 0;
-for (const [def, params, gen] of [[TicketSale, ticketParams, ticketArgs], [SwarmBoard, swarmParams, swarmArgs]] as const) {
-  const r = classify(def, params, gen);
-  console.log(`\n${def.name}: join ${r.join.ok ? "passes all laws" : `FAILS ${r.join.failures.map((f) => f.law).join(", ")}`}`);
-  console.table(r.ops.map((o) => ({ op: o.op, declared: o.declared, suggested: o.suggested, retrySafe: o.retrySafe, why: o.why })));
-  if (!r.join.ok) bad++;
-  // Declaring something weaker than the evidence supports is a bug; stronger is only slow.
-  for (const o of r.ops) if (o.mutatesState || (o.declared === "merge" && o.suggested === "coordinate") || (o.declared === "read" && o.suggested !== "read")) bad++;
+async function check(def: Elastic, options: ExploreOptions<any, any, any>) {
+  const r = await explore(def, options);
+  console.log(`\n${def.name}: ${r.ok ? "no counterexample" : `FAILS\n${r.report}`}`);
+  const partners = (found: typeof r.notes, m: string) => [...new Set(found.filter((f) => f.methods.includes(m)).map((f) => f.methods.find((x) => x !== m) ?? m))].join(", ");
+  console.table(
+    Object.keys(def.methods).map((m) => ({
+      method: m,
+      class: def.methods[m].class,
+      "loses or breaks something next to": partners(r.failures, m),
+      "answers from old data next to": partners(r.notes, m),
+      "a retry": def.methods[m].class === "read" ? "is harmless" : r.needKey.includes(m) ? "needs a key" : "leaves the same state",
+    })),
+  );
+  if (!r.ok) process.exitCode = 1;
 }
-process.exitCode = bad ? 1 : 0;
+await check(TicketSale, ticketSale);
+await check(SwarmBoard, swarmBoard);

@@ -8,6 +8,20 @@ An **elastic object** looks like one stateful object to your code. When it gets 
 - **merge**: commutative writes that run on any copy and are combined later (CRDT / lattice style)
 - **exclusive**: run by a single leader, which migrates toward where those writes come from
 
+```ts
+state: { stock: quantity(), sales: log<Sale>(), owner: register("") },
+buy: merge((s, { userId }) => {
+  const ticket = s.stock.take(1);                 // from this copy's share: no round trip, never oversold
+  if (!ticket) return { soldOut: true };
+  s.sales.append({ ticketId: ticket.first, userId });
+  return { soldOut: false, ticketId: ticket.first };
+}),
+
+await sales.get("show-7", { region }).buy({ userId }, { key });   // typed, and safe to retry
+```
+
+The state is made of typed fields, and a method can only do what is safe where it runs. See [runtime/README.md](runtime/README.md) and [runtime/CONTRACT.md](runtime/CONTRACT.md).
+
 The ideas come from the [Blood](https://github.com/anomalyco/blood) language. Its typed effects and value semantics let the compiler check how each method touches state.
 
 ## Status

@@ -76,13 +76,13 @@ export class RateMeter {
   }
 }
 
-/** Sliding window of latency samples and per-class counters, for stats endpoints. */
+/** Sliding window of latency samples and counters per class and method, for stats endpoints. */
 export class Window {
-  private samples: { t: number; ms: number; cls: string; ok: boolean }[] = [];
+  private samples: { t: number; ms: number; cls: string; ok: boolean; op: string }[] = [];
   constructor(private spanMs = 5000) {}
 
-  record(t: number, cls: string, ms: number, ok: boolean): void {
-    this.samples.push({ t, ms, cls, ok });
+  record(t: number, cls: string, ms: number, ok: boolean, op = cls): void {
+    this.samples.push({ t, ms, cls, ok, op });
     // Nobody may ever ask for a summary, so trim here too.
     if (this.samples.length % 1024 === 0) this.trim(t);
   }
@@ -98,16 +98,18 @@ export class Window {
     this.trim(now);
     const secs = this.spanMs / 1000;
     const perSec: Record<string, number> = {};
+    const perMethod: Record<string, number> = {};
     let errors = 0;
     const lat: number[] = [];
     for (const s of this.samples) {
       if (s.ok) {
         perSec[s.cls] = (perSec[s.cls] ?? 0) + 1 / secs;
+        perMethod[s.op] = (perMethod[s.op] ?? 0) + 1 / secs;
         lat.push(s.ms);
       } else errors += 1 / secs;
     }
     lat.sort((a, b) => a - b);
     const pct = (p: number) => (lat.length ? lat[Math.min(lat.length - 1, Math.floor(p * lat.length))]! : 0);
-    return { perSec, errorsPerSec: errors, p50Ms: pct(0.5), p99Ms: pct(0.99) };
+    return { perSec, perMethod, errorsPerSec: errors, p50Ms: pct(0.5), p99Ms: pct(0.99) };
   }
 }

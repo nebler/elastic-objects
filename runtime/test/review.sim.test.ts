@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { Copy } from "../src/core/copy.js";
 import { Leader } from "../src/core/leader.js";
 import { SimWorld, type SimOptions } from "../src/core/sim.js";
-import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
+import { TicketSale, auditSale, joined, released, sales } from "./sale.js";
 import type { Outcome } from "../src/core/node.js";
 
 const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
@@ -43,7 +43,7 @@ async function load(
 }
 
 /** Token numbers held in more than one place (pool, a share, a pending return, sold). */
-function tokensInTwoPlaces(w: SimWorld, state: Sale): string[] {
+function tokensInTwoPlaces(w: SimWorld, state: unknown): string[] {
   const owner = new Map<number, string>();
   const out: string[] = [];
   const own = (t: number, who: string) => {
@@ -54,25 +54,25 @@ function tokensInTwoPlaces(w: SimWorld, state: Sale): string[] {
     for (const [lo, hi] of rs) for (let t = lo; t < hi; t++) own(t, who);
   };
   const leader = liveLeaders(w)[0] as any;
-  ranges(leader.pool.ranges, "pool");
+  ranges(leader.pool().ranges, "pool");
   for (const n of w.nodes.values()) {
     if (!(n instanceof Copy)) continue;
-    ranges((n as any).share.ranges, `share ${n.name}`);
+    ranges((n as any).share().ranges, `share ${n.name}`);
     // A return the leader already applied but has not acknowledged yet is in
     // the pool; the copy's resend of it will be ignored.
     // The same holds for everything a finished copy resends: the leader has
     // settled its accounts and forgotten it, and only the last reply was lost.
     if (!leader.copies.has(n.name) && !leader.unlisted.has(n.name)) continue;
     const applied: number[] = leader.returnsApplied.get(n.name) ?? [];
-    for (const r of (n as any).returning) if (!applied.includes(r.seq)) ranges(r.ranges, `returning ${n.name}`);
+    for (const r of (n as any).returning) if (!applied.includes(r.seq)) ranges(r.ranges.stock ?? [], `returning ${n.name}`);
   }
-  for (const [t] of Object.values(state.sales)) own(t, "sold");
+  for (const [t] of sales(state)) own(t, "sold");
   return out;
 }
 
 /** Every acknowledged sale must be in the final state, under the same buyer. */
-function lostSales(state: Sale, acked: Map<number, string>): number {
-  const byTicket = new Map(Object.values(state.sales).map(([t, u]) => [t, u]));
+function lostSales(state: unknown, acked: Map<number, string>): number {
+  const byTicket = new Map(sales(state));
   let lost = 0;
   for (const [t, u] of acked) if (byTicket.get(t) !== u) lost++;
   return lost;
@@ -94,8 +94,8 @@ describe("review: handoff", () => {
         await w.client.moveLeader("eu");
         await w.clock.sleep(4000);
         const [leader] = liveLeaders(w);
-        expect(TicketSale.summary!(leader!.state).joined, `seed ${seed} leader`).toBe(acked);
-        for (const c of liveCopies(w)) expect(TicketSale.summary!(c.state).joined, `seed ${seed} ${c.name}`).toBe(acked);
+        expect(joined(leader!.state), `seed ${seed} leader`).toBe(acked);
+        for (const c of liveCopies(w)) expect(joined(c.state), `seed ${seed} ${c.name}`).toBe(acked);
       });
     }
   });
@@ -138,9 +138,9 @@ describe("review: handoff", () => {
         await running;
         await w.clock.sleep(3000);
         const a = (await w.client.audit())!;
-        const audit = auditSale(a.state as Sale);
+        const audit = auditSale(a.state);
         expect(audit.ok, `seed ${seed}`).toBe(true);
-        expect(lostSales(a.state as Sale, acked), `seed ${seed}`).toBe(0);
+        expect(lostSales(a.state as unknown, acked), `seed ${seed}`).toBe(0);
         expect(audit.sold, `seed ${seed}`).toBe(acked.size);
         expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold, `seed ${seed}`).toBe(a.minted);
       });
@@ -180,9 +180,9 @@ describe("review: copies", () => {
         }
         await w.clock.sleep(3000);
         const a = (await w.client.audit())!;
-        const audit = auditSale(a.state as Sale);
+        const audit = auditSale(a.state);
         expect(audit.ok, `seed ${seed}`).toBe(true);
-        expect(lostSales(a.state as Sale, acked), `seed ${seed}`).toBe(0);
+        expect(lostSales(a.state as unknown, acked), `seed ${seed}`).toBe(0);
         expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold, `seed ${seed}`).toBe(a.minted);
       });
     }
@@ -212,10 +212,10 @@ describe("review: lost messages", () => {
         await load(w, 4000, 600, (i) => ({ op: "buy", args: { userId: `z${seed}-${i}` } }), (i) => REGIONS[i % 5]!, sink);
         await w.clock.sleep(3000);
         const a = (await w.client.audit())!;
-        const audit = auditSale(a.state as Sale);
+        const audit = auditSale(a.state);
         expect(audit.duplicateTickets, `seed ${seed}`).toBe(0);
         expect(audit.ok, `seed ${seed}`).toBe(true);
-        expect(lostSales(a.state as Sale, acked), `seed ${seed}`).toBe(0);
+        expect(lostSales(a.state as unknown, acked), `seed ${seed}`).toBe(0);
       });
     }
   });
@@ -234,7 +234,7 @@ describe("review: lost messages", () => {
       const a = (await w.client.audit())!;
       // Either the caller is told it failed and it ran once, or it succeeded once.
       // Running twice (15 + 5 + 5 = 20) while answering once is the bug.
-      const total = (a.state as Sale).total;
+      const total = released(a.state);
       if (out.ok) expect(total).toBe(15);
       else expect([10, 15]).toContain(total);
       expect(a.minted).toBe(total);
@@ -287,14 +287,14 @@ describe("review: randomized harness with lost messages", () => {
         await w.clock.sleep(500);
         return (await w.client.audit())!;
       });
-      const s = a.state as Sale;
+      const s = a.state;
       const audit = auditSale(s);
       expect(audit.duplicateTickets, `seed ${seed}`).toBe(0);
       expect(audit.invalidTickets, `seed ${seed}`).toBe(0);
       expect(audit.sold, `seed ${seed}`).toBeLessThanOrEqual(a.minted);
       expect(lostSales(s, acked), `seed ${seed}`).toBe(0);
       // Lost replies may hide a mint or a sale from the caller, never the reverse.
-      expect(s.total, `seed ${seed}`).toBeGreaterThanOrEqual(150 + 11 * seed + added);
+      expect(released(s), `seed ${seed}`).toBeGreaterThanOrEqual(150 + 11 * seed + added);
       // Tokens may leak (undersell) but never sit in two places. Checked on
       // the nodes directly: audit() reads shares and pool at different times.
       expect(tokensInTwoPlaces(w, s), `seed ${seed}`).toEqual([]);
@@ -325,7 +325,7 @@ describe("review: handoff with a trimmed log", () => {
     // to the new leader: more than 4000 log entries arrive during one pre-copy.
     const w = world(6, {
       latency: { scale: 3 },
-      config: { spawnOpsPerSec: 1e9, cpuMs: { escrow: 0.0001 }, maxQueueMs: 1e6 },
+      config: { spawnOpsPerSec: 1e9, cpuMs: { merge: 0.0001 }, maxQueueMs: 1e6 },
     });
     await w.run(async () => {
       await w.client.reset({ tickets: 10_000 });
@@ -345,7 +345,7 @@ describe("review: handoff with a trimmed log", () => {
       expect(acked.size).toBe(5000);
       const [leader] = liveLeaders(w);
       expect(leader!.region).toBe("asia");
-      expect(lostSales(leader!.state as Sale, acked)).toBe(0);
+      expect(lostSales(leader!.state as unknown, acked)).toBe(0);
     });
   });
 });

@@ -4,8 +4,9 @@
  * It also
  *  - holds the authoritative state and a log of recent deltas, so it can
  *    answer each copy's gossip with just what that copy has not seen;
- *  - is the escrow bank: it owns the unallocated token pool, grants shares to
- *    copies and reclaims them when it runs dry;
+ *  - is the escrow bank: for each quantity it issues the serials and owns the
+ *    unallocated tokens, grants shares to copies and reclaims them when it
+ *    runs dry;
  *  - runs the control policy (spawn / retire copies, move itself);
  *  - serves ops for regions that have no copy, so a cold object is simply
  *    one ordinary Durable Object.
@@ -24,17 +25,17 @@
  * timers soon after the last op and lets its host evict it.
  */
 import { within } from "./clock.js";
+import { UNITS } from "./define.js";
 import { ElasticError, failure, failureOf } from "./errors.js";
-import { Tokens, quantity, size, type Range } from "./escrow.js";
+import { type Amounts, type Bundle, type Purse, type Range, type Till, Tokens, bundleSize, quantity, size } from "./escrow.js";
 import { EventLog, RateMeter, type ElasticEvent, type EventKind } from "./events.js";
 import type { CopyReport, GossipReply } from "./copy.js";
 import type { Meta } from "./envelope.js";
 import { firstState } from "./create.js";
-import { readonly } from "./guard.js";
 import type { KeyEntry } from "./keys.js";
 import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone, names } from "./node.js";
 import { decide } from "./policy.js";
-import { Replica } from "./replica.js";
+import { Replica, isShort } from "./replica.js";
 import type { Sig } from "./schema.js";
 
 interface CopyRecord {
@@ -43,11 +44,23 @@ interface CopyRecord {
   util: number;
 }
 
-/** The leader's account of one copy. It outlives the copy's place in the topology. */
+/** The leader's account of one copy, by pool. It outlives the copy's place in the topology. */
 interface Book {
   /** Upper bound on the tokens it holds: granted, not returned, not reported spent. */
-  held: number;
+  held: Amounts;
   /** Tokens it has reported spent, ever. */
+  spent: Amounts;
+  /** Units its methods have put, ever. The leader has minted a token for each. */
+  put: Amounts;
+}
+
+/** What the leader itself has of one quantity. */
+interface Pool {
+  /** The unallocated tokens. */
+  readonly tokens: Tokens;
+  /** Serials 0 to `minted - 1` have been issued. */
+  minted: number;
+  /** Tokens spent by the leader itself, and by copies that are finished. */
   spent: number;
 }
 
@@ -75,8 +88,7 @@ interface LeaderImage {
   ver: number;
   seq: number;
   params: unknown;
-  pool: Range[];
-  minted: number;
+  pools: [string, { ranges: Range[]; minted: number; spent: number }][];
   /** With how long ago each copy was heard: clocks of two leaders do not compare. */
   copies: [string, CopyRecord & { ago: number }][];
   nextCopy: number;
@@ -90,32 +102,40 @@ interface LeaderImage {
   returnFloor: [string, number][];
   unlisted: string[];
   books: [string, Book][];
-  spent: number;
   keys?: KeyEntry[];
 }
 
 /** The latest grant made to a copy. A copy has at most one borrow outstanding. */
 interface Grant {
   seq: number;
-  ranges: Range[];
+  ranges: Bundle;
 }
 
-/** What `audit()` reports. */
-export interface Audit {
-  state: any;
-  /** Tokens in the leader's pool. */
+/** Where the units of one quantity are. */
+export interface PoolAudit {
+  /** Units in the leader's pool. */
   pool: number;
-  /** Tokens held by each copy, counting those in flight between it and the leader. */
+  /** Units held by each copy, counting those in flight between it and the leader. */
   shares: Record<string, number>;
+  /** Units ever issued. */
   minted: number;
   /** The part of `shares` that was in flight. */
   inTransit: number;
-  /** Tokens spent by escrow ops, counted by the runtime, not taken from the state. */
+  /** Units taken, counted by the runtime, not read from the state. */
   spent: number;
+  /** Units put on a copy that the leader has not heard of yet, so not issued. */
+  unissued: number;
+}
+
+/** What `audit()` reports. The totals are over all quantities. */
+export interface Audit extends PoolAudit {
+  state: any;
+  /** The same for each quantity. */
+  pools: Record<string, PoolAudit>;
   /**
    * True: one consistent snapshot with nothing wrong in it. The runtime has
-   * checked that `pool + Σ shares + spent == minted` and that no token is in
-   * two places. False: see `missing` and `problems`.
+   * checked for each quantity that `pool + Σ shares + spent == minted` and that
+   * no token is in two places. False: see `missing` and `problems`.
    */
   consistent: boolean;
   /** Copies that did not answer. Their sales are missing from `state` and their tokens from `shares`. */
@@ -127,9 +147,11 @@ export interface Audit {
 /** Tokens a copy hands back, numbered per copy so a resend is applied once. */
 export interface TokenReturn {
   seq: number;
-  ranges: Range[];
+  ranges: Bundle;
 }
 
+/** Runs of one method before the leader gives up on it: a method that asks for ever more units. */
+const MAX_RUNS = 50;
 const LOG_MAX = 4000;
 /** How long the leader waits for a copy's report before calling it unreachable. */
 const REPORT_TIMEOUT_MS = 2000;
@@ -171,13 +193,11 @@ export class Leader extends Replica {
   private logFloor = 0;
   private params: unknown;
 
-  readonly pool = new Tokens();
-  private minted = 0;
-  /** Tokens spent by the leader itself, and by copies that are finished. */
-  private spent = 0;
+  /** By quantity. One that this node's code does not know (a copy may be newer) is kept like any other. */
+  private pools = new Map<string, Pool>();
   private books = new Map<string, Book>();
   private contacts = new Map<string, Contact>();
-  /** Copies being asked for tokens right now. */
+  /** Copies being asked for tokens right now, by copy and pool. */
   private asking = new Map<string, Promise<boolean>>();
   /** Calls with an idempotency key that are being looked up or run. */
   private answering = new Map<string, Promise<Outcome>>();
@@ -207,7 +227,7 @@ export class Leader extends Replica {
   private events = new EventLog();
   private demand = new RateMeter();
   private exDemand = new RateMeter();
-  /** Tokens wanted, by region: a new copy starts with a share to match. */
+  /** Tokens wanted, by region and pool: a new copy starts with a share to match. */
   private tokenDemand = new RateMeter();
   private lowSince: Record<string, number> = {};
   private ticking = false;
@@ -236,7 +256,7 @@ export class Leader extends Replica {
     const live = <T>(f: () => T) => () => (this.movedTo || this.retired ? null : f());
     return {
       role: () => ({ active: this.active, retired: this.retired, movedTo: this.movedTo, handoffTo: this.handoffTo }),
-      bank: live(() => ({ pool: this.pool.ranges, minted: this.minted, seq: this.seq, spent: this.spent, books: [...this.books] })),
+      bank: live(() => ({ pools: this.poolImage(), seq: this.seq, books: [...this.books] })),
       grants: live(() => [...this.grants]),
       returns: live(() => ({ applied: [...this.returnsApplied], floor: [...this.returnFloor] })),
       copies: live(() => ({
@@ -276,10 +296,8 @@ export class Leader extends Replica {
       this.ver = e.ver;
     }
     this.log = entries;
-    this.pool.ranges = bank.pool;
-    this.minted = bank.minted;
+    this.loadPools(bank.pools);
     this.seq = bank.seq;
-    this.spent = bank.spent;
     this.books = new Map(bank.books);
     this.grants = new Map(grants);
     this.returnsApplied = new Map(returns.applied);
@@ -389,11 +407,11 @@ export class Leader extends Replica {
 
   private async init(m: { params: unknown }) {
     const { clock } = this.deps;
-    if (this.active || this.retired || this.minted > 0 || this.preparedVer >= 0) return { ok: true }; // idempotent: never mint twice
-    const { delta, total } = firstState(this.schema, m.params);
+    if (this.active || this.retired || this.preparedVer >= 0) return { ok: true }; // idempotent: never mint twice
+    const { delta, puts } = firstState(this.schema, m.params);
     this.params = m.params;
     if (delta !== undefined) this.applyDelta(delta, this.name);
-    if (total) this.mint(total);
+    for (const [pool, n] of puts) this.mint(pool, n);
     this.active = true;
     this.topoAcked = 0;
     this.journal.checkpoint();
@@ -517,58 +535,53 @@ export class Leader extends Replica {
     if (!(await this.cpu.run(config.cpuMs[cls], () => true))) return failure("overloaded", "no");
     this.stayUp();
     this.load.add(req.origin);
-    switch (cls) {
-      case "read": return this.serveRead(req);
-      case "merge": return this.serveMerge(req);
-      case "exclusive": {
-        if (def.fresh?.includes(req.op)) {
-          const missing = await this.pull();
-          if (missing.length > 0) return failure("unreachable", "no", `${req.op} did not run: no fresh state from ${missing.join(", ")}`);
-        }
-        return this.runExclusive(req);
+    if (cls === "read") return this.serveRead(req);
+    if (cls === "exclusive") {
+      if (def.fresh.has(req.op)) {
+        const missing = await this.pull();
+        if (missing.length > 0) return failure("unreachable", "no", `${req.op} did not run: no fresh state from ${missing.join(", ")}`);
       }
-      case "escrow": {
-        const n = this.tokensFor(req);
-        if (typeof n !== "number") return n;
-        this.tokenDemand.add(req.origin, n);
-        const silent = await this.gather(n, null);
-        if (this.pool.count >= n) return this.spendEscrow(req, this.pool, n, () => ((this.spent += n), this.journal.mark("bank")));
-        // "Sold out" is an answer about the whole object: give it only if everybody was asked.
-        if (silent.length) return failure("unreachable", "no", `${silent.join(", ")} may hold tokens and did not answer`);
-        return this.exhausted(req);
-      }
+      this.exDemand.add(req.origin);
     }
+    const none = new Map<string, number>();
+    for (let i = 0; i < MAX_RUNS; i++) {
+      // Each run is synchronous, so an exclusive op sees exactly the ops ordered before it.
+      const out = this.transact(req, none, cls === "exclusive" ? this.seq + 1 : undefined);
+      if (!isShort(out)) return out;
+      const { pool, need } = out;
+      const silent = await this.gather(pool, need, null);
+      const rec = this.answered(req); // gossip may have brought it meanwhile
+      if (rec) return this.replay(rec, req);
+      if (this.pool(pool).count >= need) continue;
+      // "Sold out" is an answer about the whole object: give it only if everybody was asked.
+      if (silent.length) return failure("unreachable", "no", `${silent.join(", ")} may hold tokens and did not answer`);
+      none.set(pool, need);
+    }
+    return failure("overloaded", "no", `${req.op} still needed more units after ${MAX_RUNS} runs`);
   }
 
-  /** Exclusive ops run synchronously, so each one sees exactly the ops ordered before it. */
-  private runExclusive(req: OpRequest): Outcome {
-    this.exDemand.add(req.origin);
-    const seq = this.seq + 1;
-    let minted = 0;
-    let open = true;
-    return this.transact(
-      req,
-      () => {
-        try {
-          const r = this.deps.def.exclusive![req.op]!(readonly(this.state), req.args, {
-            ...this.ctx(req),
-            seq,
-            mint: (n) => {
-              if (!open) throw new Error("mint was called after the method returned");
-              minted = quantity(minted + quantity(n, "mint", 0), "the total minted", 0, Number.MAX_SAFE_INTEGER - this.minted);
-            },
-          });
-          return { result: r && { result: r.result, seq }, delta: r?.delta };
-        } finally {
-          open = false;
-        }
-      },
-      () => {
-        this.seq = seq;
-        this.journal.mark("bank");
-        if (minted) this.mint(minted);
-      },
-    );
+  protected purse(): Purse {
+    return {
+      count: (pool) => this.pool(pool).count,
+      peek: (pool, n, skip) => this.pool(pool).peek(n, skip),
+      room: (pool) => Number.MAX_SAFE_INTEGER - this.poolOf(pool).minted,
+      leased: () => true,
+    };
+  }
+
+  protected settle(till: Till, req: OpRequest): void {
+    if (this.deps.def.classOf(req.op) === "exclusive") {
+      this.seq++;
+      this.journal.mark("bank");
+    }
+    for (const [pool, n] of till.taken) {
+      const p = this.poolOf(pool);
+      p.tokens.take(n);
+      p.spent += n;
+      this.tokenDemand.add(wants(req.origin, pool), n);
+      this.journal.mark("bank");
+    }
+    for (const [pool, n] of till.puts) if (n) this.mint(pool, n);
   }
 
   /**
@@ -581,10 +594,31 @@ export class Leader extends Replica {
     return out;
   }
 
-  private mint(n: number) {
-    this.pool.add([this.minted, this.minted + n]);
-    this.minted += n;
+  /** Issue `n` new serials. Only the leader does this, so no two units ever share one. */
+  private mint(pool: string, n: number) {
+    const p = this.poolOf(pool);
+    p.tokens.add([p.minted, p.minted + n]);
+    p.minted += n;
     this.journal.mark("bank");
+  }
+
+  private poolOf(name: string): Pool {
+    let p = this.pools.get(name);
+    if (!p) this.pools.set(name, (p = { tokens: new Tokens(), minted: 0, spent: 0 }));
+    return p;
+  }
+
+  /** The unallocated tokens of one quantity; without a name, of the object's first. */
+  pool(name = Object.keys(this.deps.def.pools)[0]!): Tokens {
+    return this.poolOf(name).tokens;
+  }
+
+  private poolImage() {
+    return [...this.pools].map(([name, p]): [string, { ranges: Range[]; minted: number; spent: number }] => [name, { ranges: p.tokens.ranges, minted: p.minted, spent: p.spent }]);
+  }
+
+  private loadPools(image: LeaderImage["pools"]) {
+    this.pools = new Map(image.map(([name, p]) => [name, { tokens: new Tokens(p.ranges), minted: p.minted, spent: p.spent }]));
   }
 
   protected age() {
@@ -630,13 +664,16 @@ export class Leader extends Replica {
     for (const r of returns) {
       if (r.seq < min || applied.includes(r.seq)) continue;
       applied.push(r.seq);
-      this.pool.addAll(r.ranges);
-      n += size(r.ranges);
+      const { held } = this.book(from);
+      for (const [pool, ranges] of Object.entries(r.ranges)) {
+        this.pool(pool).addAll(ranges);
+        held[pool] = (held[pool] ?? 0) - size(ranges);
+      }
+      n += bundleSize(r.ranges);
       this.journal.mark("bank");
       this.journal.mark("returns");
     }
     this.returnsApplied.set(from, applied);
-    if (n) this.book(from).held -= n;
     if (min > old) {
       this.returnFloor.set(from, min);
       this.journal.markSoft("returns"); // lost: the applied seqs are still listed
@@ -646,26 +683,42 @@ export class Leader extends Replica {
 
   private book(name: string): Book {
     let b = this.books.get(name);
-    if (!b) this.books.set(name, (b = { held: 0, spent: 0 }));
+    if (!b) this.books.set(name, (b = { held: {}, spent: {}, put: {} }));
     return b;
   }
 
-  /** `total` is cumulative, so a late or repeated message changes nothing. */
-  private noteSpent(from: string, total: number) {
+  /** The totals are cumulative, so a late or repeated message changes nothing. */
+  private noteSpent(from: string, spent: Amounts) {
     const b = this.book(from);
-    if (!(total > b.spent)) return;
-    b.held -= total - b.spent;
-    b.spent = total;
-    this.journal.markSoft("bank"); // lost: the copy says it again
+    for (const [pool, n] of Object.entries(spent)) {
+      const had = b.spent[pool] ?? 0;
+      if (!(n > had)) continue;
+      b.held[pool] = (b.held[pool] ?? 0) - (n - had);
+      b.spent[pool] = n;
+      this.journal.markSoft("bank"); // lost: the copy says it again
+    }
+  }
+
+  /** Units that methods on a copy have put, as totals too. They get their serials here. */
+  private notePut(from: string, put: Amounts) {
+    const b = this.book(from);
+    for (const [pool, n] of Object.entries(put)) {
+      const had = b.put[pool] ?? 0;
+      if (!(n > had)) continue;
+      const more = Math.min(n - had, Number.MAX_SAFE_INTEGER - this.poolOf(pool).minted);
+      if (more < n - had) this.event("warn", names.regionOf(from), `${pool} is full: ${n - had - more} units were dropped`);
+      b.put[pool] = n;
+      this.mint(pool, more); // marks "bank", which holds the books as well
+    }
   }
 
   /** The copy is retired and empty: take back a grant it never received, and forget it. */
   private forget(from: string, borrowSeq: number) {
-    this.spent += this.books.get(from)?.spent ?? 0;
+    for (const [pool, n] of Object.entries(this.books.get(from)?.spent ?? {})) this.poolOf(pool).spent += n;
     this.books.delete(from);
     this.contacts.delete(from);
     const g = this.grants.get(from);
-    if (g && g.seq > borrowSeq) this.pool.addAll(g.ranges);
+    if (g && g.seq > borrowSeq) for (const [pool, ranges] of Object.entries(g.ranges)) this.pool(pool).addAll(ranges);
     this.grants.delete(from);
     this.returnsApplied.delete(from);
     this.returnFloor.delete(from);
@@ -685,8 +738,9 @@ export class Leader extends Replica {
       keys?: KeyEntry[];
       returns?: TokenReturn[];
       returnFloor?: number;
-      /** Tokens the copy has spent, ever. */
-      spent?: number;
+      /** Units the copy has spent and put, ever. */
+      spent?: Amounts;
+      put?: Amounts;
       /** The copy is retired and this message holds everything it had left. */
       final?: boolean;
       borrowSeq?: number;
@@ -712,7 +766,8 @@ export class Leader extends Replica {
         c.silentUntil = 0;
         if (!refused && m.echo?.leader === this.name) c.through = Math.max(c.through, m.echo.at + m.echo.held);
         if (m.returns) this.applyReturns(m.from, m.returns, m.returnFloor);
-        if (m.spent !== undefined) this.noteSpent(m.from, m.spent);
+        if (m.spent) this.noteSpent(m.from, m.spent);
+        if (m.put) this.notePut(m.from, m.put);
         if (m.final && !rec && !refused) this.forget(m.from, m.borrowSeq ?? 0);
       }
       if (m.load) this.demand.addAll(m.load);
@@ -755,46 +810,55 @@ export class Leader extends Replica {
 
   // ---- escrow bank ---------------------------------------------------------
 
-  private borrow(m: { seq: number; from: string; region: string; want: number; need?: number }, meta: Meta) {
-    return this.guarded("borrow", m, meta, async () => {
+  /** `want` lists what a copy would like of each pool, `need` what an op there is waiting for. */
+  private borrow(m: { seq: number; from: string; region: string; want: Amounts; need?: Amounts }, meta: Meta) {
+    return this.guarded("borrow", m, meta, async (): Promise<Loan> => {
       const again = () => this.repeatedBorrow(m.from, m.seq);
       const seen = again();
       if (seen) return seen;
-      const want = quantity(m.want, "borrow");
-      const need = quantity(m.need ?? 0, "borrow: need", 0);
+      const asked = Object.entries(m.want).map(([pool, want]) => ({ pool, want: quantity(want, "borrow"), need: quantity(m.need?.[pool] ?? 0, "borrow: need", 0) }));
       await this.cpu.run(this.deps.config.cpuMs.exclusive, () => true);
-      const silent = await this.gather(Math.max(1, need), m.from);
+      const silent = await Promise.all(asked.map((a) => this.gather(a.pool, Math.max(1, a.need), m.from)));
       const raced = again(); // a retry of the same request may have overtaken this one
       if (raced) return raced;
-      // An order that is waiting is served whole or not at all: a partial grant
-      // would only strand units there. Beyond that, never hand out more than
-      // half of what is left, so the tail is shared.
-      const left = this.pool.count;
-      const give = left < need ? 0 : Math.max(need, Math.min(want, Math.ceil(left / 2)));
-      const ranges = this.pool.split(give);
-      if (give > 0) {
-        this.grants.set(m.from, { seq: m.seq, ranges });
-        this.book(m.from).held += give;
+      const out: Loan = { ranges: {}, exhausted: [], short: [], missing: {}, leader: this.name };
+      asked.forEach(({ pool, want, need }, i) => {
+        // An order that is waiting is served whole or not at all: a partial grant
+        // would only strand units there. Beyond that, never hand out more than
+        // half of what is left, so the tail is shared.
+        const tokens = this.pool(pool);
+        const left = tokens.count;
+        const give = left < need ? 0 : Math.max(need, Math.min(want, Math.ceil(left / 2)));
+        if (give > 0) {
+          out.ranges[pool] = tokens.split(give);
+          const { held } = this.book(m.from);
+          held[pool] = (held[pool] ?? 0) + give;
+          this.event("borrow", m.region, `${give} ${label(pool)} to ${m.from.split("/").slice(-2).join("/")}`);
+        }
+        // A borrow is the ordered part of a take: weight it by the tokens it
+        // carries (≈ that region's buys), not by how often a small region asks.
+        this.exDemand.add(m.region, give);
+        this.tokenDemand.add(wants(m.region, pool), give);
+        if (give === 0 && silent[i]!.length) out.missing[pool] = `${silent[i]!.join(", ")} may hold some and did not answer`;
+        else if (left === 0) out.exhausted.push(pool);
+        if (left < need) out.short.push(pool);
+      });
+      if (Object.keys(out.ranges).length) {
+        this.grants.set(m.from, { seq: m.seq, ranges: out.ranges });
         this.journal.mark("grants");
         this.journal.mark("bank");
-        this.event("borrow", m.region, `${give} tokens to ${m.from.split("/").slice(-2).join("/")}`);
       }
-      // A borrow is the exclusive part of escrow ops: weight it by the tokens it
-      // carries (≈ that region's buys), not by how often a small region asks.
-      this.exDemand.add(m.region, give);
-      this.tokenDemand.add(m.region, give);
-      const missing = give === 0 && silent.length ? `${silent.join(", ")} may hold some and did not answer` : undefined;
-      return { ranges, exhausted: left === 0 && !missing, leader: this.name, missing, short: left < need };
+      return out;
     });
   }
 
   /** The answer to a borrow that must not be granted (again), or null. */
-  private repeatedBorrow(from: string, seq: number) {
-    const answer = (ranges: Range[]) => ({ ranges, exhausted: false, leader: this.name });
-    if (!this.copies.has(from) && !this.unlisted.has(from)) return answer([]); // finished: a late message
+  private repeatedBorrow(from: string, seq: number): Loan | null {
+    const answer = (ranges: Bundle): Loan => ({ ranges, exhausted: [], short: [], missing: {}, leader: this.name });
+    if (!this.copies.has(from) && !this.unlisted.has(from)) return answer({}); // finished: a late message
     const last = this.grants.get(from);
     if (!last || seq > last.seq) return null;
-    return answer(seq === last.seq ? last.ranges : []);
+    return answer(seq === last.seq ? last.ranges : {});
   }
 
   /**
@@ -803,20 +867,21 @@ export class Leader extends Replica {
    * never waits longer than `releaseTimeoutMs` for a copy that is cut off.
    * Returns the copies that may still sell tokens and did not answer.
    */
-  private async gather(need: number, except: string | null): Promise<string[]> {
+  private async gather(pool: string, need: number, except: string | null): Promise<string[]> {
     const { clock } = this.deps;
+    const tokens = this.pool(pool);
     let silent: string[] = [];
-    for (let round = 0; round < 3 && this.pool.count < need; round++) {
-      const holders = [...this.books].filter(([n, b]) => n !== except && b.held > 0 && !this.lapsed(n)).map(([n]) => n);
+    for (let round = 0; round < 3 && tokens.count < need; round++) {
+      const holders = [...this.books].filter(([n, b]) => n !== except && (b.held[pool] ?? 0) > 0 && !this.lapsed(n)).map(([n]) => n);
       silent = holders.filter((n) => (this.contacts.get(n)?.silentUntil ?? 0) > clock.now());
       const asked = holders.filter((n) => !silent.includes(n));
       if (asked.length === 0) break;
       await new Promise<void>((enough) => {
         let waiting = asked.length;
         for (const n of asked) {
-          void this.askForTokens(n, round === 0 ? 0.5 : 1).then((ok) => {
+          void this.askForTokens(n, pool, round === 0 ? 0.5 : 1).then((ok) => {
             if (!ok) silent.push(n);
-            if (--waiting === 0 || this.pool.count >= need) enough();
+            if (--waiting === 0 || tokens.count >= need) enough();
           });
         }
       });
@@ -832,10 +897,11 @@ export class Leader extends Replica {
   }
 
   /** False if the copy did not answer in time. What it gave back then arrives with its next gossip. */
-  private askForTokens(name: string, fraction: number): Promise<boolean> {
-    let p = this.asking.get(name);
+  private askForTokens(name: string, pool: string, fraction: number): Promise<boolean> {
+    const id = `${name} ${pool}`;
+    let p = this.asking.get(id);
     if (!p) {
-      const reply = this.send<{ back: TokenReturn | null; earlier?: TokenReturn[]; spent: number }>(name, "release", { fraction }, { ms: this.deps.config.releaseTimeoutMs });
+      const reply = this.send<{ back: TokenReturn | null; earlier?: TokenReturn[]; spent: Amounts }>(name, "release", { pool, fraction }, { ms: this.deps.config.releaseTimeoutMs });
       p = reply
         .then(
           (r) => {
@@ -843,7 +909,7 @@ export class Leader extends Replica {
             if (!this.books.has(name) || !this.active) return true;
             const got = this.applyReturns(name, [...(r.earlier ?? []), ...(r.back ? [r.back] : [])]);
             this.noteSpent(name, r.spent);
-            if (got > 0) this.event("reclaim", this.region, `${got} tokens from ${name.split("/").slice(-2).join("/")}`);
+            if (got > 0) this.event("reclaim", this.region, `${got} ${label(pool)} from ${name.split("/").slice(-2).join("/")}`);
             return true;
           },
           () => {
@@ -855,8 +921,8 @@ export class Leader extends Replica {
             return false;
           },
         )
-        .finally(() => this.asking.delete(name));
-      this.asking.set(name, p);
+        .finally(() => this.asking.delete(id));
+      this.asking.set(id, p);
     }
     return p;
   }
@@ -948,7 +1014,8 @@ export class Leader extends Replica {
   async spawnCopy(region: string): Promise<string> {
     const name = names.copy(this.obj, this.epoch, region, this.nextCopy++);
     const short = name.split("/").slice(-2).join("/");
-    const share = (this.tokenDemand.rates[region] ?? 0) / (1 + [...this.copies.values()].filter((c) => c.region === region).length);
+    const copiesThere = 1 + [...this.copies.values()].filter((c) => c.region === region).length;
+    const share = Object.fromEntries(Object.keys(this.deps.def.pools).map((p) => [p, (this.tokenDemand.rates[wants(region, p)] ?? 0) / copiesThere]));
     // Durable before the message leaves, so a restart never reuses the name
     // and still knows the copy may exist. If it was never listed, its first
     // gossip tells it to retire.
@@ -1067,8 +1134,7 @@ export class Leader extends Replica {
       ver: this.ver,
       seq: this.seq,
       params: this.params,
-      pool: this.pool.ranges,
-      minted: this.minted,
+      pools: this.poolImage(),
       copies: [...this.copies].map(([name, c]) => [name, { ...c, ago: now - (this.contacts.get(name)?.through ?? -Infinity) }]),
       nextCopy: this.nextCopy,
       topoVersion: this.topoVersion,
@@ -1081,7 +1147,6 @@ export class Leader extends Replica {
       returnFloor: [...this.returnFloor],
       unlisted: [...this.unlisted],
       books: [...this.books],
-      spent: this.spent,
       keys: this.keys.entries(),
     };
   }
@@ -1236,10 +1301,7 @@ export class Leader extends Replica {
     this.ver = img.ver;
     this.seq = img.seq;
     this.params = img.params;
-    this.pool.ranges = [];
-    this.pool.addAll(img.pool);
-    this.minted = img.minted;
-    this.spent = img.spent;
+    this.loadPools(img.pools);
     this.books = new Map(img.books);
     this.copies = new Map(img.copies.map(([name, { region, util }]) => [name, { region, util }]));
     this.unlisted = new Set(img.unlisted);
@@ -1270,23 +1332,31 @@ export class Leader extends Replica {
 
   private stats() {
     const copies: Record<string, number> = {};
-    const shares: Record<string, number> = {};
     for (const r of this.deps.latency.regions) copies[r] = 0;
     for (const c of this.copies.values()) {
       copies[c.region] = (copies[c.region] ?? 0) + 1;
     }
-    for (const [name, b] of this.books) shares[names.regionOf(name)] = (shares[names.regionOf(name)] ?? 0) + Math.max(0, b.held);
+    const inBooks = (f: (b: Book) => number, of = (_name: string) => true) => [...this.books].reduce((n, [name, b]) => n + (of(name) ? Math.max(0, f(b)) : 0), 0);
+    const pools: Record<string, PoolStats> = {};
+    for (const pool of new Set([...Object.keys(this.deps.def.pools), ...this.pools.keys()])) {
+      const p = this.poolOf(pool);
+      const shares: Record<string, number> = {};
+      for (const [name, b] of this.books) shares[names.regionOf(name)] = (shares[names.regionOf(name)] ?? 0) + Math.max(0, b.held[pool] ?? 0);
+      pools[pool] = {
+        pool: p.tokens.count,
+        shares,
+        minted: p.minted,
+        spent: p.spent + inBooks((b) => b.spent[pool] ?? 0),
+        lapsed: inBooks((b) => b.held[pool] ?? 0, (name) => this.lapsed(name)),
+      };
+    }
     return {
       leader: this.name,
       leaderRegion: this.region,
       epoch: this.epoch,
       copies,
-      shares,
-      pool: this.pool.count,
-      minted: this.minted,
-      spent: this.spent + [...this.books.values()].reduce((n, b) => n + b.spent, 0),
-      /** Tokens (at most) of copies whose `escrow.leaseMs` has run out. */
-      lapsed: [...this.books].reduce((n, [name, b]) => n + (this.lapsed(name) ? Math.max(0, b.held) : 0), 0),
+      ...sumPools(Object.values(pools), { pool: 0, shares: {}, minted: 0, spent: 0, lapsed: 0 }),
+      pools,
       asleep: !this.ticking,
       keys: { held: this.keys.size, evicted: this.keys.evicted },
       demand: this.demand.snapshot(),
@@ -1316,7 +1386,7 @@ export class Leader extends Replica {
 
   /**
    * Fetch and join every copy's unsent deltas. Afterwards the leader's state
-   * includes every merge and escrow op acknowledged before the call. Returns
+   * includes every merge acknowledged before the call. Returns
    * the copies that could not be reached, or whose writes we cannot read.
    */
   private async pull(): Promise<string[]> {
@@ -1349,16 +1419,13 @@ export class Leader extends Replica {
         // A buyer may have gone on before every copy it asked had answered.
         while (this.asking.size) await Promise.all(this.asking.values());
         let state = this.schema.join(this.deps.def.state(), clone(this.state));
-        const shares: Record<string, number> = {};
         const missing: string[] = [];
         const problems: string[] = [];
-        const everywhere: [Range, string][] = this.pool.ranges.map((r) => [r, "the pool"]);
-        let inTransit = 0;
-        let spent = this.spent;
         if (this.damage) problems.push(this.damage);
         // A copy that is being started serves nobody yet, but it may have borrowed.
         const holders = [...this.everyCopy(), ...[...this.starting].filter((n) => this.books.has(n))];
         const reports = await Promise.all(holders.map((name) => this.ask<CopyReport>(name, "report")));
+        const answers: { name: string; r: CopyReport; flying: Bundle[] }[] = [];
         holders.forEach((name, i) => {
           const r = reports[i];
           if (!r) return void missing.push(name);
@@ -1370,27 +1437,88 @@ export class Leader extends Replica {
           }
           const applied = this.returnsApplied.get(name) ?? [];
           const floor = this.returnFloor.get(name) ?? 0;
-          const back = r.returning.filter((x) => x.seq >= floor && !applied.includes(x.seq)).flatMap((x) => x.ranges);
+          const flying = r.returning.filter((x) => x.seq >= floor && !applied.includes(x.seq)).map((x) => x.ranges);
           const grant = this.grants.get(name);
-          if (grant && grant.seq > r.borrowSeq) back.push(...grant.ranges);
-          inTransit += size(back);
-          spent += r.spent;
-          for (const x of [...r.share, ...back]) everywhere.push([x, name]);
-          const held = size(r.share) + size(back);
-          if (this.copies.has(name) || held > 0) shares[name] = held;
+          if (grant && grant.seq > r.borrowSeq) flying.push(grant.ranges);
+          answers.push({ name, r, flying });
         });
-        everywhere.sort((a, b) => a[0][0] - b[0][0]);
-        everywhere.forEach(([[lo, hi], where], i) => {
-          const next = everywhere[i + 1];
-          if (next && next[0][0] < hi) problems.push(`token ${next[0][0]} is in ${where} and in ${next[1]}`);
-          if (lo < 0 || hi > this.minted) problems.push(`${where} holds tokens ${lo} to ${hi - 1}, but only ${this.minted} were minted`);
-        });
-        const sum = everywhere.reduce((n, [r]) => n + size([r]), 0) + spent;
-        if (!missing.length && sum !== this.minted) problems.push(`${this.minted} tokens were minted and ${sum} are accounted for`);
-        return { state, pool: this.pool.count, shares, minted: this.minted, inTransit, spent, consistent: !missing.length && !problems.length, missing, problems };
+        const pools: Record<string, PoolAudit> = {};
+        const known = [Object.keys(this.deps.def.pools), [...this.pools.keys()], ...answers.flatMap(({ r }) => [Object.keys(r.share), Object.keys(r.put)])];
+        for (const pool of new Set(known.flat())) pools[pool] = this.auditPool(pool, answers, missing.length === 0, problems);
+        return {
+          state,
+          ...sumPools(Object.values(pools), { pool: 0, shares: {}, minted: 0, inTransit: 0, spent: 0, unissued: 0 }),
+          pools,
+          consistent: !missing.length && !problems.length,
+          missing,
+          problems,
+        };
       } finally {
         open();
       }
     });
   }
+
+  /** Place every token of one pool, and add to `problems` what does not fit. */
+  private auditPool(pool: string, answers: { name: string; r: CopyReport; flying: Bundle[] }[], complete: boolean, problems: string[]): PoolAudit {
+    const { tokens, minted, spent: own } = this.poolOf(pool);
+    const at = label(pool);
+    const out: PoolAudit = { pool: tokens.count, shares: {}, minted, inTransit: 0, spent: own, unissued: 0 };
+    const everywhere: [Range, string][] = tokens.ranges.map((r) => [r, "the pool"]);
+    for (const { name, r, flying } of answers) {
+      const back = flying.flatMap((b) => b[pool] ?? []);
+      const share = r.share[pool] ?? [];
+      out.inTransit += size(back);
+      out.spent += r.spent[pool] ?? 0;
+      out.unissued += Math.max(0, (r.put[pool] ?? 0) - (this.books.get(name)?.put[pool] ?? 0));
+      for (const x of [...share, ...back]) everywhere.push([x, name]);
+      const held = size(share) + size(back);
+      if (this.copies.has(name) || held > 0) out.shares[name] = held;
+    }
+    everywhere.sort((a, b) => a[0][0] - b[0][0]);
+    everywhere.forEach(([[lo, hi], where], i) => {
+      const next = everywhere[i + 1];
+      if (next && next[0][0] < hi) problems.push(`${at}: token ${next[0][0]} is in ${where} and in ${next[1]}`);
+      if (lo < 0 || hi > minted) problems.push(`${at}: ${where} holds tokens ${lo} to ${hi - 1}, but only ${minted} were minted`);
+    });
+    const sum = everywhere.reduce((n, [r]) => n + size([r]), 0) + out.spent;
+    if (complete && sum !== minted) problems.push(`${at}: ${minted} tokens were minted and ${sum} are accounted for`);
+    return out;
+  }
+}
+
+/** Key of a region's demand for one quantity. */
+const wants = (region: string, pool: string) => `${region} ${pool}`;
+/** How events and problems name the units of a pool. */
+const label = (pool: string) => (pool === UNITS ? "tokens" : pool);
+
+/** The answer to a `borrow`. `exhausted`: nobody else has any. `short`: the waiting order cannot be covered. `missing`: why that is not certain. */
+export interface Loan {
+  ranges: Bundle;
+  exhausted: string[];
+  short: string[];
+  missing: Record<string, string>;
+  leader: string;
+}
+
+export interface PoolStats {
+  pool: number;
+  /** By region. At most: what a copy has sold since its last gossip still counts. */
+  shares: Record<string, number>;
+  minted: number;
+  spent: number;
+  /** Units (at most) of copies whose `escrow.leaseMs` has run out. */
+  lapsed: number;
+}
+
+/** Add up the numbers of all quantities. */
+function sumPools<T extends { shares: Record<string, number> }>(xs: T[], zero: T): T {
+  const out: any = zero;
+  for (const x of xs) {
+    for (const [k, v] of Object.entries(x)) {
+      if (k !== "shares") out[k] += v;
+      else for (const [who, n] of Object.entries(x.shares)) out.shares[who] = (out.shares[who] ?? 0) + n;
+    }
+  }
+  return out;
 }

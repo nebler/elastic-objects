@@ -1,25 +1,14 @@
 /**
- * The programmer-facing API: `defineElastic({...})`.
+ * What the engine runs: `ElasticDef`, a state that is a join-semilattice plus
+ * methods in three classes. Authors do not write one. `defineElastic`
+ * (elastic.ts) compiles typed fields and methods into it.
  *
- * All state is a join-semilattice value: `join(a, b)` must be commutative,
- * associative and idempotent. Methods are sorted into four classes:
- *
- *  - read:      `(state, args, ctx) => result`. Runs on the nearest copy.
- *  - merge:     `(state, args, ctx) => delta`. Runs on any copy; the delta is
- *               joined locally and gossiped. Must commute with everything.
- *  - exclusive: `(state, args, ctx) => { result, delta? }`. Runs on the single
- *               leader in a total order. The *decision* needs that order; the
- *               state change is still expressed as a lattice delta.
- *  - escrow:    an exclusive op made local. The object holds a pool of
- *               numbered tokens (tickets, units of stock, quota). Each copy is
- *               granted a share of tokens by the leader and spends them
- *               without asking anyone, so "never oversell" holds by
- *               construction (demarcation protocol / escrow transactions).
- *
- * State handed to a method is read-only, and a method that throws changes
- * nothing.
+ * `defineCore` builds one from a hand-written `join` and hand-written deltas.
+ * It is not exported from the package. The runtime's own tests use it to put
+ * the engine in front of objects that the typed API cannot express.
  */
-import { put, raw } from "./guard.js";
+import { MAX_TAKE, type Range, type Till, quantity } from "./escrow.js";
+import { put, raw, readonly } from "./guard.js";
 
 export interface Ctx {
   /** Region the op is running in. */
@@ -46,75 +35,95 @@ export interface ReadCtx extends Ctx {
   sinceSyncMs: number;
 }
 
-export interface ExclusiveCtx extends Ctx {
-  /** Position of this op in the leader's total order. */
-  seq: number;
-  /** Add `n` new tokens (a whole number, 0 allowed) to the escrow pool, e.g. release more tickets. */
-  mint(n: number): void;
+export interface WriteCtx extends Ctx {
+  /** Exclusive ops only: position of this op in the leader's total order. */
+  seq?: number;
 }
 
-export type ReadFn<S> = (s: S, args: any, ctx: ReadCtx) => unknown;
-export type MergeFn<S> = (s: S, args: any, ctx: Ctx) => S;
-export type ExclusiveFn<S> = (s: S, args: any, ctx: ExclusiveCtx) => { result: unknown; delta?: S };
+export type OpClass = "read" | "merge" | "exclusive";
+
+export interface PoolSpec {
+  /** Usual size of one take: the shares that copies hold are multiples of it. */
+  typicalTake?: number;
+}
+
+export interface ElasticDef<S = any> {
+  readonly name: string;
+  /**
+   * Version of the state's meaning (default 1). A node never joins state from
+   * a newer version than its own.
+   */
+  readonly version?: number;
+  /** Bring a state or delta written by an older `version` up to date. Must commute with `join`. */
+  readonly migrate?: (old: any, fromVersion: number) => S;
+  /** What each top-level field is, e.g. "counter". Nodes that disagree do not join each other's state. */
+  readonly kinds?: Record<string, string>;
+  /** New field name -> its name in older versions. */
+  readonly renamed?: Record<string, string>;
+  /** The bottom element of the lattice. Lists every top-level field: that is how nodes detect a new one. */
+  state(): S;
+  /** Join `from` into `into` and return it. May mutate `into`; keeps no reference to mutable parts of `from`. */
+  join(into: S, from: S): S;
+  /** The object's quantities. Each has its own tokens. */
+  readonly pools: Record<string, PoolSpec>;
+  /** First delta of a fresh object; its first units go through `till`. */
+  init(params: any, till: Till): S | undefined;
+  classOf(op: string): OpClass | undefined;
+  /** Exclusive ops before which the leader collects every copy's unsent writes. */
+  readonly fresh: ReadonlySet<string>;
+  /** `state` is the live state: an implementation must not write to it, nor hand it out writable. */
+  read(op: string, state: S, args: any, ctx: ReadCtx): unknown;
+  /** Runs a merge or exclusive op. May run several times before one run counts (see `Till`). */
+  write(op: string, state: S, args: any, ctx: WriteCtx, till: Till): { result?: unknown; delta?: S };
+  /** Numbers for the stats endpoint (e.g. sold, remaining). */
+  summary?(s: S): Record<string, number>;
+}
+
+// ---- hand-written definitions ------------------------------------------------
+
+export interface ExclusiveCtx extends Ctx {
+  seq: number;
+  /** Add `n` new tokens (a whole number, 0 allowed) to the pool. */
+  mint(n: number): void;
+}
 
 export interface EscrowOp<S> {
   /** How many tokens the op consumes (default 1). */
   take?: number | ((args: any) => number);
-  /** Called with the tokens it was granted; returns the result and the state delta. */
   apply: (s: S, args: any, tokens: number[], ctx: Ctx) => { result: unknown; delta: S };
   /** Result when the whole object has no tokens left. */
   exhausted: (args: any) => unknown;
 }
 
-export interface ElasticSpec<S, P> {
+export interface CoreSpec<S, P> {
   name: string;
-  /**
-   * Version of the state's meaning (default 1). Raise it when an existing
-   * field or a method's class changes. A node never joins state from a newer
-   * version than its own. Adding a top-level field does not need it: fields
-   * are compared as well.
-   */
   version?: number;
-  /** Bring a state or delta written by an older `version` up to date. Missing top-level fields are filled in for you. */
   migrate?: (old: any, fromVersion: number) => S;
-  /** The bottom element of the lattice (empty state). List every top-level field: that is how nodes detect a new one. */
   state: () => S;
-  /** Initial delta for a fresh object, from the reset parameters. */
   init?: (params: P) => S;
-  /**
-   * Join `from` into `into` and return it. May mutate `into`; must not keep
-   * references to mutable parts of `from`.
-   */
   join: (into: S, from: S) => S;
-  read?: Record<string, ReadFn<S>>;
-  merge?: Record<string, MergeFn<S>>;
-  exclusive?: Record<string, ExclusiveFn<S>>;
-  /**
-   * Exclusive ops that must see merges and escrow ops made on other copies.
-   * Before such an op runs, the leader pulls every copy's unsent deltas, so it
-   * sees everything acknowledged before the call began. Costs one round trip
-   * to the farthest copy per op, and the op fails if a copy is unreachable.
-   */
+  read?: Record<string, (s: S, args: any, ctx: ReadCtx) => unknown>;
+  /** Returns the delta. */
+  merge?: Record<string, (s: S, args: any, ctx: Ctx) => S>;
+  /** The caller gets `{ result, seq }`. */
+  exclusive?: Record<string, (s: S, args: any, ctx: ExclusiveCtx) => { result: unknown; delta?: S }>;
   fresh?: string[];
-  escrow?: {
-    /** Number of tokens the object starts with, from the reset parameters. */
-    total: (params: P) => number;
-    ops: Record<string, EscrowOp<S>>;
-  };
-  /** Numbers for the stats endpoint (e.g. sold, remaining). */
+  escrow?: { total: (params: P) => number; ops: Record<string, EscrowOp<S>> };
   summary?: (s: S) => Record<string, number>;
 }
 
-export type OpClass = "read" | "merge" | "exclusive" | "escrow";
+/** The one pool of a hand-written definition. */
+export const UNITS = "units";
 
-export interface ElasticDef<S = any, P = any> extends ElasticSpec<S, P> {
-  /** Which class each method belongs to. */
-  classOf(op: string): OpClass | undefined;
+export const serials = (rs: Range[]) => rs.flatMap(([lo, hi]) => Array.from({ length: hi - lo }, (_, i) => lo + i));
+
+export function checkVersion(name: string, version: number | undefined): void {
+  if (version !== undefined && !(Number.isSafeInteger(version) && version > 0)) throw new Error(`${name}: version must be a positive whole number`);
 }
 
-export function defineElastic<S, P = unknown>(spec: ElasticSpec<S, P>): ElasticDef<S, P> {
+export function defineCore<S, P = unknown>(spec: CoreSpec<S, P>): ElasticDef<S> & { spec: CoreSpec<S, P> } {
   if (!spec.name) throw new Error("an elastic object needs a name");
-  if (spec.version !== undefined && !(Number.isSafeInteger(spec.version) && spec.version > 0)) throw new Error(`${spec.name}: version must be a positive whole number`);
+  checkVersion(spec.name, spec.version);
   const classes = new Map<string, OpClass>();
   const add = (cls: OpClass, ops?: Record<string, unknown>) => {
     for (const k of Object.keys(ops ?? {})) {
@@ -125,11 +134,41 @@ export function defineElastic<S, P = unknown>(spec: ElasticSpec<S, P>): ElasticD
   add("read", spec.read);
   add("merge", spec.merge);
   add("exclusive", spec.exclusive);
-  add("escrow", spec.escrow?.ops);
+  add("merge", spec.escrow?.ops);
   for (const op of spec.fresh ?? []) {
     if (classes.get(op) !== "exclusive") throw new Error(`${spec.name}.${op} is listed in "fresh" but is not exclusive`);
   }
-  return { ...spec, classOf: (op) => classes.get(op) };
+  const { name, version, migrate, state, join, summary } = spec;
+  return {
+    spec,
+    name,
+    version,
+    migrate,
+    state,
+    join,
+    summary,
+    pools: spec.escrow ? { [UNITS]: {} } : {},
+    fresh: new Set(spec.fresh),
+    classOf: (op) => classes.get(op),
+    init(params, till) {
+      if (spec.escrow) till.put(UNITS, spec.escrow.total(params), "the number of units to start with");
+      return spec.init?.(params);
+    },
+    read: (op, s, args, ctx) => spec.read![op]!(readonly(s), args, ctx),
+    write(op, live, args, ctx, till) {
+      const s = readonly(live);
+      if (spec.merge && Object.hasOwn(spec.merge, op)) return { result: null, delta: spec.merge[op]!(s, args, ctx) };
+      if (spec.exclusive && Object.hasOwn(spec.exclusive, op)) {
+        const seq = ctx.seq!;
+        const r = spec.exclusive[op]!(s, args, { ...ctx, seq, mint: (n) => till.put(UNITS, n, "mint") });
+        return { result: r && { result: r.result, seq }, delta: r?.delta };
+      }
+      const e = spec.escrow!.ops[op]!;
+      const n = quantity(typeof e.take === "function" ? e.take(args) : (e.take ?? 1), `${op}: the number of units`, 1, MAX_TAKE);
+      const got = till.take(UNITS, n);
+      return got ? e.apply(s, args, serials(got), ctx) : { result: e.exhausted(args) };
+    },
+  };
 }
 
 /**

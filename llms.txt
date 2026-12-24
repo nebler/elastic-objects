@@ -1,6 +1,6 @@
 # Elastic Objects
 
-> A proposed serverless primitive beside stateless Workers and Durable Objects: one logical stateful object that is copied across machines and regions when it gets hot. Each method has a class: read (nearest snapshot), merge (commutative, any copy), exclusive (one leader that moves toward demand) or escrow (each copy spends its own share of a bounded amount). Research prototype in TypeScript, running on local Durable Objects and in a deterministic simulator. Not deployed.
+> A proposed serverless primitive beside stateless Workers and Durable Objects: one logical stateful object that is copied across machines and regions when it gets hot. State is made of typed fields, and each method has a class: read (nearest snapshot), merge (commuting writes, any copy) or exclusive (one leader that moves toward demand). A bounded amount is a `quantity` field: each copy spends its own share of it, so nothing is oversold. Research prototype in TypeScript, running on local Durable Objects and in a deterministic simulator. Not deployed.
 
 Paths are relative to the repository root. If you are going to change code, read AGENTS.md first.
 
@@ -9,16 +9,22 @@ Paths are relative to the repository root. If you are going to change code, read
 - [README.md](README.md): what the project is, status and layout
 - [AGENTS.md](AGENTS.md): commands, invariants, how to choose a method's class, common mistakes
 - [SYNTHESIS.md](SYNTHESIS.md): the main findings, with numbers and limits
-- [runtime/README.md](runtime/README.md): the API, the design, tests and known gaps
-- [runtime/examples/ticket-sale.ts](runtime/examples/ticket-sale.ts): the reference object, with all four classes
+- [runtime/README.md](runtime/README.md): quick start, the API, operations, the design, tests and known gaps
+- [runtime/CONTRACT.md](runtime/CONTRACT.md): what is promised, with a test for each sentence
+- [runtime/examples/ticket-sale.ts](runtime/examples/ticket-sale.ts): the reference object, with all three classes
 
 ## Code
 
-- [runtime/src/core/define.ts](runtime/src/core/define.ts): `defineElastic`, method types, lattice helpers
+- [runtime/src/index.ts](runtime/src/index.ts): the public API; also [cloudflare.ts](runtime/src/cloudflare.ts) and [testing.ts](runtime/src/testing.ts)
+- [runtime/src/core/elastic.ts](runtime/src/core/elastic.ts): `defineElastic`, method types
+- [runtime/src/core/fields.ts](runtime/src/core/fields.ts): the kinds of field, their joins and handles
+- [runtime/src/core/typed.ts](runtime/src/core/typed.ts): the typed client
+- [runtime/src/explore.ts](runtime/src/explore.ts): finds calls that go wrong when copies run them apart
+- [runtime/src/core/define.ts](runtime/src/core/define.ts): what a definition is compiled to (internal)
 - [runtime/src/core/node.ts](runtime/src/core/node.ts): configuration and defaults, message types
 - [runtime/src/core/client.ts](runtime/src/core/client.ts): the router and its retry rules
-- [runtime/src/core/copy.ts](runtime/src/core/copy.ts): a regional copy: reads, merges, gossip, escrow share
-- [runtime/src/core/leader.ts](runtime/src/core/leader.ts): exclusive order, token pool, handoff
+- [runtime/src/core/copy.ts](runtime/src/core/copy.ts): a regional copy: reads, merges, gossip, its share of each quantity
+- [runtime/src/core/leader.ts](runtime/src/core/leader.ts): exclusive order, token pools, handoff
 - [runtime/src/core/policy.ts](runtime/src/core/policy.ts): when to add or retire copies and move the leader
 - [runtime/src/core/sim.ts](runtime/src/core/sim.ts): the deterministic simulator
 - [runtime/src/do.ts](runtime/src/do.ts): hosting on Durable Objects
@@ -27,7 +33,7 @@ Paths are relative to the repository root. If you are going to change code, read
 
 - [examples/agent-swarm/README.md](examples/agent-swarm/README.md): a shared board for 50 to 5,000 coding agents; results and API friction
 - [examples/agent-swarm/swarm-board.ts](examples/agent-swarm/swarm-board.ts): tasks, claims, findings, heartbeats and a budget
-- [examples/lib/classify.ts](examples/lib/classify.ts): property tests that suggest a method's class
+- [examples/lib/generators.ts](examples/lib/generators.ts): what the checker needs to know about both objects
 - [demo/README.md](demo/README.md): the flash-sale demo
 - [demo/RESULTS.md](demo/RESULTS.md): its local benchmark
 
@@ -49,6 +55,7 @@ Paths are relative to the repository root. If you are going to change code, read
 ## Evidence and review
 
 - [REVIEW.md](REVIEW.md): bugs found by fault injection, fixed and open
+- [runtime/V2-NOTES.md](runtime/V2-NOTES.md): how the API differs from the reviewers' sketch
 - [experiments/simulation/RESULTS.md](experiments/simulation/RESULTS.md): five-region simulation
 - [experiments/elastic-prototype/RESULTS.md](experiments/elastic-prototype/RESULTS.md): Rust prototype
 

@@ -3,9 +3,10 @@
  * process per region, injected latency at 10%. Mirrors runtime/test/workers.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TicketSale, type Sale, auditSale } from "@elastic-objects/runtime/examples/ticket-sale";
+import { ElasticError } from "@elastic-objects/runtime/core";
+import { TicketSale, auditSale } from "@elastic-objects/runtime/examples/ticket-sale";
 import { Register, checkLinearizable } from "../../../runtime/test/objects.js";
-import { ACTOR, defaultPlacement, elasticClient } from "../src/rivet.js";
+import { ACTOR, defaultPlacement, elasticClient, elasticRouter } from "../src/rivet.js";
 import { type Cluster, startCluster } from "./cluster.js";
 import { OPTS, REGIONS } from "./options.js";
 
@@ -28,13 +29,13 @@ const pidOf = async (name: string, region: string) =>
 
 describe("elastic objects on Rivet Actors", () => {
   it("refuses internal messages from a client without the secret", async () => {
-    const c = elasticClient(TicketSale, world.client, OPTS).get("guarded");
+    const c = elasticRouter(TicketSale, world.client, OPTS).get("guarded");
     await c.create({ tickets: 5 });
     const leader = (await c.topology(true))!.leader;
     const h = world.client[ACTOR].getOrCreate(leader.name.split("/"), defaultPlacement(leader.region));
     for (const m of ["retire", "borrow"]) expect((await h.handle(m, {})).refused).toMatch(/unauthorized/);
     expect(await c.call("eu", "buy", { userId: "a" })).toMatchObject({ ok: true });
-    expect(await elasticClient(TicketSale, world.client, { ...OPTS, secret: "wrong" }).get("guarded").call("eu", "buy", {})).toMatchObject({ ok: false, ran: "no" });
+    expect(await elasticRouter(TicketSale, world.client, { ...OPTS, secret: "wrong" }).get("guarded").call("eu", "buy", {})).toMatchObject({ ok: false, ran: "no" });
   });
 
   it("places each region in its own process", () => {
@@ -42,18 +43,24 @@ describe("elastic objects on Rivet Actors", () => {
   });
 
   it("TicketSale: spawns copies, moves the leader mid-sale, converges, never oversells", async () => {
-    const c = elasticClient(TicketSale, world.client, OPTS);
-    await c.reset({ tickets: 400 });
+    const sales = elasticClient(TicketSale, world.client, OPTS);
+    const c = sales.admin("s");
+    await sales.create("s", { tickets: 400 });
     let won = 0, soldOut = 0, joins = 0, reads = 0, failed = 0;
     const errors = new Set<string>();
     const work = hammer(4000, 25, async (i, k) => {
       const op = (["join", "stock", "buy"] as const)[k % 3]!;
-      const out = await c.call(REGIONS[i % 5]!, op, { userId: `w${i}-${k}` });
-      if (!out.ok) return void (failed++, errors.add(JSON.stringify(out)));
-      if (op === "join") joins++;
-      else if (op === "stock") reads++;
-      else if ((out.value as any).ticketId !== undefined) won++;
-      else soldOut++;
+      const sale = sales.get("s", { region: REGIONS[i % 5]! });
+      const userId = `w${i}-${k}`;
+      try {
+        if (op === "join") (await sale.join({ userId }), joins++);
+        else if (op === "stock") (await sale.stock(), reads++);
+        else if ((await sale.buy({ userId })).soldOut) soldOut++;
+        else won++;
+      } catch (e) {
+        failed++;
+        errors.add(e instanceof ElasticError ? e.message : String(e));
+      }
     });
     await sleep(1200);
     await c.moveLeader("asia");
@@ -61,20 +68,21 @@ describe("elastic objects on Rivet Actors", () => {
     await sleep(500);
 
     const a = (await c.audit())!;
-    const audit = auditSale(a.state as Sale);
-    const stats = (await c.stats()).leader as any;
-    console.log("ticket sale", { won, soldOut, joins, reads, failed, audit, pool: a.pool, shares: a.shares, copies: stats.copies, leader: stats.leader });
+    const audit = auditSale(a.state);
+    const { pool, shares, minted } = a.quantities.stock!;
+    const stats = (await c.stats()).leader;
+    console.log("ticket sale", { won, soldOut, joins, reads, failed, audit, pool, shares, copies: stats.copies, leader: stats.leader });
     expect([...errors]).toEqual([]);
     expect(audit.ok).toBe(true);
     expect(audit.sold).toBe(won);
     expect(won).toBe(400);
     expect(soldOut).toBeGreaterThan(0);
-    expect(TicketSale.summary!(a.state as Sale).joined).toBe(joins);
-    expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold).toBe(a.minted);
+    expect(a.state.queue.value()).toBe(joins);
+    expect(pool + Object.values(shares).reduce((x, y) => x + y, 0) + audit.sold).toBe(minted);
 
     // The leader moved, and it runs in another region's process.
     expect(stats.events.some((e: any) => e.kind === "leader_move" && e.region === "asia")).toBe(true);
-    const t = (await c.topology(true))!;
+    const t = (await c.topology())!;
     expect(await pidOf(t.leader.name, t.leader.region)).toBe(world.pids[t.leader.region]);
     // Copies exist in several regions, each in its own region's process.
     expect(new Set(t.copies.map((x) => x.region)).size).toBeGreaterThanOrEqual(3);
@@ -82,7 +90,7 @@ describe("elastic objects on Rivet Actors", () => {
   });
 
   it("Register: exclusive ops linearize through 3 leader moves; merges converge on every copy", async () => {
-    const c = elasticClient(Register, world.client, OPTS);
+    const c = elasticRouter({ core: Register }, world.client, OPTS);
     await c.reset({});
     const history: any[] = [];
     let likes = 0;

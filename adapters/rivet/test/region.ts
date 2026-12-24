@@ -6,7 +6,7 @@ import { ACTOR, elasticActor } from "../src/rivet.js";
 import { OPTS } from "./options.js";
 
 const registry = setup({
-  use: { [ACTOR]: elasticActor([TicketSale, Register], OPTS) },
+  use: { [ACTOR]: elasticActor([TicketSale, { core: Register }], OPTS) },
   noWelcome: true,
   startServices: false,
   // Snapshots and handoff images travel as action arguments; the default is 64 KiB.

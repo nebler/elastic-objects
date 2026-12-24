@@ -5,8 +5,9 @@
  */
 import { abortAllDurableObjects, env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { elasticClient } from "../src/do.js";
-import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
+import { elasticClient, elasticRouter } from "../src/do.js";
+import { TicketSale as Typed } from "../examples/ticket-sale.js";
+import { TicketSale, auditSale, joined, sales as salesOf } from "./sale.js";
 import { Register, checkLinearizable } from "./objects.js";
 
 const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
@@ -25,7 +26,7 @@ async function hammer(ms: number, n: number, f: (i: number, k: number) => Promis
 
 describe("elastic objects on Durable Objects", () => {
   it("spawns copies, converges merges, never oversells", async () => {
-    const c = elasticClient(TicketSale, env.TICKETS, opts);
+    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts);
     await c.reset({ tickets: 400 });
     let won = 0;
     let joins = 0;
@@ -38,10 +39,10 @@ describe("elastic objects on Durable Objects", () => {
     });
     await sleep(500);
     const a = (await c.audit())!;
-    const audit = auditSale(a.state as Sale);
+    const audit = auditSale(a.state);
     expect(audit.ok).toBe(true);
     expect(audit.sold).toBe(won);
-    expect(TicketSale.summary!(a.state as Sale).joined).toBe(joins);
+    expect(joined(a.state)).toBe(joins);
     expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold).toBe(a.minted);
     const stats = (await c.stats()).leader as any;
     const copies = Object.values(stats.copies as Record<string, number>).reduce((x, y) => x + y, 0);
@@ -49,7 +50,7 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("keeps exclusive ops linearizable through leader migrations", async () => {
-    const c = elasticClient(Register, env.REGISTER, opts);
+    const c = elasticRouter({ core: Register }, env.REGISTER, opts);
     await c.reset({});
     const history: any[] = [];
     const work = hammer(4000, 15, async (i, k) => {
@@ -71,7 +72,7 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("keeps every acknowledged op when any object restarts", async () => {
-    const c = elasticClient(TicketSale, env.TICKETS, opts);
+    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts);
     await c.reset({ tickets: 600 });
     const won = new Map<number, string>();
     let joins = 0;
@@ -104,22 +105,22 @@ describe("elastic objects on Durable Objects", () => {
     await abortAllDurableObjects();
     await sleep(500);
     const a = (await c.audit())!;
-    const s = a.state as Sale;
+    const s = a.state;
     const audit = auditSale(s);
     expect(crashes).toBeGreaterThan(5);
     expect(a.consistent).toBe(true);
     expect(audit.ok).toBe(true);
-    const by = new Map(Object.values(s.sales).map(([t, u]) => [t, u]));
+    const by = new Map(salesOf(s));
     for (const [t, u] of won) expect(by.get(t)).toBe(u);
     expect(won.size).toBeGreaterThan(100);
-    expect(TicketSale.summary!(s).joined).toBeGreaterThanOrEqual(joins);
+    expect(joined(s)).toBeGreaterThanOrEqual(joins);
     expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold).toBe(a.minted);
     expect(((await c.stats()).leader as any).events.some((e: any) => e.kind === "recover")).toBe(true);
   });
 
   it("an alarm alone brings a restarted copy back to deliver what it owes", async () => {
     // Copies that gossip every 1.5 s, so the leader has not heard of the latest ops.
-    const c = elasticClient(TicketSale, env.SLOW, opts);
+    const c = elasticRouter({ core: TicketSale }, env.SLOW, opts);
     await c.reset({ tickets: 100 });
     let joins = 0;
     for (let k = 0; k < 20 && !(await c.topology(true))!.copies.some((x) => x.region === "eu"); k++) {
@@ -139,7 +140,7 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("an idle object holds no timer and no alarm on any of its nodes, so it can hibernate", async () => {
-    const c = elasticClient(TicketSale, env.TICKETS, opts).get("idle/one");
+    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts).get("idle/one");
     await c.create({ tickets: 100_000 });
     let sold = 0;
     await hammer(1500, 15, async (i, k) => void ((await c.call(REGIONS[i % 5]!, "buy", { userId: `${i}-${k}` })).ok && sold++));
@@ -160,11 +161,11 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("looking up an object that does not exist stores nothing, and racing creators make one", async () => {
-    const c = elasticClient(TicketSale, env.TICKETS, opts).get("maybe");
+    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts).get("maybe");
     expect(await c.call("eu", "buy", { userId: "x" })).toMatchObject({ code: "not_found", ran: "no" });
     const stub = env.TICKETS.get(env.TICKETS.idFromName("TicketSale:maybe/dir/us-east"));
     expect((await runInDurableObject(stub, (_o, state) => state.storage.list())).size).toBe(0);
-    const made = await Promise.all([1, 2, 3].map(() => elasticClient(TicketSale, env.TICKETS, opts).get("maybe").create({ tickets: 3 })));
+    const made = await Promise.all([1, 2, 3].map(() => elasticRouter({ core: TicketSale }, env.TICKETS, opts).get("maybe").create({ tickets: 3 })));
     expect(made.filter((m) => m.created)).toHaveLength(1);
     const buy = () => c.call("eu", "buy", { userId: "x" }, { key: "order-1" });
     const outs = [await buy(), await buy()];
@@ -175,7 +176,7 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("errors that cross real RPC still say whether the op ran", async () => {
-    const c = elasticClient(TicketSale, env.TICKETS, opts).get("strict");
+    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts).get("strict");
     await expect(c.create({ tickets: -1 })).rejects.toMatchObject({ code: "bad_argument", ran: "no" });
     await c.create({ tickets: 1 });
     expect(await c.call("eu", "addTickets", { n: NaN })).toMatchObject({ code: "bad_argument", ran: "no" });
@@ -183,7 +184,7 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("with a secret, holding the binding is not enough: only `handle` can be called, and no node can be misnamed", async () => {
-    const c = elasticClient(TicketSale, env.LOCKED, { ...opts, secret: "s3cret" });
+    const c = elasticRouter({ core: TicketSale }, env.LOCKED, { ...opts, secret: "s3cret" });
     await c.create({ tickets: 5 });
     const t = (await c.topology(true))!;
     const stub = env.LOCKED.get(env.LOCKED.idFromName(t.leader.name)) as any;
@@ -200,7 +201,7 @@ describe("elastic objects on Durable Objects", () => {
   });
 
   it("a node that cannot recover keeps its alarm, so a later deploy finds what it owes", async () => {
-    const c = elasticClient(TicketSale, env.TICKETS, opts).get("stuck");
+    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts).get("stuck");
     await c.create({ tickets: 5 });
     const name = (await c.topology(true))!.leader.name;
     const stub = () => env.TICKETS.get(env.TICKETS.idFromName(name));
@@ -211,5 +212,24 @@ describe("elastic objects on Durable Objects", () => {
     await runInDurableObject(stub(), (_o, state) => state.abort("test crash")).catch(() => {});
     expect(await runDurableObjectAlarm(stub())).toBe(true);
     expect(await runInDurableObject(stub(), (_o, state) => state.storage.getAlarm())).toBeGreaterThan(Date.now());
+  });
+
+  it("the typed client: results, refusals and keyed calls over real RPC", async () => {
+    const sales = elasticClient(Typed, env.TICKETS, opts);
+    expect(await sales.create("typed", { tickets: 30 })).toEqual({ created: true });
+    expect(await sales.create("typed", { tickets: 30 })).toEqual({ created: false });
+    const at = (region: string) => sales.get("typed", { region });
+    const out = await Promise.all(Array.from({ length: 40 }, (_, i) => at(REGIONS[i % 5]!).buy({ userId: `u${i}` }, { key: `k${i}`, first: true })));
+    const ids = out.flatMap((r) => (r.soldOut ? [] : [r.ticketId]));
+    expect(new Set(ids).size).toBe(30);
+    expect(await at("sa").buy({ userId: "u3" }, { key: "k3" })).toEqual(out[3]);
+    await expect(at("eu").addTickets({ n: -1 })).rejects.toMatchObject({ name: "ElasticError", code: "bad_argument", ran: "no", retryable: false });
+    expect(await at("eu").addTickets({ n: 2 })).toEqual({ total: 32 });
+    const a = (await sales.admin("typed").audit())!;
+    expect(a.problems).toEqual([]);
+    expect(a.quantities.stock).toMatchObject({ minted: 32, spent: 30 });
+    expect(a.state.sales.value()).toHaveLength(30);
+    expect(await sales.destroy("typed")).toEqual({ destroyed: true });
+    await expect(at("eu").stock()).rejects.toMatchObject({ code: "not_found", ran: "no" });
   });
 });

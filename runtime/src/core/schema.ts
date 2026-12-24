@@ -5,7 +5,7 @@
  * gone, although a client was told it is safe.
  *
  * Every message and every checkpoint says which schema its sender runs: the
- * author's `version`, and the names of the top-level state fields. A node
+ * author's `version`, and the names and kinds of the top-level state fields. A node
  *
  *  - reads anything from the same or an older schema (missing fields are
  *    filled in; if the version is older `migrate` runs, and may drop or rename
@@ -20,6 +20,8 @@ export interface Sig {
   v: number;
   /** Top-level field names, or null if the state is not a plain record. */
   f: string[] | null;
+  /** What each field is, for objects made of typed fields. */
+  k?: Record<string, string>;
 }
 
 const isRecord = (x: unknown): x is Record<string, unknown> =>
@@ -38,7 +40,7 @@ export class Schema {
 
   constructor(readonly def: ElasticDef) {
     const bottom = def.state();
-    this.sig = { v: def.version ?? 1, f: isRecord(bottom) ? Object.keys(bottom).sort() : null };
+    this.sig = { v: def.version ?? 1, f: isRecord(bottom) ? Object.keys(bottom).sort() : null, ...(def.kinds && { k: def.kinds }) };
     this.known = new Set(this.sig.f);
   }
 
@@ -79,11 +81,25 @@ export class Schema {
   /** Why this node must not take `x` from a peer with schema `from`, or null if it may. */
   refuses(x: any, from: Sig | undefined): string | null {
     if (!from || from === this.sig) return null;
+    const clash = this.clash(from);
+    if (clash) return clash;
     if (from.v > this.sig.v) return `state version ${from.v}, this node has ${this.sig.v}`;
     // A higher version may drop or rename fields: `migrate` says where their content went.
     if (from.v < this.sig.v && this.def.migrate) return null;
     const lost = this.lost(x, from);
     return lost.length ? `unknown state field ${lost.join(", ")}` : null;
+  }
+
+  /** A field that is one kind of data here and another at the peer. Joining the two would garble both. */
+  private clash(from: Sig): string | null {
+    const mine = this.sig.k;
+    if (!mine || !from.k) return null;
+    for (const f of Object.keys(mine)) {
+      const was = this.def.renamed?.[f];
+      const old = was !== undefined && from.v < this.sig.v && Object.hasOwn(from.k, was) ? was : f;
+      if (Object.hasOwn(from.k, old) && from.k[old] !== mine[f]) return `field ${f} is a ${mine[f]} here and ${old} a ${from.k[old]} there; a field cannot change its kind, so give the new one another name`;
+    }
+    return null;
   }
 
   /** Fields of `x` that the peer declares and this node does not know. */
@@ -94,6 +110,8 @@ export class Schema {
 
   /** Bring `x`, which `refuses` let through, to this node's schema. */
   adopt(x: any, from: Sig | undefined): any {
+    const clash = from && this.clash(from);
+    if (clash) throw new ElasticError("version", clash);
     if (from && from.v < this.sig.v && this.def.migrate) x = this.def.migrate(x, from.v);
     return this.fill(x);
   }
@@ -101,7 +119,7 @@ export class Schema {
   /** Split a delta into what `peer` can take now and what must wait for its upgrade. */
   split(delta: any, peer: Sig | undefined): { now: any; later: any } {
     if (!peer || delta === null || delta === undefined) return { now: delta, later: null };
-    if (peer.v < this.sig.v) return { now: null, later: delta };
+    if (peer.v < this.sig.v || this.clash(peer)) return { now: null, later: delta };
     if (!peer.f || !this.sig.f || !isRecord(delta)) return { now: delta, later: null };
     const theirs = new Set(peer.f);
     const wait = Object.keys(delta).filter((k) => this.known.has(k) && !theirs.has(k) && !isEmpty(delta[k]));
@@ -120,7 +138,8 @@ export class Schema {
     for (const x of xs) {
       const why = this.refuses(x, from);
       if (!why) continue;
-      const fix = from!.v < this.sig.v ? "version was raised without a migrate" : "this code is older than the stored state";
+      if (this.clash(from!)) throw new ElasticError("version", why);
+      const fix = from!.v < this.sig.v ? "version was raised without a migrate" : "this code is older than the stored state, or drops a field without raising version";
       throw new ElasticError("version", `${fix} (${why}); deploy code that can read it`);
     }
   }

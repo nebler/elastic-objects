@@ -7,25 +7,27 @@
  * Anything else is served from demo/dashboard/dist when wrangler is started
  * with --assets (see scripts/dev.mjs).
  */
-import { type ElasticClient, Window, defineElastic, elasticClient, elasticObject, lattice } from "@elastic-objects/runtime";
-import { TicketSale, auditSale, type Sale } from "@elastic-objects/runtime/examples/ticket-sale";
+import { ElasticError } from "@elastic-objects/runtime";
+import { elasticClient, elasticObject } from "@elastic-objects/runtime/cloudflare";
+import { Window } from "@elastic-objects/runtime/core";
+import { auditSale, defineTicketSale } from "@elastic-objects/runtime/examples/ticket-sale";
 import { blood } from "./blood.js";
 import { type Env, REGIONS, latency, runtimeOptions, settings } from "./config.js";
 import type { PlainTicketDO } from "./plain.js";
 
 export { PlainTicketDO } from "./plain.js";
 /** TicketSale, with its stock read computed by the Blood kernel (same result as the TS version). */
-const TicketSaleBlood = defineElastic<Sale, { tickets: number }>({
-  ...TicketSale,
-  read: {
-    stock: (s, _args, ctx) => ({ remaining: blood.stock(s.total, lattice.sum(s.soldBy)), stalenessMs: Math.round(ctx.stalenessMs) }),
-  },
-});
-export const TicketSaleDO = elasticObject(TicketSaleBlood, "ELASTIC", runtimeOptions);
+const TicketSale = defineTicketSale(blood.stock);
+export const TicketSaleDO = elasticObject(TicketSale, "ELASTIC", runtimeOptions);
 
 // Per-isolate router state (locally there is one isolate, so this is global).
-let elastic: ElasticClient | null = null;
+const sales = (env: Env) => elasticClient(TicketSale, env.ELASTIC, runtimeOptions(env));
+let elastic: ReturnType<typeof sales> | null = null;
+/** The demo has one sale. */
+const SALE = "sale";
 const plainWindow = new Window();
+/** Requests the guard below refused before they reached the elastic client. */
+const elasticShed = new Window();
 /**
  * Requests in flight per mode. Locally the whole demo shares one workerd
  * thread; if it saturates, requests would queue invisibly and time out. This
@@ -69,14 +71,14 @@ export default {
     if (!REGIONS.includes(region)) return json({ ok: false, reason: "error", detail: `unknown region ${region}` }, 400);
     const guarded = DATA_OPS.has(action);
     if (guarded && inflight[mode] >= settings(env).maxInflight) {
-      (mode === "plain" ? plainWindow : elastic?.window)?.record(Date.now(), "shed", 0, false);
+      (mode === "plain" ? plainWindow : elasticShed).record(Date.now(), "shed", 0, false);
       return fail("overloaded", "host saturated");
     }
     if (guarded) inflight[mode]++;
     try {
       return mode === "plain" ? await plain(env, action, region, body) : await elasticMode(env, action, region, body);
     } catch (e) {
-      return fail("error", String(e));
+      return fail(e instanceof ElasticError && e.code === "overloaded" ? "overloaded" : "error", e instanceof ElasticError ? e.message : String(e));
     } finally {
       if (guarded) inflight[mode]--;
     }
@@ -147,41 +149,31 @@ async function plain(env: Env, action: string, region: string, body: any): Promi
 // ---- elastic ----------------------------------------------------------------
 
 async function elasticMode(env: Env, action: string, region: string, body: any): Promise<Response> {
-  elastic ??= elasticClient(TicketSaleBlood, env.ELASTIC, runtimeOptions(env));
-  const c = elastic;
-  const outcome = async (op: string, args: unknown) => {
-    const out = await c.call(region, op, args);
-    if (!out.ok) return { error: fail(out.reason === "overloaded" ? "overloaded" : "error", out.detail) };
-    return { value: out.value as any, stalenessMs: out.stalenessMs };
-  };
+  elastic ??= sales(env);
+  const sale = elastic.get(SALE, { region });
+  const admin = elastic.admin(SALE);
+  const userId = String(body.userId ?? "anon");
   switch (action) {
     case "reset":
-      await c.reset({ tickets: Number(body.tickets ?? 1000) });
+      await admin.reset({ tickets: Number(body.tickets ?? 1000) });
       return json({ ok: true });
     case "buy": {
-      const r = await outcome("buy", { userId: String(body.userId ?? "anon") });
-      if (r.error) return r.error;
-      return r.value.soldOut ? fail("sold_out") : json({ ok: true, ticketId: r.value.ticketId });
+      const r = await sale.buy({ userId });
+      return r.soldOut ? fail("sold_out") : json({ ok: true, ticketId: r.ticketId });
     }
-    case "join": {
-      const r = await outcome("join", { userId: String(body.userId ?? "anon") });
-      return r.error ?? json({ ok: true });
-    }
-    case "stock": {
-      const r = await outcome("stock", {});
-      return r.error ?? json({ remaining: r.value.remaining, stalenessMs: r.value.stalenessMs });
-    }
-    case "addtickets": {
-      const r = await outcome("addTickets", { n: Number(body.n ?? 100) });
-      return r.error ?? json({ ok: true, total: r.value.result.total });
-    }
-    case "move": {
-      await c.moveLeader(region);
+    case "join":
+      await sale.join({ userId });
       return json({ ok: true });
-    }
+    case "stock":
+      return json(await sale.stock());
+    case "addtickets":
+      return json({ ok: true, ...(await sale.addTickets({ n: Number(body.n ?? 100) })) });
+    case "move":
+      await admin.moveLeader(region);
+      return json({ ok: true });
     case "stats": {
-      const s = await c.stats();
-      const l = s.leader as any;
+      const s = await admin.stats();
+      const l = s.leader;
       if (!l) return fail("error", "not reset yet");
       const w = s.client;
       return json({
@@ -191,11 +183,11 @@ async function elasticMode(env: Env, action: string, region: string, body: any):
         shares: l.shares,
         opsPerSec: {
           read: w.perSec.read ?? 0,
-          merge: w.perSec.merge ?? 0,
-          // buy is an escrow op: exclusive in meaning, served locally from a share.
-          exclusive: (w.perSec.exclusive ?? 0) + (w.perSec.escrow ?? 0),
+          merge: w.perMethod.join ?? 0,
+          // buy is a merge that takes from a quantity: exclusive in meaning, served locally from a share.
+          exclusive: (w.perSec.exclusive ?? 0) + (w.perMethod.buy ?? 0),
         },
-        errorsPerSec: w.errorsPerSec,
+        errorsPerSec: w.errorsPerSec + elasticShed.summary(Date.now()).errorsPerSec,
         p50Ms: w.p50Ms,
         p99Ms: w.p99Ms,
         sold: l.summary.sold,
@@ -208,11 +200,12 @@ async function elasticMode(env: Env, action: string, region: string, body: any):
       });
     }
     case "audit": {
-      const a = await c.audit();
+      const a = await admin.audit();
       if (!a) return fail("error", "not reset yet");
-      const { invalidTickets, ...audit } = auditSale(a.state as Sale);
-      const held = a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0);
-      return json({ ...audit, ok: audit.ok && invalidTickets === 0, unsoldTokens: held, minted: a.minted, conserved: held + audit.sold === a.minted });
+      const { invalidTickets, ...audit } = auditSale(a.state);
+      const { pool, shares, minted } = a.quantities.stock!;
+      const held = pool + Object.values(shares).reduce((x, y) => x + y, 0);
+      return json({ ...audit, unsoldTokens: held, minted, conserved: held + audit.sold === minted });
     }
     default:
       return fail("error", `unknown action ${action}`);

@@ -14,19 +14,23 @@ import { db } from "rivetkit/db";
 import {
   type Config,
   type DeepPartial,
-  type ElasticDef,
+  type Client,
+  type Elastic,
   ElasticError,
   type ElasticNode,
   ElasticClient,
   Latency,
   type LatencyOptions,
+  type Methods,
   type Net,
   type Region,
   type Secret,
+  type Shape,
   coalescingClock,
   createNode,
   names,
   realClock,
+  typedClient,
   withConfig,
 } from "@elastic-objects/runtime/core";
 
@@ -151,9 +155,9 @@ class Ticker {
 const PUT = "INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v";
 
 /** The actor definition for `def`. Register it as `{ use: { [ACTOR]: elasticActor(def) } }`. */
-export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions) {
+export function elasticActor(defs: Pick<Elastic, "core"> | Pick<Elastic, "core">[], opts: RivetOptions) {
   if (![opts?.secret].flat().some(Boolean)) throw new Error("elasticActor needs a secret: Rivet actors can be called from outside");
-  const byName = new Map([defs].flat().map((d) => [d.name, d]));
+  const byName = new Map([defs].flat().map(({ core }) => [core.name, core]));
   const latency = new Latency(opts.latency);
   const config = withConfig(opts.config);
 
@@ -240,11 +244,16 @@ export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions
   });
 }
 
-/** A router for a backend process: `client` is a RivetKit client for the registry. */
-export function elasticClient(def: ElasticDef, client: AnyClient, opts: RivetOptions) {
+/** The typed client for a backend process: `client` is a RivetKit client for the registry. */
+export function elasticClient<S extends Shape, P, M extends Methods>(def: Elastic<S, P, M>, client: AnyClient, opts: RivetOptions): Client<S, P, M> {
+  return typedClient(def, elasticRouter(def, client, opts));
+}
+
+/** The untyped router under it. */
+export function elasticRouter(def: Pick<Elastic, "core">, client: AnyClient, opts: RivetOptions): ElasticClient {
   const latency = new Latency(opts.latency);
   return new ElasticClient({
-    def,
+    def: def.core,
     net: new RivetNet(() => client, latency, opts.placement),
     clock: realClock,
     rand: Math.random,

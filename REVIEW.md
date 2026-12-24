@@ -183,7 +183,7 @@ Findings of `reviews/api-and-primitive.md` ("API"), `reviews/platform.md` ("P1"â
 | `audit()` says `consistent: true` after the above | Fixed | A5; also asserted in A1, A2, A4 |
 | API 6, P2: no object identity, creation erases | Fixed. Not done: listing objects, and changing `config.home` still makes objects unreachable | B6: four tests; `workers.test.ts`: "looking up an object ..." |
 | API 7, client retries run twice | Fixed, within the retention limits. **Corrected in review round 1:** a repeated failed recovery could forget keys and ops | B7: seven tests, one of them randomized |
-| API 8, nothing typed at the call site; API 9, wrong merges pass their tests | Not done: the v2 API | â€“ |
+| API 8, nothing typed at the call site; API 9, wrong merges pass their tests | Fixed by the typed API (`runtime/V2-NOTES.md`). A merge that decides from a `peek()` still compiles; `explore` finds it | `types.ts`; `v2.sim.test.ts`: "explore finds ..." |
 | API 10, errors do not say whether the op ran | Fixed | B8: "says for every kind of failure ..."; `workers.test.ts`: "errors that cross real RPC ..." |
 | B4, P6: one hanging region freezes purchases, spawns, moves | Fixed | B8: "a region that hangs ...", "B4: ...", "an op that waits out ..."; `bugs.test.ts` B4 |
 | B8, P3: idle objects never sleep | Fixed in simulator and local workerd. Not measured on Cloudflare | C9: three tests; `workers.test.ts`: "an idle object holds no timer ..."; `bugs.test.ts` B8 |

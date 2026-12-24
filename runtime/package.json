@@ -1,15 +1,16 @@
 {
   "name": "@elastic-objects/runtime",
-  "version": "0.2.0",
-  "description": "Elastic objects for Cloudflare Workers + Durable Objects: read / merge / exclusive methods, regional copies, escrow.",
+  "version": "0.3.0",
+  "description": "Elastic objects for Cloudflare Workers + Durable Objects: typed state that is copied across regions when it gets hot.",
   "type": "module",
   "license": "MIT",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./cloudflare": "./src/cloudflare.ts",
+    "./test": "./src/testing.ts",
     "./core": "./src/core/index.ts",
-    "./sim": "./src/core/sim.ts",
     "./examples/ticket-sale": "./examples/ticket-sale.ts"
   },
   "scripts": {

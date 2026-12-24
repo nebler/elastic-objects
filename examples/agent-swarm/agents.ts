@@ -9,13 +9,16 @@
  * spent. The invariants are checked against that record, not the object's state.
  */
 import type { Clock, Rand } from "../../runtime/src/core/clock.js";
-import type { Outcome } from "../../runtime/src/core/node.js";
-import { type ClaimResult, type ReserveResult, type StatusResult, SwarmBoard } from "./swarm-board.js";
+import { type CallOptions, ElasticError, type Stub } from "../../runtime/src/index.js";
+import { type Claim, SwarmBoard } from "./swarm-board.js";
+
+export type BoardStub = Stub<(typeof SwarmBoard)["methods"]>;
 
 export interface Backend {
   clock: Clock;
   rand: Rand;
-  call(region: string, op: string, args: unknown): Promise<Outcome>;
+  /** The board as an agent in `region` sees it. */
+  board(region: string): BoardStub;
 }
 
 export interface SwarmOptions {
@@ -74,8 +77,8 @@ export class Recorder {
       hs.sort((a, b) => a.fence - b.fence);
       for (let i = 1; i < hs.length; i++) if (hs[i - 1]!.end !== "released" && hs[i - 1]!.end !== "crashed") evictedLive++;
     }
-    const lat = (cls: string, p: number) => {
-      const xs = Object.entries(this.latency).filter(([op]) => SwarmBoard.classOf(op) === cls).flatMap(([, v]) => v).sort((a, b) => a - b);
+    const lat = (group: string, p: number) => {
+      const xs = Object.entries(this.latency).filter(([op]) => (op === "reserve" ? "reserve" : SwarmBoard.core.classOf(op)) === group).flatMap(([, v]) => v).sort((a, b) => a - b);
       return xs.length ? Math.round(xs[Math.min(xs.length - 1, Math.floor(p * xs.length))]!) : 0;
     };
     const seconds = (this.end - this.start) / 1000;
@@ -95,8 +98,8 @@ export class Recorder {
       overspendCents: Math.max(0, this.spentCents - budgetCents),
       budgetHalted: this.budgetHalted,
       crashed: this.crashed,
-      p50: { read: lat("read", 0.5), merge: lat("merge", 0.5), escrow: lat("escrow", 0.5), exclusive: lat("exclusive", 0.5) },
-      p99: { read: lat("read", 0.99), merge: lat("merge", 0.99), escrow: lat("escrow", 0.99), exclusive: lat("exclusive", 0.99) },
+      p50: { read: lat("read", 0.5), merge: lat("merge", 0.5), reserve: lat("reserve", 0.5), exclusive: lat("exclusive", 0.5) },
+      p99: { read: lat("read", 0.99), merge: lat("merge", 0.99), reserve: lat("reserve", 0.99), exclusive: lat("exclusive", 0.99) },
     };
   }
 }
@@ -121,23 +124,27 @@ export async function runSwarm(b: Backend, o: SwarmOptions): Promise<Recorder> {
   let ticking = true;
   if (o.onTick) void (async () => { while (ticking) { await clock.sleep(5000); if (ticking) o.onTick!(rec, clock.now()); } })();
 
+  type Method = keyof BoardStub;
   /** One attempt. Refusals and errors are counted and come back as undefined. */
-  const once = async <T>(region: string, op: string, args: unknown): Promise<T | undefined> => {
+  const once = async <T>(op: Method, f: () => Promise<T>): Promise<T | undefined> => {
     const t0 = clock.now();
-    const out = await b.call(region, op, args);
-    if (!out.ok) {
-      const bucket = out.reason === "overloaded" ? rec.refused : rec.errors;
+    try {
+      const value = await f();
+      rec.ops[op] = (rec.ops[op] ?? 0) + 1;
+      (rec.latency[op] ??= []).push(clock.now() - t0);
+      return value;
+    } catch (e) {
+      const bucket = e instanceof ElasticError && e.code === "overloaded" ? rec.refused : rec.errors;
       bucket[op] = (bucket[op] ?? 0) + 1;
       return undefined;
     }
-    rec.ops[op] = (rec.ops[op] ?? 0) + 1;
-    (rec.latency[op] ??= []).push(clock.now() - t0);
-    return (SwarmBoard.classOf(op) === "exclusive" ? (out.value as { result: T }).result : out.value) as T;
   };
-  /** Retry with backoff. Safe here because every retried op is idempotent or only leaks budget. */
-  const must = async <T>(region: string, op: string, args: unknown): Promise<T | undefined> => {
+  let calls = 0;
+  /** Retry with backoff. The key makes it safe: however often it is sent, the call runs once. */
+  const must = async <T>(op: Method, f: (o: CallOptions) => Promise<T>): Promise<T | undefined> => {
+    const key = `c${calls++}`;
     for (let k = 0; !over(); k++) {
-      const v = await once<T>(region, op, args);
+      const v = await once(op, () => f({ key, first: k === 0 }));
       if (v !== undefined) return v;
       await clock.sleep(Math.min(5000, 100 * 2 ** k) * (0.5 + rand()));
     }
@@ -146,7 +153,7 @@ export async function runSwarm(b: Backend, o: SwarmOptions): Promise<Recorder> {
 
   const agent = async (i: number) => {
     const id = `a${i}`;
-    const region = regionFor(i, o.agents);
+    const board = b.board(regionFor(i, o.agents));
     let tokens = 0;
     let wallet = 0;
     await clock.sleep(rand() * o.rampMs);
@@ -154,7 +161,7 @@ export async function runSwarm(b: Backend, o: SwarmOptions): Promise<Recorder> {
     /** Top the wallet up to one worst-case turn. False if the budget is gone. */
     const fund = async () => {
       for (let k = 0; wallet < MAX_TURN_CENTS && k < 4; k++) {
-        const r = await must<ReserveResult>(region, "reserve", { cents: MAX_TURN_CENTS });
+        const r = await must("reserve", (o) => board.reserve({ cents: MAX_TURN_CENTS }, o));
         if (!r) return false;
         wallet += r.granted;
         // "Exhausted" can be early (shares are spread out), so ask a few times.
@@ -164,17 +171,18 @@ export async function runSwarm(b: Backend, o: SwarmOptions): Promise<Recorder> {
     };
 
     while (!over()) {
-      let won: ClaimResult | undefined;
-      if (o.claim === "next") won = await must<ClaimResult>(region, "claimNext", { agent: id });
+      let won: Claim | undefined;
+      if (o.claim === "next") won = await must("claimNext", (o) => board.claimNext({ agent: id }, o));
       else {
-        const open = await must<string[]>(region, "open", { limit: 8, offset: Math.floor(rand() * o.tasks.length) });
+        const open = await must("open", () => board.open({ limit: 8, offset: Math.floor(rand() * o.tasks.length) }));
         if (open?.length) {
-          won = await must<ClaimResult>(region, "claim", { agent: id, taskId: open[Math.floor(rand() * open.length)]! });
+          const taskId = open[Math.floor(rand() * open.length)]!;
+          won = await must("claim", (o) => board.claim({ agent: id, taskId }, o));
           if (won && !won.won) { rec.conflicts++; continue; }
         }
       }
       if (!won?.won) {
-        const s = await once<StatusResult>(region, "status", {});
+        const s = await once("status", () => board.status());
         if (s && s.done >= s.total) return;
         await clock.sleep(o.turnMs * (1 + rand())); // everything is taken; a holder may still die
         continue;
@@ -192,18 +200,18 @@ export async function runSwarm(b: Backend, o: SwarmOptions): Promise<Recorder> {
         if (t === diesAt) { hold.end = "crashed"; rec.crashed++; return; }
         if (!(await fund())) {
           hold.end = "released";
-          await must(region, "release", { agent: id, taskId, fence, refundCents: wallet });
+          await must("release", (o) => board.release({ agent: id, taskId, fence, refundCents: wallet }, o));
           rec.budgetHalted++;
           return;
         }
-        await once(region, "status", {});
-        await once(region, "findings", { area });
+        await once("status", () => board.status());
+        await once("findings", () => board.findings({ area }));
         // Think, with a report at the start and every 10 s, so that one long model
         // call does not look like a dead agent.
         for (let left = Math.max(o.turnMs / 6, -Math.log(1 - rand()) * o.turnMs); left > 0; left -= HEARTBEAT_MS) {
           const total = tokens;
-          void once(region, "report", { agent: id, tokens: total }).then((v) => {
-            if (v !== undefined) rec.ackedTokens.set(id, Math.max(rec.ackedTokens.get(id) ?? 0, total));
+          void once("report", async () => (await board.report({ agent: id, tokens: total }), true)).then((ok) => {
+            if (ok) rec.ackedTokens.set(id, Math.max(rec.ackedTokens.get(id) ?? 0, total));
           });
           await clock.sleep(Math.min(left, HEARTBEAT_MS));
         }
@@ -211,9 +219,9 @@ export async function runSwarm(b: Backend, o: SwarmOptions): Promise<Recorder> {
         wallet -= cost;
         rec.spentCents += cost;
         tokens += cost * 1500;
-        if (rand() < 0.3) await once(region, "finding", { agent: id, area, key: `f${Math.floor(rand() * 12)}` });
+        if (rand() < 0.3) await once("finding", () => board.finding({ agent: id, area, key: `f${Math.floor(rand() * 12)}` }));
       }
-      const done = await must<{ accepted: boolean }>(region, "complete", { agent: id, taskId, fence, refundCents: wallet });
+      const done = await must("complete", (o) => board.complete({ agent: id, taskId, fence, refundCents: wallet }, o));
       if (done?.accepted) {
         hold.end = "done";
         wallet = 0; // refunded

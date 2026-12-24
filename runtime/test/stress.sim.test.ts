@@ -1,12 +1,15 @@
 /**
  * Everything at once: keys, create / destroy / create again, a rolling deploy
- * through three versions with short rollbacks, crashes, lost, late and repeated
+ * through three versions with short rollbacks (half of the seeds on typed
+ * fields, half on hand-written joins), crashes, lost, late and repeated
  * messages, leader moves, sell-outs and naps. `SEEDS=200 FROM=1 npx vitest run
  * --project sim test/stress` runs more; a failure names its seed.
  */
 import { describe, expect, it } from "vitest";
 import type { ElasticClient } from "../src/core/client.js";
-import { type ElasticDef, defineElastic, lattice } from "../src/core/define.js";
+import { type ElasticDef, defineCore, lattice } from "../src/core/define.js";
+import { settled, defineElastic } from "../src/core/elastic.js";
+import { counter, each, quantity, register, set } from "../src/core/fields.js";
 import { Leader } from "../src/core/leader.js";
 import { type Outcome, names } from "../src/core/node.js";
 import { SimWorld } from "../src/core/sim.js";
@@ -25,7 +28,7 @@ const joinRuns = (a: Runs, b: Runs) => {
 /** The same object with its fields under other names. */
 const define = (o: { version: number; runs: string; tickets: string; notes: boolean; migrate?: (old: any, from: number) => any }): ElasticDef => {
   const mark = (id: string, c: any) => ({ [o.runs]: { [id]: { [`${c.replica}@${c.now}`]: true } } });
-  return defineElastic<any, { tickets: number }>({
+  return defineCore<any, { tickets: number }>({
     name: "Stress",
     version: o.version,
     migrate: o.migrate,
@@ -67,14 +70,61 @@ const V3 = define({
   notes: true,
   migrate: ({ runs, tickets, ...rest }) => ({ ...rest, ...(runs && { log: runs }), ...(tickets && { sold: tickets }) }),
 });
-const VERSIONS = [V1, V2, V3];
+
+/** The same three versions made of typed fields, so with generated joins and migration, and a second quantity in every order. */
+const typed = <M extends boolean, N extends boolean>(o: { version: number; moved: M; notes: N }) => {
+  const [runs, tickets] = o.moved ? ["log", "sold"] : ["runs", "tickets"];
+  let run = 0;
+  return defineElastic({
+    name: "Stress",
+    version: o.version,
+    renamed: o.moved ? { log: "runs", sold: "tickets" } : {},
+    state: { n: register(0), units: quantity(), cents: quantity({ typicalTake: 3 }), hits: counter(), [runs!]: each(set<string>()), [tickets!]: each(set<string>()), ...(o.notes && { notes: set<string>() }) } as any,
+    create: (s: any, p: { tickets: number }) => (s.units.put(p.tickets), s.cents.put(3 * p.tickets)),
+    methods: ({ read, merge, exclusive }) => {
+      const mark = (s: any, id: string) => (s[runs!].at(id).add(`run ${++run}`), s.hits.add(1));
+      return {
+        size: read((s: any) => [...s[runs!].peekEntries()].length),
+        note: merge((s: any, a: any) => (mark(s, a.id), o.notes && s.notes.add(a.id), null)),
+        count: exclusive((s: any, a: any) => (mark(s, a.id), s.n.set(s.n.value() + 1), { result: s.n.value() })),
+        mint: exclusive((s: any, a: any) => (mark(s, a.id), s.units.put(a.n), s.cents.put(3 * a.n), { result: a.n })),
+        buy: merge((s: any, a: any) => {
+          const got = s.units.take(a.qty);
+          if (!got) return { soldOut: true };
+          if (!s.cents.take(3 * a.qty)) throw new Error("no cents"); // they are on their way to a copy: undo the units too
+          if (a.bad) throw new Error("bad order");
+          mark(s, a.id);
+          for (const t of got.serials()) s[tickets!].at(String(t)).add(a.id);
+          return { tokens: [...got.serials()] };
+        }),
+      };
+    },
+  });
+};
+const TYPED = [typed({ version: 1, moved: false, notes: false }), typed({ version: 1, moved: false, notes: true }), typed({ version: 2, moved: true, notes: true })];
+const FAMILIES = [
+  { versions: [V1, V2, V3], pool: "units", look: (state: any, v: number) => ({ n: state.n, runs: (v === 2 ? state.log : state.runs) as Runs, sold: (v === 2 ? state.sold : state.tickets) as Runs }) },
+  {
+    versions: TYPED.map((t) => t.core),
+    pool: "units",
+    look(state: any, v: number) {
+      const s: any = settled(TYPED[v]!, state);
+      const runs = (f: any): Runs => Object.fromEntries([...f.entries()].map(([k, x]: any) => [k, Object.fromEntries([...x.value()].map((m) => [m, true]))]));
+      const out = { n: s.n.value(), runs: runs(v === 2 ? s.log : s.runs), sold: runs(v === 2 ? s.sold : s.tickets) };
+      expect(s.hits.value()).toBe(Object.keys(out.runs).length);
+      expect(s.cents.value()).toBe(3 * s.units.value());
+      return out;
+    },
+  },
+];
 
 interface Acked { id: string; op: string; value: any; keyed: boolean }
 
 async function stress(seed: number) {
+  const { versions: VERSIONS, look, pool } = FAMILIES[(seed >> 1) & 1]!;
   let calm = false;
   const rate = (p: number) => !calm && w.rand() < p;
-  const w: SimWorld = new SimWorld(V1, {
+  const w: SimWorld = new SimWorld(VERSIONS[0]!, {
     seed,
     latency: { scale: [0.3, 1, 2][seed % 3] },
     config: {
@@ -248,9 +298,7 @@ async function stress(seed: number) {
       let audit = (await until(() => c.audit())) as any;
       expect(audit.problems, `${label}, life ${life}`).toEqual([]);
       expect(audit.missing, `${label}, life ${life}`).toEqual([]);
-      const s = audit.state;
-      const runs: Runs = deployed === 2 ? s.log : s.runs;
-      const sold: Runs = deployed === 2 ? s.sold : s.tickets;
+      const { n, runs, sold } = look(audit.state, deployed);
       const epoch = (await c.topology(true))!.epoch;
       const mine = acked.get(epoch) ?? [];
       for (const [id, r] of Object.entries(runs)) expect(Object.keys(r).length, `${label}: ${id} ran ${Object.keys(r)}`).toBe(1);
@@ -273,12 +321,12 @@ async function stress(seed: number) {
           counts.add(a.value.result);
         }
       }
-      expect(Object.keys(sold).length, label).toBe(audit.spent);
-      expect(audit.spent, label).toBeGreaterThanOrEqual(bought);
-      expect(s.n, label).toBeGreaterThanOrEqual(counts.size);
+      expect(Object.keys(sold).length, label).toBe(audit.pools[pool].spent);
+      expect(audit.pools[pool].spent, label).toBeGreaterThanOrEqual(bought);
+      expect(n, label).toBeGreaterThanOrEqual(counts.size);
       // Every copy ends up with the leader's state.
-      for (const [name, n] of w.nodes) {
-        const x = n as any;
+      for (const [name, node] of w.nodes) {
+        const x = node as any;
         if (names.parse(name).role !== "copy" || names.parse(name).epoch !== epoch || !x.ready || x.retired) continue;
         expect(Object.keys(x.state[deployed === 2 ? "log" : "runs"]).length, `${label}: ${name} converged`).toBe(Object.keys(runs).length);
       }

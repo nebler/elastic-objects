@@ -4,12 +4,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { Copy } from "../src/core/copy.js";
-import { type ElasticDef, defineElastic, lattice } from "../src/core/define.js";
+import { type ElasticDef, defineCore, lattice } from "../src/core/define.js";
 import { readonly } from "../src/core/guard.js";
 import { Leader } from "../src/core/leader.js";
 import type { Outcome } from "../src/core/node.js";
 import { SimWorld, type SimOptions } from "../src/core/sim.js";
-import { TicketSale } from "../examples/ticket-sale.js";
+import { TicketSale } from "./sale.js";
 import { Register } from "./objects.js";
 
 /** Copies and leader stay where the test puts them. */
@@ -26,7 +26,7 @@ const value = (o: Outcome) => (o.ok ? (o.value as any) : o);
 // ---- versions ---------------------------------------------------------------
 
 type A = { count: Record<string, number> };
-const CountV1 = defineElastic<A>({
+const CountV1 = defineCore<A>({
   name: "Count",
   state: () => ({ count: {} }),
   join: (a, b) => (lattice.maxMap(a.count, b.count), a),
@@ -34,7 +34,7 @@ const CountV1 = defineElastic<A>({
   merge: { inc: (s, _a, c) => ({ count: { [c.replica]: (s.count[c.replica] ?? 0) + 1 } }) },
 });
 /** The field is renamed: what `version` and `migrate` are for. */
-const CountV2 = defineElastic<{ hits: Record<string, number> }>({
+const CountV2 = defineCore<{ hits: Record<string, number> }>({
   name: "Count",
   version: 2,
   migrate: (old) => ({ hits: old.count ?? {} }),
@@ -44,7 +44,7 @@ const CountV2 = defineElastic<{ hits: Record<string, number> }>({
   merge: { inc: (s, _a, c) => ({ hits: { [c.replica]: (s.hits[c.replica] ?? 0) + 1 } }) },
 });
 /** The same name, now a nested map per user. An old `join` throws on it, and the new one throws on the old. */
-const CountV3 = defineElastic<{ count: { by: Record<string, Record<string, number>> } }>({
+const CountV3 = defineCore<{ count: { by: Record<string, Record<string, number>> } }>({
   name: "Count",
   version: 3,
   migrate: (old) => ({ count: { by: { all: old.count ?? old.hits ?? {} } } }),
@@ -57,8 +57,8 @@ const CountV3 = defineElastic<{ count: { by: Record<string, Record<string, numbe
   merge: { inc: (s, _a, c) => ({ count: { by: { all: { [c.replica]: (s.count.by.all?.[c.replica] ?? 0) + 1 } } } }) },
 });
 /** Version 1, but its join is picky, as one over sets or arrays would be. */
-const CountV1strict = defineElastic<A>({
-  ...CountV1,
+const CountV1strict = defineCore<A>({
+  ...CountV1.spec,
   join: (a, b) => {
     for (const n of Object.values(b.count)) if (typeof n !== "number") throw new Error("not a number");
     return CountV1.join(a, b);
@@ -175,11 +175,11 @@ describe("recovery", () => {
   it("old code refuses newer state however often it is asked", () =>
     on(CountV1, { config: PIN }, async (w) => {
       await w.client.create({});
-      const plus = defineElastic<any>({
-        ...CountV1,
+      const plus = defineCore<any>({
+        ...CountV1.spec,
         state: () => ({ count: {}, extra: {} }),
         join: (a, b) => (lattice.maxMap(a.count, b.count), lattice.maxMap(a.extra, b.extra), a),
-        merge: { ...(CountV1.merge as any), more: (_s: any, a: any) => ({ extra: { [a.k]: 1 } }) },
+        merge: { ...(CountV1.spec.merge as any), more: (_s: any, a: any) => ({ extra: { [a.k]: 1 } }) },
       });
       const name = leader(w).name;
       w.upgrade(name, plus);
@@ -205,7 +205,7 @@ describe("escrow", () => {
       await w.clock.sleep(500);
       const copy = w.nodes.get(eu) as Copy;
       cut = true;
-      (copy as any).queueReturn(copy.share.split(copy.share.count)); // what `excessShare` does with an idle share
+      (copy as any).queueReturn({ stock: copy.share().split(copy.share().count) }); // what `excessShare` does with an idle share
       await w.clock.sleep(200);
       const got = [];
       for (let i = 0; i < 10; i++) got.push(value(await w.client.call("us-east", "buy", { userId: "u" })).ticketId);
@@ -346,7 +346,7 @@ describe("lifecycle", () => {
   it("a merge costs no more when the leader has been away for long", () =>
     on(Register, { config: PIN }, async (w) => {
       let joined = 0;
-      w.def = defineElastic<any>({ ...Register, join: (a, b) => ((joined += Object.keys(b.likes).length), Register.join(a, b)), merge: { like: (_s: any, a: any) => ({ v: 0, seq: 0, likes: { [a.k]: 1 } }) } });
+      w.def = defineCore<any>({ ...Register.spec, join: (a, b) => ((joined += Object.keys(b.likes).length), Register.join(a, b)), merge: { like: (_s: any, a: any) => ({ v: 0, seq: 0, likes: { [a.k]: 1 } }) } });
       await w.client.create({});
       const eu = await leader(w).spawnCopy("eu");
       await w.clock.sleep(500);

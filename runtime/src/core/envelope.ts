@@ -7,7 +7,7 @@ import { ElasticError } from "./errors.js";
 import type { Sig } from "./schema.js";
 
 /** Raise it when a node must not talk to nodes that run older runtime code. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 export interface Meta {
   p?: number;

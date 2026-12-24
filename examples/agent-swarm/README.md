@@ -28,13 +28,15 @@ npm run swarm:http -- --agents 50                 # in another terminal; real ti
 | `status`, `open`, `findings`, `leaderboard` | read | Slightly old is fine. The leader settles claims |
 | `report` | merge | Heartbeat plus the agent's **running** token total. The counter is keyed by agent, so a lost, repeated or late report does no harm |
 | `finding` | merge | A set keyed by content. Two agents with the same finding add a vote, not a duplicate |
-| `reserve` | escrow | Takes the worst-case cents for a model call from this copy's share, before the call |
+| `reserve` | merge | Takes the worst-case cents for a model call from this copy's share of the `budget` quantity, before the call |
 | `claim`, `claimNext` | exclusive | One winner. Returns a fencing number |
-| `complete`, `release` | exclusive | Checked against the fencing number. Returns unspent cents to the pool |
+| `complete`, `release` | exclusive | Checked against the fencing number. Puts unspent cents back into the budget |
 
 An agent silent for 30 s loses its task. The leader sees heartbeats late, because they are merges, so the lease must be far longer than the gossip delay. The fencing number stops an evicted agent from completing a task that now belongs to someone else.
 
 ## Results in the simulator
+
+The tables were made before `SwarmBoard` moved to typed fields. Agents now also send an idempotency key with every call they may repeat. A short run of the new version, `--agents 50,500 --claim pick`, seed 1, gives the same picture: 150 and 1,500 tasks done, nothing refused, no double claim, no overspend, reads at 4 ms, reservations at 6 ms and claims at 106 and 112 ms (medians, elastic).
 
 All numbers in this section are **modelled**: virtual time, 1 ms of CPU per op, a 1 s queue limit, and the runtime's round-trip table for five regions. Both modes run the same object definition and the same agents. The plain object sits in us-east. The elastic one also pays 2 ms per storage commit, which the plain one does not.
 
@@ -122,23 +124,19 @@ Double claims and overspend are computed from what the agents were told and what
 
 ## API friction
 
-For the API reviewers, worst first.
+The first version of this object listed fifteen points against the old API. What became of them:
 
-1. **Exclusive ops have no key.** Claims on different tasks are independent, but all go through one leader. That is the ceiling here: 5,000 agents already push the claim median to 271 ms. Something like `key: (args) => args.taskId` would let the runtime split them.
-2. **A large escrow take can fail while the money is there.** The leader grants at most half of the pool, and a copy asks twice. With 100 cents unspent and three copies live, `reserve({cents: 85})` from a copy answered "exhausted". On the leader alone it succeeds. Agents have to retry, or ask for less.
-3. **No refund.** An escrow op can only take. Giving back unused cents, which every estimate-then-settle budget needs, goes through an exclusive op that calls `ctx.mint`. `minted` then grows for ever, and "minted equals budget" stops being a useful check.
-4. **No expiring grants and no refill.** A dead agent's reservation is lost. Slot pools and tokens-per-minute limits cannot be expressed.
-5. **Escrow settings know nothing about units.** `minChunk: 4` suits tickets and is less than one reservation in cents. It is also set per host and not in the object, so the author of `SwarmBoard` cannot ship the right value (`config.ts`).
-6. **One pool per object.** Dollars and sandbox slots, or a budget per team, need separate objects.
-7. **The leader moves when it should not.** With agents spread over five regions it moved 8–16 times per run at up to 2,000 agents, for example to São Paulo, which has 10% of them. In the `pick` runs the claim median was 137 ms at 50 agents and 130 ms at 500. With the leader pinned to us-east it was 88 and 92 ms. The policy looks at a short window of a low, noisy rate. An object cannot ask for a fixed leader; `leaderMinOpsPerSec: 1e9` in the host config does it by accident.
-8. **Lattice helpers are missing.** I wrote these by hand: a per-key register where the highest version wins, a map of maps, a write-once value, and a max of a number. A set of small lattices that compose (`{ slots: mapOf(maxBy("rev")), findings: mapOf(mapOf(set())) }`) would remove the hand-written `join`, every `...empty()`, and the aliasing mistake below.
-9. **Aliasing is easy to get wrong.** The natural nested join, `a[k] = b[k]`, shares an inner map between a copy's state and its unsent buffer. Only `lib/classify.ts` catches that.
-10. **Nothing is typed at the call site.** `client.call(region, op, args)` takes any string and returns `unknown`. A method's argument type has to be written inside the definition and again at the caller. On Durable Object stubs, `Outcome`'s `unknown` makes TypeScript give up ("type instantiation is excessively deep"), hence the `any` in `worker/index.ts`.
-11. **Results have two shapes.** Exclusive ops return `{ result, seq }`; the others return the value.
-12. **Merges return nothing.** `finding` cannot say "you are the first to report this", even as a hint from the local copy.
-13. **No room for derived data.** Anything computed from the state is recomputed per call or must itself be a lattice. `claimNext` scans the task list, and `order` exists only so that `status` need not count keys. The virtual CPU charges a flat 1 ms, so it hides that cost.
-14. **No comparison mode.** `plain.ts` reimplements dispatch to run the same definition on one node. The runtime could offer that.
-15. **`audit()` is not a snapshot** (`REVIEW.md`, finding 11). Straight after a run the cents can look short while a copy is handing tokens back. The simulator driver waits 15 s first.
+| Point | Now |
+|---|---|
+| Hand-written `join`, missing lattice helpers, aliasing in nested maps | gone: fields bring their own join |
+| Nothing typed at the call site; two shapes of result; merges return nothing | gone. `finding` now says `looksNew`, as a hint |
+| No refund; one pool per object; escrow settings know nothing about units | gone: `put`, several quantities, `typicalTake` |
+| A large take fails while the money is there; `audit()` is not a snapshot | gone (fixed in the engine earlier) |
+| Exclusive ops have no key | the key is declared (`exclusive({ key: "taskId" }, ...)`), but one leader still runs them all. That is the ceiling here: 5,000 agents push the claim median to 271 ms |
+| No expiring grants, no refill: a dead agent's reservation is lost, and a tokens-per-minute limit cannot be expressed | open |
+| The leader moves when it should not (8–16 times per run at up to 2,000 agents), and an object cannot ask for a fixed one | open |
+| No room for derived data: `claimNext` scans the task list | open |
+| No comparison mode: `plain.ts` reimplements dispatch | open, but it is shorter now |
 
 ## Files
 
@@ -148,4 +146,4 @@ For the API reviewers, worst first.
 - `sim.ts`, `run.ts`: simulator driver and command line
 - `worker/`, `run-http.ts`: local workerd
 - `audit.ts`: checks the board's own books
-- `../lib/classify.ts`: property tests that suggest a class for each method; `npm run classify`
+- `../lib/`: `npm run classify` looks for calls that go wrong when copies run them apart

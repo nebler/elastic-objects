@@ -22,7 +22,7 @@ export interface Config {
   /** A copy that has not heard from the leader for this long syncs before it serves a read. */
   maxStalenessMs: number;
   /** Virtual CPU cost per op, by class, in ms (1 ms ≈ the ~1k req/s DO limit). */
-  cpuMs: { read: number; merge: number; exclusive: number; escrow: number; gossip: number };
+  cpuMs: { read: number; merge: number; exclusive: number; gossip: number };
   /** An object rejects ops with "overloaded" once it has this much queued work. */
   maxQueueMs: number;
   /** A copy refuses merges once this many deltas are waiting to be gossiped. */
@@ -62,7 +62,7 @@ export interface Config {
   /** Idempotency keys are remembered this long, and at most this many per object. */
   keys: { ttlMs: number; max: number };
   escrow: {
-    /** Smallest share a copy borrows. */
+    /** Smallest share of a quantity that a copy borrows, in units of its `typicalTake`. */
     minChunk: number;
     /** A copy borrows enough for this much of its recent demand. */
     horizonMs: number;
@@ -104,7 +104,7 @@ export const DEFAULT_CONFIG: Config = {
   idleGossipMs: 1000,
   controlMs: 250,
   maxStalenessMs: 1000,
-  cpuMs: { read: 1, merge: 1, exclusive: 1, escrow: 1, gossip: 0.05 },
+  cpuMs: { read: 1, merge: 1, exclusive: 1, gossip: 0.05 },
   maxQueueMs: 1000,
   maxPendingDeltas: 20_000,
   spawnOpsPerSec: 10,

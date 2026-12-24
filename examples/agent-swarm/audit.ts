@@ -1,18 +1,21 @@
-import { lattice } from "../../runtime/src/core/define.js";
 import type { Board } from "./swarm-board.js";
 
+export interface SwarmAudit {
+  state: Board;
+  quantities: { [name: string]: { pool: number; shares: Record<string, number>; minted: number; spent: number } };
+}
+
 /** Check the board's own books after a run has gone quiet. */
-export function auditBoard(a: { state: Board; pool: number; shares: Record<string, number>; minted: number }) {
-  const s = a.state;
-  const reserved = lattice.sum(s.reserved);
-  const doneSlots = Object.values(s.slots).filter((x) => x.status === "done").length;
+export function auditBoard({ state: s, quantities }: SwarmAudit) {
+  const { pool, shares, minted, spent } = quantities.budget!;
+  const left = pool + Object.values(shares).reduce((x, y) => x + y, 0);
   const books = {
     /** Every cent is in the pool, in a share, or reserved. */
-    conserved: a.pool + lattice.sum(a.shares) + reserved === a.minted,
-    /** Only refunds were minted on top of the budget. */
-    mintedOnlyRefunds: a.minted === s.budget + s.refunded,
-    withinBudget: reserved - s.refunded <= s.budget,
-    doneMatchesSlots: doneSlots === s.done,
+    conserved: left + spent === minted,
+    /** What the methods wrote down agrees with where the cents are. */
+    stateAgrees: s.budget.value() === left,
+    withinBudget: left <= s.budgetCents.value(),
+    doneMatchesTasks: [...s.tasks.entries()].filter(([, t]) => t.status === "done").length === s.done.value(),
   };
-  return { ...books, netReservedCents: reserved - s.refunded, ok: Object.values(books).every(Boolean) };
+  return { ...books, netReservedCents: s.budgetCents.value() - left, ok: Object.values(books).every(Boolean) };
 }

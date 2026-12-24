@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Leader } from "../../runtime/src/core/leader.js";
 import { SimWorld } from "../../runtime/src/core/sim.js";
+import { typedClient } from "../../runtime/src/core/typed.js";
 import { MAX_TURN_CENTS } from "./agents.js";
 import { auditBoard } from "./audit.js";
 import { SWARM_CONFIG } from "./config.js";
 import { type SimSwarm, simulate } from "./sim.js";
-import { type Board, LEASE_MS, SwarmBoard } from "./swarm-board.js";
+import { LEASE_MS, SwarmBoard } from "./swarm-board.js";
 
 const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
 const small = (over: Partial<SimSwarm> = {}): SimSwarm => ({ mode: "elastic", agents: 60, turnMs: 1000, turns: [3, 6], rampMs: 2000, ...over });
@@ -20,7 +21,7 @@ describe("agent swarm", () => {
   it.each(["plain", "elastic"] as const)("%s: finishes the list, one completion per task", async (mode) => {
     const out = await simulate(small({ mode, crash: 0 }));
     expect(out.report.completed).toBe(out.tasks);
-    expect(out.audit.state.done).toBe(out.tasks);
+    expect(out.audit.state.done.value()).toBe(out.tasks);
     expect(out.report.evictedLive).toBe(0);
     expectSafe(out);
   });
@@ -48,52 +49,54 @@ describe("agent swarm", () => {
   it("counts every acknowledged token report exactly once", async () => {
     const out = await simulate(small({ crash: 0 }));
     const { tokens } = out.audit.state;
-    for (const [agent, n] of out.rec.ackedTokens) expect(tokens[agent]).toBe(n);
+    for (const [agent, n] of out.rec.ackedTokens) expect(tokens.at(agent).value()).toBe(n);
   });
 
   it("recovers a dead agent's task after the lease, and fences the old holder", async () => {
-    const w = new SimWorld(SwarmBoard, { seed: 4, config: SWARM_CONFIG });
+    const w = new SimWorld(SwarmBoard.core, { seed: 4, config: SWARM_CONFIG });
     await w.run(async () => {
-      const call = async (agent: string, op: string, args: object) => ((await w.client.call("eu", op, { agent, ...args })) as any).value.result;
-      await w.client.reset({ budgetCents: 100, tasks: [{ id: "t", area: "x" }] });
-      const first = await call("a", "claim", { taskId: "t" });
+      const boards = typedClient(SwarmBoard, w.client);
+      await boards.create("b", { budgetCents: 100, tasks: [{ id: "t", area: "x" }] });
+      const board = boards.get("b", { region: "eu" });
+      const first = await board.claim({ agent: "a", taskId: "t" }, { key: "a1", first: true });
       expect(first).toMatchObject({ won: true, fence: 1 });
-      expect(await call("a", "claim", { taskId: "t" })).toEqual(first); // a retried claim is the same claim
-      expect(await call("b", "claimNext", {})).toEqual({ won: false, reason: "none" });
+      expect(await board.claim({ agent: "a", taskId: "t" }, { key: "a1" })).toEqual(first); // a retried claim is the same claim
+      expect(await board.claimNext({ agent: "b" })).toEqual({ won: false, reason: "none" });
       await w.clock.sleep(LEASE_MS + 1000);
-      expect(await call("b", "claimNext", {})).toMatchObject({ won: true, fence: 2 });
-      expect(await call("a", "complete", { taskId: "t", fence: 1, refundCents: 50 })).toEqual({ accepted: false });
-      const done = { taskId: "t", fence: 2, refundCents: 0 };
-      expect(await call("b", "complete", done)).toEqual({ accepted: true });
-      expect(await call("b", "complete", done)).toEqual({ accepted: true });
-      const a = (await w.client.audit())!;
-      expect((a.state as Board).done).toBe(1);
-      expect(a.minted).toBe(100); // the fenced refund minted nothing
+      expect(await board.claimNext({ agent: "b" })).toMatchObject({ won: true, fence: 2 });
+      expect(await board.complete({ agent: "a", taskId: "t", fence: 1, refundCents: 50 })).toEqual({ accepted: false });
+      const done = { agent: "b", taskId: "t", fence: 2, refundCents: 0 };
+      expect(await board.complete(done)).toEqual({ accepted: true });
+      expect(await board.complete(done)).toEqual({ accepted: true });
+      const a = (await boards.admin("b").audit())!;
+      expect(a.state.done.value()).toBe(1);
+      expect(a.quantities.budget!.minted).toBe(100); // the fenced refund added nothing
     });
   });
 
   it("holds the budget while the leader moves under concurrent reservations", async () => {
-    const w = new SimWorld(SwarmBoard, { seed: 9, config: SWARM_CONFIG });
+    const w = new SimWorld(SwarmBoard.core, { seed: 9, config: SWARM_CONFIG });
     await w.run(async () => {
       const budgetCents = 5000;
-      await w.client.reset({ budgetCents, tasks: [] });
+      const boards = typedClient(SwarmBoard, w.client);
+      await boards.create("b", { budgetCents, tasks: [] });
       let granted = 0;
       const agents = Array.from({ length: 40 }, async (_, i) => {
         for (let k = 0; k < 30; k++) {
-          const out = await w.client.call(REGIONS[i % 5]!, "reserve", { cents: MAX_TURN_CENTS });
-          if (out.ok) granted += (out.value as any).granted;
+          const r = await boards.get("b", { region: REGIONS[i % 5]! }).reserve({ cents: MAX_TURN_CENTS });
+          granted += r.granted;
           await w.clock.sleep(50 + w.rand() * 100);
         }
       });
       for (const r of ["eu", "asia", "sa"]) {
         await w.clock.sleep(500);
-        await w.client.moveLeader(r);
+        await boards.admin("b").moveLeader(r);
       }
       await Promise.all(agents);
       await w.clock.sleep(3000);
       expect(granted).toBeLessThanOrEqual(budgetCents);
-      const a = (await w.client.audit())!;
-      expect(auditBoard(a as any)).toMatchObject({ ok: true, netReservedCents: granted });
+      const a = (await boards.admin("b").audit())!;
+      expect(auditBoard(a)).toMatchObject({ ok: true, netReservedCents: granted });
       expect([...w.nodes.values()].some((n) => n instanceof Leader)).toBe(true);
     });
   });

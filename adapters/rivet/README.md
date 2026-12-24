@@ -51,10 +51,10 @@ Things to know when reading this:
 The results above were measured on the first durable core. Since then the runtime changed (`runtime/CHANGELOG.md`), and the adapter with it:
 
 - `elasticActor` and `elasticClient` need a `secret`. Every message must carry it, so a client that reaches the gateway can no longer send `retire` or `borrow` (leak 10). Keep it on the server.
-- Many objects per definition: `elasticClient(def, client, opts).get("show-7")`.
+- The typed API: `elasticClient(def, client, opts).get("show-7", { region }).buy({ userId })`.
 - Calls have deadlines (leak 5), failures say whether the op ran (leak 4), staleness is measured on one clock (leak 12), and idle nodes stop ticking, so an actor can sleep.
 
-The suite was run once on the new core: 6 of 6 pass, SIGKILL and SIGSTOP included. If the engine refuses to start for lack of disk space, cap its log: `RIVET__STORAGE__LOG_SHARD__MAX_DISK_BYTES=1073741824 npm test`.
+The suite was run once on the round 2 core: 6 of 6 pass, SIGKILL and SIGSTOP included. It was run again after the move to the typed API (runtime 0.3), with the log cap below: 6 of 6 pass. If the engine refuses to start for lack of disk space, cap its log: `RIVET__STORAGE__LOG_SHARD__MAX_DISK_BYTES=1073741824 npm test`.
 
 ## Where the host interface leaks
 

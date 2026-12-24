@@ -57,7 +57,7 @@ const MIN_CHECKPOINT_BYTES = 64 * 1024;
 const PART_CHARS = 500_000;
 
 /** Version of the layout below. Code refuses to load any other. */
-const FORMAT = 2;
+const FORMAT = 3;
 
 export const CHECKPOINT = "j/ckpt";
 const slot = (lsn: number) => `j/log/${lsn % RING}`;

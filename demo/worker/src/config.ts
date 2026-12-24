@@ -1,5 +1,7 @@
 /** Demo settings from wrangler vars, shared by both modes so the comparison is fair. */
-import { DEFAULT_REGIONS, Latency, type RuntimeOptions } from "@elastic-objects/runtime";
+import { DEFAULT_REGIONS } from "@elastic-objects/runtime";
+import type { RuntimeOptions } from "@elastic-objects/runtime/cloudflare";
+import { Latency } from "@elastic-objects/runtime/core";
 
 export interface Env {
   PLAIN: DurableObjectNamespace;
@@ -43,7 +45,7 @@ export function runtimeOptions(env: Env): RuntimeOptions {
       durable: s.durable,
       gossipMs: s.gossipMs,
       maxQueueMs: s.maxQueueMs,
-      cpuMs: { read: s.cpuMs, merge: s.cpuMs, exclusive: s.cpuMs, escrow: s.cpuMs, gossip: s.cpuMs / 20 },
+      cpuMs: { read: s.cpuMs, merge: s.cpuMs, exclusive: s.cpuMs, gossip: s.cpuMs / 20 },
     },
   };
 }

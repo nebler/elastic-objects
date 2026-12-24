@@ -1,2 +1,2 @@
-/** Escrow tokens are cents here, so a share must cover several 12-cent reservations. The rest is the runtime's default. */
-export const SWARM_CONFIG = { escrow: { minChunk: 200, horizonMs: 2000, lowWaterMs: 500, exhaustedBackoffMs: 100 } };
+/** Agents reserve every few seconds, so a share must cover several 12-cent reservations (`minChunk` counts typical takes). */
+export const SWARM_CONFIG = { escrow: { minChunk: 16, horizonMs: 2000, lowWaterMs: 500 } };

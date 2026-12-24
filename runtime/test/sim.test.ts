@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { Copy } from "../src/core/copy.js";
 import { Leader } from "../src/core/leader.js";
 import { SimWorld, type SimOptions } from "../src/core/sim.js";
-import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
+import { TicketSale, auditSale, joined, released } from "./sale.js";
 import { Register, checkLinearizable } from "./objects.js";
 import type { Outcome } from "../src/core/node.js";
 
@@ -66,7 +66,7 @@ describe("ticket sale (escrow)", () => {
       });
       await quiesce(w);
       const a = (await w.client.audit())!;
-      const audit = auditSale(a.state as Sale);
+      const audit = auditSale(a.state);
       expect(audit.ok).toBe(true);
       expect(audit.sold).toBe(ok);
       expect(audit.sold).toBe(300);
@@ -90,7 +90,7 @@ describe("ticket sale (escrow)", () => {
         const won = outs.filter((o) => o.ok && (o.value as any).ticketId !== undefined).length;
         await quiesce(w);
         const a = (await w.client.audit())!;
-        const audit = auditSale(a.state as Sale);
+        const audit = auditSale(a.state);
         expect(audit.ok, `seed ${seed}`).toBe(true);
         expect(audit.sold, `seed ${seed}`).toBe(won);
         expect(audit.sold).toBeLessThanOrEqual(50 + seed * 17);
@@ -108,7 +108,7 @@ describe("ticket sale (escrow)", () => {
       expect(r.ok).toBe(true);
       await load(w, 1500, 100, (i) => ({ op: "buy", args: { userId: `b${i}` } }), (i) => REGIONS[i % 5]!);
       await quiesce(w);
-      const audit = auditSale((await w.client.audit())!.state as Sale);
+      const audit = auditSale((await w.client.audit())!.state);
       expect(audit).toMatchObject({ ok: true, sold: 50 });
     });
   });
@@ -129,8 +129,8 @@ describe("reset", () => {
       await quiesce(w);
       const a = (await w.client.audit())!;
       expect(a.minted).toBe(10_000);
-      expect(auditSale(a.state as Sale).ok).toBe(true);
-      expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + auditSale(a.state as Sale).sold).toBe(10_000);
+      expect(auditSale(a.state).ok).toBe(true);
+      expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + auditSale(a.state).sold).toBe(10_000);
     });
   });
 });
@@ -147,9 +147,9 @@ describe("merges", () => {
       await quiesce(w);
       const copies = liveCopies(w);
       expect(copies.length).toBeGreaterThanOrEqual(5);
-      const leaderJoined = TicketSale.summary!(leaderOf(w).state).joined;
+      const leaderJoined = joined(leaderOf(w).state);
       expect(leaderJoined).toBe(acked);
-      for (const c of copies) expect(TicketSale.summary!(c.state).joined).toBe(acked);
+      for (const c of copies) expect(joined(c.state)).toBe(acked);
     });
   });
 });
@@ -240,10 +240,10 @@ describe("seeded randomized harness", () => {
   it("holds every invariant on 20 random seeds", async () => {
     for (let seed = 1; seed <= Number(process.env.SEEDS ?? 20); seed++) {
       const { a, won, added } = await scenario(seed);
-      const audit = auditSale(a.state as Sale);
+      const audit = auditSale(a.state);
       expect(audit.ok, `seed ${seed}`).toBe(true);
       expect(audit.sold, `seed ${seed}`).toBe(won);
-      expect((a.state as Sale).total, `seed ${seed}`).toBe(200 + 13 * seed + added);
+      expect(released(a.state), `seed ${seed}`).toBe(200 + 13 * seed + added);
       expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold, `seed ${seed}`).toBe(a.minted);
     }
   });

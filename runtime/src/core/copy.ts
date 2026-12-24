@@ -5,8 +5,10 @@
  *    that has not heard from the leader for `maxStalenessMs` syncs first.
  *  - Merges are joined locally and buffered; every `gossipMs` the buffer is
  *    sent to the leader, which answers with everyone else's deltas.
- *  - Escrow ops spend the copy's own share of tokens. When the share runs low
- *    the copy borrows more from the leader, ahead of time if it can.
+ *  - A `take` spends the copy's own share of that quantity. When the share runs
+ *    low the copy borrows more from the leader, ahead of time if it can.
+ *  - A `put` is counted here and gets its serials at the leader, so the units
+ *    can be taken (anywhere) once the next gossip has arrived there.
  *  - Exclusive ops are forwarded to the leader (routers normally send them
  *    there directly), and so are calls with an idempotency key that may have
  *    been sent before.
@@ -19,12 +21,12 @@
 import { within } from "./clock.js";
 import type { Meta } from "./envelope.js";
 import { failure, failureOf } from "./errors.js";
-import { Tokens, size, type Range } from "./escrow.js";
+import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize } from "./escrow.js";
 import type { KeyEntry } from "./keys.js";
-import type { TokenReturn } from "./leader.js";
+import type { Loan, TokenReturn } from "./leader.js";
 import { RateMeter } from "./events.js";
 import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone } from "./node.js";
-import { Replica } from "./replica.js";
+import { Replica, isShort } from "./replica.js";
 import type { Sig } from "./schema.js";
 
 export interface GossipReply {
@@ -51,13 +53,42 @@ export interface CopyReport {
   /** Own deltas the leader may not have yet. */
   delta: unknown;
   keys: KeyEntry[];
-  share: Range[];
-  /** Tokens spent here, ever. */
-  spent: number;
+  share: Bundle;
+  /** Units spent and put here, ever. */
+  spent: Amounts;
+  put: Amounts;
   returning: TokenReturn[];
   /** Last grant added to the share; a later one is still on its way. */
   borrowSeq: number;
   damage: string | null;
+}
+
+/** Most units a copy accepts in one `put`: it does not know how many the object has. */
+const MAX_PUT = 1e12;
+/** Borrows for one op before the leader runs it instead. */
+const MAX_BORROWS = 3;
+
+/** This copy's side of one quantity. */
+interface Desk {
+  readonly share: Tokens;
+  /** Units spent and put here, ever, and how many of those puts the leader has confirmed. */
+  spent: number;
+  put: number;
+  issued: number;
+  /** The leader said that nobody else has any: do not ask again until then. */
+  exhaustedUntil: number;
+  /** The last borrow got no answer, or the leader could not reach everyone who holds tokens. */
+  incomplete: string;
+  /** The leader could not cover the largest waiting order; it may once it has our share too. */
+  short: boolean;
+  /** Units wanted by each op that is waiting for a borrow. */
+  waiting: number[];
+}
+
+/** One borrow, for every quantity that ran low before it left. */
+interface Round {
+  pools: Set<string>;
+  done: Promise<void>;
 }
 
 export class Copy extends Replica {
@@ -97,16 +128,11 @@ export class Copy extends Replica {
   private acked = 0;
   private gossiping: Promise<void> | null = null;
 
-  readonly share = new Tokens();
-  private spent = 0;
-  private borrowing: Promise<void> | null = null;
-  private exhaustedUntil = 0;
-  /** The last borrow got no answer, or the leader could not reach everyone who holds tokens. */
-  private incomplete = "";
-  /** The leader could not cover the largest waiting order; it may once it has our share too. */
-  private short = false;
-  /** Units wanted by each op that is waiting for a borrow. */
-  private waiting: number[] = [];
+  /** By quantity. */
+  private desks = new Map<string, Desk>();
+  private borrowing: Round | null = null;
+  private nextBorrow: Round | null = null;
+  /** Units wanted per second, by quantity. */
   private escrowRate = new RateMeter();
   private lastTick = 0;
   private servedSinceGossip = 0;
@@ -134,7 +160,7 @@ export class Copy extends Replica {
   protected sections() {
     return {
       life: () => ({ leader: this.leader, ready: this.ready, retired: this.retired, drained: this.drained }),
-      purse: () => ({ share: this.share.ranges, borrowSeq: this.borrowSeq, spent: this.spent }),
+      purse: () => ({ desks: [...this.desks].map(([pool, d]) => [pool, d.share.ranges, d.spent, d.put, d.issued]), borrowSeq: this.borrowSeq }),
       returns: () => ({ returning: this.returning, returnSeq: this.returnSeq }),
       // One section, so that `acked` never covers a held delta that is not on disk.
       acked: () => ({ n: this.acked, held: this.joinAll([this.held, this.offering]) }),
@@ -170,9 +196,9 @@ export class Copy extends Replica {
     const { config, clock, setTick } = this.deps;
     const entries = rec.entries as { n: number; d: unknown; k?: KeyEntry[] }[];
     this.schema.mustRead([acked.held, rec.base.pending, ...entries.map((e) => e.d)], rec.sig);
-    this.share.ranges = purse.share;
+    this.desks.clear();
+    for (const [pool, ranges, spent, put, issued] of purse.desks) Object.assign(this.desk(pool), { share: new Tokens(ranges), spent, put, issued });
     this.borrowSeq = purse.borrowSeq;
-    this.spent = purse.spent;
     this.returning = returns.returning;
     this.returnSeq = returns.returnSeq;
     this.acked = acked.n;
@@ -209,8 +235,8 @@ export class Copy extends Replica {
     switch (method) {
       case "init": return this.init(args, meta);
       case "op": return this.op(args);
-      case "release": return this.release(args.fraction);
-      case "flush": await this.gossip(); return { share: this.share.count };
+      case "release": return this.release(args.pool, args.fraction);
+      case "flush": await this.gossip(); return { ok: true };
       case "report": return this.report();
       case "seek": return this.seek(args);
       case "retire": return this.retire();
@@ -219,7 +245,7 @@ export class Copy extends Replica {
   }
 
   /** Pre-copied snapshot from the leader. The copy is listed only after this returns. */
-  private init(m: { leader: string; snapshot: unknown; ver: number; at: number; tokensPerSec?: number }, meta: Meta) {
+  private init(m: { leader: string; snapshot: unknown; ver: number; at: number; tokensPerSec?: Amounts }, meta: Meta) {
     if (this.ready || this.retired) return { ok: true }; // a resent init must not undo anything
     this.leader = m.leader;
     this.leaderSig = meta.s;
@@ -233,10 +259,8 @@ export class Copy extends Replica {
     this.lastTick = this.deps.clock.now();
     this.deps.setTick(this.deps.config.gossipMs);
     void this.gossip(); // answered by the time we are listed
-    if (this.deps.def.escrow) {
-      this.escrowRate.load({ x: m.tokensPerSec ?? 0 }); // what buyers here have been asking for
-      void this.refill();
-    }
+    this.escrowRate.load(m.tokensPerSec ?? {}); // what buyers here have been asking for
+    this.refillAll();
     return { ok: true };
   }
 
@@ -269,10 +293,7 @@ export class Copy extends Replica {
       if (this.age().sync > config.maxStalenessMs) await this.syncBriefly();
       return this.serveRead(req);
     }
-    const done = this.instead(req);
-    if (done) return done;
-    if (cls === "merge") return this.serveMerge(req);
-    return this.escrowOp(req);
+    return this.instead(req) ?? this.serveMerge(req);
   }
 
   private async syncBriefly(): Promise<void> {
@@ -292,48 +313,101 @@ export class Copy extends Replica {
     return rec.out ? this.replay(rec, req) : this.forward(req);
   }
 
-  private async escrowOp(req: OpRequest): Promise<Outcome> {
+  /**
+   * Run a merge. If it takes more units than are here, nothing has happened
+   * yet: borrow, and run it again. Everything it saw is looked at afresh.
+   */
+  private async serveMerge(req: OpRequest): Promise<Outcome> {
     const { clock, config } = this.deps;
-    const n = this.tokensFor(req);
-    if (typeof n !== "number") return n;
-    this.escrowRate.add("x", n);
     const until = clock.now() + config.rpcTimeoutMs;
-    for (let attempt = 0; this.share.count < n && attempt < 3; attempt++) {
-      if (clock.now() < this.exhaustedUntil || clock.now() >= until) break;
-      this.waiting.push(n);
-      try {
-        await within(clock, until - clock.now(), this.refill(), "borrow");
-      } catch {
-        this.incomplete = "the leader did not answer";
-      } finally {
-        this.waiting.splice(this.waiting.indexOf(n), 1);
+    /** What the whole object does not have. */
+    const none = new Map<string, number>();
+    const counted = new Map<string, number>();
+    let renewed = false;
+    for (let borrows = 0; ; ) {
+      this.counted = counted;
+      const out = this.transact(req, none);
+      if (!isShort(out)) return out;
+      const { pool, need, lease } = out;
+      const d = this.desk(pool);
+      this.countDemand(pool, need);
+      if (lease) {
+        if (renewed && !this.leased()) return failure("unreachable", "no", "this copy has been out of contact with the leader for too long to sell");
+        renewed = true;
+        await this.syncBriefly();
+      } else if (clock.now() < d.exhaustedUntil) {
+        // The leader knows of no tokens but ours: "sold out" is true of the whole object.
+        none.set(pool, need);
+        continue;
+      } else {
+        if (borrows++ >= MAX_BORROWS || clock.now() >= until) return this.forward(req);
+        d.waiting.push(need);
+        try {
+          await within(clock, until - clock.now(), this.refill(pool), "borrow");
+        } catch {
+          d.incomplete = "the leader did not answer";
+        } finally {
+          d.waiting.splice(d.waiting.indexOf(need), 1);
+        }
       }
-      if (this.retired) return this.forward(req);
-      const done = this.instead(req);
+      const done = this.retired ? this.forward(req) : this.instead(req);
       if (done) return done;
-      if (this.incomplete || this.short) break;
+      if (lease || d.share.count >= need) continue;
+      // If somebody who may hold tokens did not answer, refuse instead of guessing.
+      if (d.incomplete) return failure("unreachable", "no", `not enough ${pool} here, and ${d.incomplete}`);
+      // The leader does not have enough either. Let it collect what copies hold, us included.
+      if (d.short && clock.now() >= d.exhaustedUntil) return this.forward(req);
     }
-    if (!this.leased()) {
-      await this.syncBriefly();
-      if (this.retired) return this.forward(req);
-      const done = this.instead(req);
-      if (done) return done;
-      if (!this.leased()) return failure("unreachable", "no", "this copy has been out of contact with the leader for too long to sell");
+  }
+
+  protected purse(): Purse {
+    return {
+      count: (pool) => this.share(pool).count,
+      peek: (pool, n, skip) => this.share(pool).peek(n, skip),
+      room: () => MAX_PUT,
+      leased: () => this.leased(),
+    };
+  }
+
+  protected settle(till: Till, req: OpRequest): void {
+    for (const [pool, n] of till.taken) {
+      const d = this.desk(pool);
+      d.share.take(n);
+      d.spent += n;
+      this.countDemand(pool, n);
+      if (d.share.count < this.lowWater(pool)) void this.refill(pool);
     }
-    if (this.share.count < n) {
-      // "Sold out" must be true of the whole object. If somebody who may hold
-      // tokens did not answer, refuse instead.
-      if (this.incomplete) return failure("unreachable", "no", `not enough tokens here, and ${this.incomplete}`);
-      // The leader knows of no tokens but ours. Otherwise ask it to collect them.
-      if (clock.now() < this.exhaustedUntil) return this.exhausted(req);
-      return this.forward(req);
+    for (const [pool, n] of till.puts) {
+      if (!n) continue;
+      const d = this.desk(pool);
+      d.put += n;
+      d.exhaustedUntil = 0;
     }
-    const out = this.spendEscrow(req, this.share, n, () => {
-      this.spent += n;
-      this.journal.mark("purse"); // the sale and the spent token share one commit
-    });
-    if (this.share.count < this.lowWater()) void this.refill();
-    return out;
+    if (till.taken.size || till.puts.size) this.journal.mark("purse"); // the sale and the spent token share one commit
+  }
+
+  /** What the running op has added to `escrowRate`: however often it runs, its units count once. */
+  private counted = new Map<string, number>();
+  private countDemand(pool: string, n: number): void {
+    const had = this.counted.get(pool) ?? 0;
+    if (n <= had) return;
+    this.escrowRate.add(pool, n - had);
+    this.counted.set(pool, n);
+  }
+
+  private desk(pool: string): Desk {
+    let d = this.desks.get(pool);
+    if (!d) this.desks.set(pool, (d = { share: new Tokens(), spent: 0, put: 0, issued: 0, exhaustedUntil: 0, incomplete: "", short: false, waiting: [] }));
+    return d;
+  }
+
+  /** This copy's tokens of one quantity; without a name, of the object's first. */
+  share(pool = Object.keys(this.deps.def.pools)[0]!): Tokens {
+    return this.desk(pool).share;
+  }
+
+  private amounts(f: (d: Desk) => number): Amounts {
+    return Object.fromEntries([...this.desks].map(([pool, d]) => [pool, f(d)]));
   }
 
   /** With `escrow.leaseMs`: the leader has not written our tokens off yet. Dated from when we sent, so it ends before the leader's own count does. */
@@ -387,8 +461,8 @@ export class Copy extends Replica {
     return this.gossiping;
   }
 
-  private queueReturn(ranges: Range[]): TokenReturn | null {
-    if (ranges.length === 0) return null;
+  private queueReturn(ranges: Bundle): TokenReturn | null {
+    if (bundleSize(ranges) === 0) return null;
     const r = { seq: ++this.returnSeq, ranges };
     this.returning.push(r);
     this.journal.mark("purse");
@@ -412,7 +486,8 @@ export class Copy extends Replica {
     this.pending = null;
     this.pendingCount = 0;
     this.pendingKeys = [];
-    this.queueReturn(returnAll ? this.share.split(this.share.count) : this.excessShare());
+    this.queueReturn(this.excessShares(returnAll));
+    const put = this.amounts((d) => d.put);
     const returns = this.returning.slice();
     const sentAt = clock.now();
     let reply: GossipReply | undefined;
@@ -426,7 +501,8 @@ export class Copy extends Replica {
         keys: this.sendingKeys,
         returns,
         returnFloor: returns[0]?.seq ?? this.returnSeq + 1,
-        spent: this.spent,
+        spent: this.amounts((d) => d.spent),
+        put,
         final: returnAll && !later,
         borrowSeq: this.borrowSeq,
         load: this.load.drain(),
@@ -459,6 +535,10 @@ export class Copy extends Replica {
     if (!answered) return false;
 
     const r = reply!;
+    for (const [pool, n] of Object.entries(put)) {
+      const d = this.desk(pool);
+      if (n > d.issued) (d.issued = n), this.journal.markSoft("purse"); // lost: one gossip too many
+    }
     if (!r.refused) {
       this.acked = sentThrough;
       this.journal.markSoft("acked"); // lost: the deltas are resent, which is harmless
@@ -497,7 +577,7 @@ export class Copy extends Replica {
     this.sinceVer = r.ver;
     this.syncedAt = sentAt;
     this.leaderAge = r.age;
-    if (resynced && !this.retired && this.deps.def.escrow) void this.refill(); // also fetches a grant the restart lost
+    if (resynced && !this.retired) this.refillAll(); // also fetches a grant the restart lost
     if (r.retire && !this.retired) void this.retire();
     return !r.refused && !later;
   }
@@ -512,7 +592,7 @@ export class Copy extends Replica {
     const now = this.deps.clock.now();
     this.escrowRate.tick(now - this.lastTick);
     this.lastTick = now;
-    const busy = (this.needSync && !this.outdated()) || this.pendingCount > 0 || this.pendingKeys.length > 0 || this.servedSinceGossip > 0;
+    const busy = (this.needSync && !this.outdated()) || this.pendingCount > 0 || this.pendingKeys.length > 0 || this.servedSinceGossip > 0 || [...this.desks.values()].some((d) => d.put > d.issued);
     if (busy || now - this.syncedAt >= this.deps.config.idleGossipMs) await this.gossip();
   }
 
@@ -535,62 +615,104 @@ export class Copy extends Replica {
 
   // ---- escrow --------------------------------------------------------------
 
-  private demandPerSec(): number {
-    return this.escrowRate.rates["x"] ?? 0;
+  private demandPerSec(pool: string): number {
+    return this.escrowRate.rates[pool] ?? 0;
   }
 
-  private lowWater(): number {
-    return Math.ceil((this.demandPerSec() * this.deps.config.escrow.lowWaterMs) / 1000);
+  private lowWater(pool: string): number {
+    return Math.ceil((this.demandPerSec(pool) * this.deps.config.escrow.lowWaterMs) / 1000);
   }
 
-  /** Borrow from the leader. Concurrent callers share one request. */
-  private refill(): Promise<void> {
-    this.borrowing ??= this.borrowOnce().finally(() => (this.borrowing = null));
-    return this.borrowing;
+  private minChunk(pool: string): number {
+    return this.deps.config.escrow.minChunk * (this.deps.def.pools[pool]?.typicalTake ?? 1);
   }
 
-  private async borrowOnce(): Promise<void> {
+  private refillAll(): void {
+    for (const pool of Object.keys(this.deps.def.pools)) void this.refill(pool);
+  }
+
+  /**
+   * Borrow from the leader. A copy has one borrow outstanding at a time; those
+   * who need the same quantity share it, and what runs low meanwhile goes into
+   * the next one together.
+   */
+  private refill(pool: string): Promise<void> {
+    if (this.borrowing?.pools.has(pool)) return this.borrowing.done;
+    if (!this.nextBorrow) {
+      const round: Round = { pools: new Set(), done: Promise.resolve() };
+      this.nextBorrow = round;
+      const before = this.borrowing?.done;
+      round.done = (async () => {
+        await before;
+        this.nextBorrow = null;
+        this.borrowing = round;
+        try {
+          await this.borrowOnce([...round.pools]);
+        } finally {
+          this.borrowing = null;
+        }
+      })();
+    }
+    this.nextBorrow.pools.add(pool);
+    return this.nextBorrow.done;
+  }
+
+  private async borrowOnce(pools: string[]): Promise<void> {
     const cfg = this.deps.config.escrow;
-    if (this.retired || this.deps.clock.now() < this.exhaustedUntil) return;
-    // `need` serves the largest waiting order; `want` everybody, and what is coming.
-    const need = Math.max(0, Math.max(0, ...this.waiting) - this.share.count);
-    const queued = this.waiting.reduce((a, b) => a + b, 0) - this.share.count;
-    const want = Math.max(need, queued, cfg.minChunk, Math.ceil((this.demandPerSec() * cfg.horizonMs) / 1000));
+    const now = this.deps.clock.now();
+    pools = pools.filter((p) => now >= this.desk(p).exhaustedUntil);
+    if (this.retired || !pools.length) return;
+    // Units put here count for this caller at once, so the leader must know of them first.
+    // Twice, because a round that is under way may have left before the put.
+    for (let i = 0; i < 2 && pools.some((p) => this.desk(p).put > this.desk(p).issued); i++) await this.gossip();
+    const want: Amounts = {};
+    const need: Amounts = {};
+    for (const p of pools) {
+      const { waiting, share } = this.desk(p);
+      // `need` serves the largest waiting order; `want` everybody, and what is coming.
+      need[p] = Math.max(0, Math.max(0, ...waiting) - share.count);
+      const queued = waiting.reduce((a, b) => a + b, 0) - share.count;
+      want[p] = Math.max(need[p]!, queued, this.minChunk(p), Math.ceil((this.demandPerSec(p) * cfg.horizonMs) / 1000));
+    }
     // The previous grant must be on disk first, or a restart would ask for it
     // again when the leader has already moved on.
     this.journal.harden();
     const seq = this.borrowSeq + 1;
-    const msg = { seq, from: this.name, region: this.region, want, need };
-    let res: { ranges: Range[]; exhausted: boolean; short?: boolean; leader: string; missing?: string } | undefined;
+    let res: Loan | undefined;
     for (let attempt = 0; !res && attempt < 3; attempt++) {
       try {
-        res = await this.send(this.leader, "borrow", msg);
+        res = await this.send<Loan>(this.leader, "borrow", { seq, from: this.name, region: this.region, want, need });
       } catch {
         await this.deps.clock.sleep(this.deps.config.gossipMs);
       }
     }
-    this.incomplete = res ? (res.missing ?? "") : "the leader is unreachable"; // the next borrow asks for the same grant
-    this.short = res?.short ?? false;
-    if (!res?.ranges) return; // unreachable, or retired by a reset
-    this.leader = res.leader;
-    if (res.ranges.length > 0) {
-      this.borrowSeq = seq;
-      this.journal.markSoft("purse"); // lost: the grant is fetched again
+    const answered = res?.ranges !== undefined; // else unreachable, or retired by a reset: the next borrow asks for the same grant
+    for (const p of pools) {
+      const d = this.desk(p);
+      d.incomplete = answered ? (res!.missing[p] ?? "") : "the leader is unreachable";
+      d.short = answered && res!.short.includes(p);
+      if (answered && res!.exhausted.includes(p)) d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
     }
-    // If we were retired meanwhile, retire() waits for this borrow and then
-    // returns the whole share, these tokens included.
-    this.share.addAll(res.ranges);
-    if (res.ranges.length === 0 && res.exhausted) this.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
+    if (!answered) return;
+    this.leader = res!.leader;
+    if (bundleSize(res!.ranges) === 0) return;
+    this.borrowSeq = seq;
+    this.journal.markSoft("purse"); // lost: the grant is fetched again
+    // A repeated grant may name other quantities than we asked for now. If we
+    // were retired meanwhile, retire() waits for this borrow and then returns
+    // the whole share, these tokens included.
+    for (const [p, ranges] of Object.entries(res!.ranges)) this.share(p).addAll(ranges);
   }
 
-  /** The leader is short of tokens and asks for some back. */
-  private release(fraction: number): { back: TokenReturn | null; earlier: TokenReturn[]; spent: number } {
+  /** The leader is short of a quantity and asks for some back. */
+  private release(pool: string, fraction: number): { back: TokenReturn | null; earlier: TokenReturn[]; spent: Amounts } {
     // Returns that a lost gossip carried are neither here nor in the pool: if
     // they were left out, the leader would take them for sold.
     const earlier = this.returning.slice();
+    const share = this.share(pool);
     // Queued like any return: if this reply is lost, the next gossip resends it.
-    const back = this.queueReturn(this.share.split(Math.ceil(this.share.count * fraction)));
-    return clone({ back, earlier, spent: this.spent });
+    const back = this.queueReturn({ [pool]: share.split(Math.ceil(share.count * fraction)) });
+    return clone({ back, earlier, spent: this.amounts((d) => d.spent) });
   }
 
   private report(): CopyReport {
@@ -598,8 +720,9 @@ export class Copy extends Replica {
       sig: this.schema.sig,
       delta: this.unacked() ?? undefined,
       keys: this.unsentKeys(),
-      share: this.share.ranges,
-      spent: this.spent,
+      share: Object.fromEntries([...this.desks].map(([pool, d]) => [pool, d.share.ranges])),
+      spent: this.amounts((d) => d.spent),
+      put: this.amounts((d) => d.put),
       returning: this.returning,
       borrowSeq: this.borrowSeq,
       damage: this.damage,
@@ -607,13 +730,19 @@ export class Copy extends Replica {
   }
 
   /** Give back what we will not need soon, so idle regions don't hoard tokens. */
-  private excessShare(): Range[] {
-    if (this.waiting.length) return [];
-    if (this.outdated()) return this.share.split(this.share.count); // we forward every order
-    const cfg = this.deps.config.escrow;
-    const keep = Math.max(cfg.minChunk, Math.ceil((2 * this.demandPerSec() * cfg.horizonMs) / 1000));
-    const extra = this.share.count - 2 * keep;
-    return extra > 0 ? this.share.split(this.share.count - keep) : [];
+  private excessShares(all: boolean): Bundle {
+    const out: Bundle = {};
+    for (const [pool, { share, waiting }] of this.desks) {
+      // We forward every order when outdated; a quantity that our code does not know, nobody here can sell.
+      if (all || this.outdated() || !this.deps.def.pools[pool]) {
+        if (all || !waiting.length) out[pool] = share.split(share.count);
+        continue;
+      }
+      if (waiting.length) continue;
+      const keep = Math.max(this.minChunk(pool), Math.ceil((2 * this.demandPerSec(pool) * this.deps.config.escrow.horizonMs) / 1000));
+      if (share.count > 2 * keep) out[pool] = share.split(share.count - keep);
+    }
+    return out;
   }
 
   // ---- lifecycle -----------------------------------------------------------
@@ -652,10 +781,10 @@ export class Copy extends Replica {
   }
 
   private async drainOnce(): Promise<void> {
-    if (this.borrowing) await this.borrowing.catch(() => {});
+    await Promise.allSettled([this.borrowing?.done, this.nextBorrow?.done]);
     if (this.gossiping) await this.gossiping;
     if (this.drained || !(await this.gossipOnce(true))) return;
-    if (this.drained || this.unacked() || this.pendingKeys.length > 0 || this.returning.length > 0 || size(this.share.ranges) > 0) return;
+    if (this.drained || this.unacked() || this.pendingKeys.length > 0 || this.returning.length > 0 || [...this.desks.values()].some((d) => d.share.count > 0 || d.put > d.issued)) return;
     this.finish();
   }
 

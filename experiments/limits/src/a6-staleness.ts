@@ -1,12 +1,12 @@
 /** Axis 6: what reads actually see, checked against an omniscient clock. */
-import { defineElastic, lattice } from "@rt/define.js";
+import { defineCore, lattice } from "@rt/define.js";
 import { save, SEEDS, table } from "./util.js";
 import { LimitWorld, REGIONS, UNIFORM, load, mean, pct, r1 } from "./world.js";
 
 interface Snap { v: number; seq: number; c: Record<string, number> }
 const s0 = (): Snap => ({ v: 0, seq: 0, c: {} });
 /** `snap` returns the whole counter vector, so a test can tell exactly which acknowledged writes a read missed. */
-export const Probe = defineElastic<Snap>({
+export const Probe = defineCore<Snap>({
   name: "Probe",
   state: s0,
   join(a, b) {
@@ -66,7 +66,7 @@ async function observed(gossipMs: number, seed: number, rate = 500) {
 
 /** Sessions of one user, who writes and then looks. */
 async function sessions(o: { cpu: number; rate: number; seed: number; gapMs: number }) {
-  const w = new LimitWorld(Probe, { seed: o.seed, config: { cpuMs: { read: o.cpu, merge: o.cpu, exclusive: 1, escrow: 1, gossip: 0.05 }, retireAfterMs: 60_000, leaderMinOpsPerSec: 1e9 } });
+  const w = new LimitWorld(Probe, { seed: o.seed, config: { cpuMs: { read: o.cpu, merge: o.cpu, exclusive: 1, gossip: 0.05 }, retireAfterMs: 60_000, leaderMinOpsPerSec: 1e9 } });
   return w.run(async () => {
     await w.client.reset({});
     const bg = (ms: number) => load(w, { ms, rate: o.rate, weights: UNIFORM, pick: () => ({ op: w.rand() < 0.7 ? "snap" : "add" }) });

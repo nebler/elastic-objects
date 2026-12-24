@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (unreleased)
+
+A new API. State is made of typed fields, and escrow is a kind of field instead of a kind of method. `CONTRACT.md` says what is promised, `V2-NOTES.md` how it differs from the reviewers' sketch.
+
+- **Breaking:** `defineElastic` takes `state` (fields: `quantity`, `counter`, `max`, `set`, `log`, `register`, `table`, `each`), `create` and `methods`. `join`, deltas, `migrate` and `ctx.replica` are gone: they are generated. The old form is internal.
+- **Breaking:** calls are typed: `elasticClient(def, binding).get(id, { region }).method(args, { key, first, timeoutMs })`. They return the method's result and throw `ElasticError`. Exclusive results are no longer wrapped in `{ result, seq }`, and merges can return something.
+- **Breaking:** entry points. `elasticObject` and `elasticClient` moved to `/cloudflare`; the simulator is behind `/test`; `/core` is for adapters.
+- New: several quantities per object, `take` and `put` in any merge or exclusive method, all in one atomic step.
+- New: the router repeats a call that has an idempotency key after an ambiguous failure. A call that may have run is never reported as `ran: "no"` because a later attempt did not.
+- New: `simulate` and `explore`.
+- Nodes that disagree about what kind of data a field is refuse each other's state.
+- `fresh` is now `sees: "acknowledged"`. The method class `escrow` and `config.cpuMs.escrow` are gone: such methods are merges.
+- `escrow.minChunk` counts typical takes of a quantity, not units.
+- `stats()` and `audit()` report each quantity (`pools`), and `stats().client` counts calls per method.
+- **Breaking, for hosts:** messages (protocol 3) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
 
 Fixes from review round 1 (`reviews/round1.md`).
 

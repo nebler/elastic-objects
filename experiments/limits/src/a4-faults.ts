@@ -18,7 +18,7 @@ export async function partition(o: { region: string; cutMs: number; rate: number
     let atCut = 0, cutAt = 0, healAt = 0;
     // What the region holds: its spendable share plus returns that cannot get out.
     const share = () =>
-      w.copies(o.region).reduce((s, c) => s + c.share.count + ((c as any).returning as { ranges: [number, number][] }[]).reduce((x, r) => x + r.ranges.reduce((y, [a, b]) => y + b - a, 0), 0), 0);
+      w.copies(o.region).reduce((s, c) => s + c.share().count + ((c as any).returning as { ranges: { units?: [number, number][] } }[]).reduce((x, r) => x + (r.ranges.units ?? []).reduce((y, [a, b]) => y + b - a, 0), 0), 0);
     const t0 = w.clock.now();
     const trace: { t: number; share: number; sold: number }[] = [];
     void (async () => {
@@ -75,7 +75,7 @@ async function holdings(rate: number, seed: number, horizonMs = 1000) {
     void (async () => {
       await w.clock.sleep(4000);
       for (;;) {
-        for (const r of REGIONS) xs.push(w.copies(r).reduce((s, c) => s + c.share.count, 0));
+        for (const r of REGIONS) xs.push(w.copies(r).reduce((s, c) => s + c.share().count, 0));
         await w.clock.sleep(97);
       }
     })();
@@ -163,10 +163,10 @@ export async function chaos(o: { loss?: number; dup?: Record<string, number>; se
 }
 
 /** Sale + counter + register, so one run exercises all four classes. */
-import { defineElastic, lattice } from "@rt/define.js";
+import { defineCore, lattice } from "@rt/define.js";
 interface All { v: number; seq: number; c: Record<string, number>; sold: Record<string, string> }
 const a0 = (): All => ({ v: 0, seq: 0, c: {}, sold: {} });
-export const Pool2 = defineElastic<All, { units: number }>({
+export const Pool2 = defineCore<All, { units: number }>({
   name: "Pool2",
   state: a0,
   join(a, b) {
@@ -196,7 +196,7 @@ export async function crash(who: "copy" | "leader" | "directory", downMs: number
     void (async () => {
       await w.clock.sleep(4000);
       const name = who === "copy" ? w.copies("eu")[0]!.name : who === "leader" ? w.leader().name : "Pool2/dir/us-east";
-      if (who === "copy") held = (w.nodes.get(name) as any).share.count;
+      if (who === "copy") held = (w.nodes.get(name) as any).share().count;
       w.kill(name, downMs);
     })();
     const s = await load(w, {

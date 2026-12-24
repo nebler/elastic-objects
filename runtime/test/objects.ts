@@ -1,5 +1,5 @@
-/** Small objects used by the tests. */
-import { defineElastic, lattice } from "../src/core/define.js";
+/** Small objects used by the tests, written for the engine directly: the tests need `seq`. */
+import { defineCore, lattice } from "../src/core/define.js";
 
 /** A register whose exclusive ops are checked for linearizability. */
 export interface Reg {
@@ -9,7 +9,7 @@ export interface Reg {
   likes: Record<string, number>;
 }
 
-export const Register = defineElastic<Reg>({
+export const Register = defineCore<Reg>({
   name: "Register",
   state: () => ({ v: 0, seq: 0, likes: {} }),
   join(a, b) {

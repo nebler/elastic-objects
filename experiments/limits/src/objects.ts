@@ -1,5 +1,5 @@
 /** The objects under test. State stays small unless the experiment is about state size. */
-import { defineElastic, lattice } from "@rt/define.js";
+import { defineCore, lattice } from "@rt/define.js";
 
 export interface Mix {
   v: number;
@@ -10,7 +10,7 @@ export interface Mix {
 const mix0 = (): Mix => ({ v: 0, seq: 0, c: {}, blob: "" });
 
 /** One register (exclusive) and one counter (merge). `blob` pads the state to a chosen size. */
-export const Mixed = defineElastic<Mix, { blobBytes?: number }>({
+export const Mixed = defineCore<Mix, { blobBytes?: number }>({
   name: "Mixed",
   state: mix0,
   init: (p) => ({ ...mix0(), blob: "x".repeat(p?.blobBytes ?? 0) }),
@@ -31,7 +31,7 @@ export interface Stock {
 }
 
 /** A pool of identical units. `buy {n}` takes n of them in one op. */
-export const Pool = defineElastic<Stock, { units: number }>({
+export const Pool = defineCore<Stock, { units: number }>({
   name: "Pool",
   state: () => ({ sold: {} }),
   join: (a, b) => (lattice.union(a.sold, b.sold), a),
@@ -53,7 +53,7 @@ export const Pool = defineElastic<Stock, { units: number }>({
 });
 
 /** The same sale with every buy ordered at the leader. */
-export const PoolX = defineElastic<Stock & { n: number }, { units: number }>({
+export const PoolX = defineCore<Stock & { n: number }, { units: number }>({
   name: "PoolX",
   state: () => ({ sold: {}, n: 0 }),
   init: (p) => ({ sold: {}, n: p.units }),

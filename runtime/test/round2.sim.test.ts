@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Copy } from "../src/core/copy.js";
-import { type ElasticDef, defineElastic, lattice } from "../src/core/define.js";
+import { type ElasticDef, defineCore, lattice } from "../src/core/define.js";
 import { ElasticError } from "../src/core/errors.js";
 import { MAX_TAKE } from "../src/core/escrow.js";
 import { detach, readonly } from "../src/core/guard.js";
@@ -13,7 +13,7 @@ import { decode, encode } from "../src/core/journal.js";
 import { Leader } from "../src/core/leader.js";
 import type { Outcome, Topology } from "../src/core/node.js";
 import { SimWorld, type SimOptions } from "../src/core/sim.js";
-import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
+import { TicketSale, auditSale, joined, sales } from "./sale.js";
 import { Register } from "./objects.js";
 
 const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
@@ -35,7 +35,7 @@ const values = (o: Outcome) => (o.ok ? (o.value as any) : undefined);
 /** Orders for several units, with every way to be a bad handler. */
 type Orders = { sold: Record<string, number>; notes: Record<string, string> };
 const none = (): Orders => ({ sold: {}, notes: {} });
-const Orders = defineElastic<Orders, { units: number }>({
+const Orders = defineCore<Orders, { units: number }>({
   name: "Orders",
   state: none,
   join: (a, b) => (lattice.maxMap(a.sold, b.sold), lattice.union(a.notes, b.notes), a),
@@ -69,7 +69,7 @@ const Orders = defineElastic<Orders, { units: number }>({
 
 /** An exact picture of a node: what a failed call must leave alone. */
 const picture = (n: any) =>
-  encode({ state: n.state, pool: (n.pool ?? n.share).ranges, minted: n.minted, seq: n.seq, ver: n.ver, logged: n.logged, entries: n.journal.entries, commits: n.journal.stats.commits, spent: n.spent });
+  encode({ state: n.state, tokens: n.pools ? [...n.pools] : [...n.desks], seq: n.seq, ver: n.ver, logged: n.logged, entries: n.journal.entries, commits: n.journal.stats.commits });
 
 describe("A1: quantities", () => {
   it("a negative mint is refused, so no ticket is sold twice", () =>
@@ -176,7 +176,7 @@ describe("A2: handlers are atomic", () => {
     }));
 
   it("a join that throws is caught on a trial, and state survives", () => {
-    const Picky = defineElastic<{ xs: Record<string, number[]> }>({
+    const Picky = defineCore<{ xs: Record<string, number[]> }>({
       name: "Picky",
       state: () => ({ xs: {} }),
       join: (a, b) => {
@@ -219,7 +219,7 @@ describe("A2: handlers are atomic", () => {
 
 describe("A3: keys that look like Object.prototype", () => {
   const NASTY = ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf", "\u0000t"];
-  const Totals = defineElastic<{ tokens: Record<string, number>; by: Record<string, Record<string, number>> }>({
+  const Totals = defineCore<{ tokens: Record<string, number>; by: Record<string, Record<string, number>> }>({
     name: "Totals",
     state: () => ({ tokens: {}, by: {} }),
     join: (a, b) => {
@@ -265,7 +265,7 @@ describe("A3: keys that look like Object.prototype", () => {
 // ---- A4 -------------------------------------------------------------------------
 
 interface Post { likes: Record<string, number>; shares?: Record<string, number> }
-const PostV1 = defineElastic<Post>({
+const PostV1 = defineCore<Post>({
   name: "Post",
   state: () => ({ likes: {} }),
   join: (a, b) => (lattice.maxMap(a.likes, b.likes), a),
@@ -273,7 +273,7 @@ const PostV1 = defineElastic<Post>({
   merge: { like: (s, _a, c) => ({ likes: { [c.replica]: (s.likes[c.replica] ?? 0) + 1 } }) },
 });
 /** A new field, by an author who did not think of old state. */
-const PostV2 = defineElastic<Required<Post>>({
+const PostV2 = defineCore<Required<Post>>({
   name: "Post",
   state: () => ({ likes: {}, shares: {} }),
   join: (a, b) => (lattice.maxMap(a.likes, b.likes), lattice.maxMap(a.shares, b.shares), a),
@@ -284,7 +284,7 @@ const PostV2 = defineElastic<Required<Post>>({
   },
 });
 /** `likes` now counts by user, in a nested map: same name, new meaning, so the version goes up. */
-const PostV3 = defineElastic<{ likes: { old: Record<string, number>; by: Record<string, true> }; shares: Record<string, number> }>({
+const PostV3 = defineCore<{ likes: { old: Record<string, number>; by: Record<string, true> }; shares: Record<string, number> }>({
   name: "Post",
   version: 2,
   migrate: (old) => ({ ...old, likes: { old: old.likes ?? {}, by: {} } }),
@@ -425,8 +425,8 @@ describe("A4: rolling upgrades", () => {
         for (let k = 0; !a && k < 10; k++) a = await routers[1]!.audit().catch(() => null);
         const l = leader(w);
         expect(a!.problems, `seed ${seed}`).toEqual([]);
-        expect(next.read!.shares!(a!.state, {}, {} as any), `seed ${seed}: shares`).toBeGreaterThanOrEqual(shares);
-        expect(next.read!.likes!(a!.state, {}, {} as any), `seed ${seed}: likes`).toBeGreaterThanOrEqual(likes);
+        expect(next.read("shares", a!.state as any, {}, {} as any), `seed ${seed}: shares`).toBeGreaterThanOrEqual(shares);
+        expect(next.read("likes", a!.state as any, {}, {} as any), `seed ${seed}: likes`).toBeGreaterThanOrEqual(likes);
         expect(shares, `seed ${seed}`).toBeGreaterThan(20);
         expect((l as any).deps.def, `seed ${seed}`).toBe(next);
       });
@@ -451,15 +451,15 @@ describe("A5: audit tells the truth", () => {
       await leader(w).spawnCopy("eu");
       await w.client.call("eu", "order", { qty: 3 });
       const l = leader(w);
-      const good = structuredClone(l.pool.ranges);
+      const good = structuredClone(l.pool().ranges);
       expect(await w.client.audit()).toMatchObject({ consistent: true, problems: [] });
-      l.pool.take(5);
+      l.pool().take(5);
       expect((await w.client.audit())!.problems.join()).toMatch(/100 tokens were minted and 95/);
-      l.pool.ranges = [...structuredClone(good), ...structuredClone(copyIn(w, "eu").share.ranges)];
+      l.pool().ranges = [...structuredClone(good), ...structuredClone(copyIn(w, "eu").share().ranges)];
       expect((await w.client.audit())!.problems.join()).toMatch(/is in the pool and in .*copy\/eu/);
-      l.pool.ranges = [...structuredClone(good), [200, 201]];
+      l.pool().ranges = [...structuredClone(good), [200, 201]];
       expect(await w.client.audit()).toMatchObject({ consistent: false });
-      l.pool.ranges = good;
+      l.pool().ranges = good;
       expect(await w.client.audit()).toMatchObject({ consistent: true });
     }));
 });
@@ -531,7 +531,7 @@ describe("B6: identity and lifecycle", () => {
 });
 
 describe("B7: idempotency keys", () => {
-  const buyers = (s: Sale) => Object.values(s.sales).map(([, u]) => u);
+  const buyers = (s: unknown) => sales(s).map(([, u]) => u);
 
   it("a client that retries after a lost reply gets its one ticket, join and mint back", async () => {
     for (const first of [true, false]) for (const region of ["eu", "us-east"]) {
@@ -542,9 +542,10 @@ describe("B7: idempotency keys", () => {
         await w.client.topology(true);
         const label = `${region} first=${first}`;
         for (const [op, args] of [["buy", { userId: "ann" }], ["join", {}], ["addTickets", { n: 5 }]] as const) {
-          lose = 1;
+          lose = 9; // more than the router repeats by itself
           const lost = await w.client.call(region, op, args, { key: `k-${op}`, first });
           expect(lost, label).toMatchObject({ ok: false, ran: "unknown", retryable: true });
+          lose = 0;
           const again = await w.client.call(region, op, args, { key: `k-${op}` });
           expect(again, label).toMatchObject({ ok: true, replayed: true });
           expect(await w.client.call("asia", op, args, { key: `k-${op}` }), label).toEqual(again);
@@ -552,7 +553,7 @@ describe("B7: idempotency keys", () => {
         await w.clock.sleep(500);
         const a = (await w.client.audit())!;
         expect(buyers(a.state), label).toEqual(["ann"]);
-        expect(lattice.sum(a.state.joined), label).toBe(1);
+        expect(joined(a.state), label).toBe(1);
         expect(a.minted, label).toBe(15);
       });
     }
@@ -584,7 +585,7 @@ describe("B7: idempotency keys", () => {
       await w.clock.sleep(8000);
       expect((w.nodes.get(eu) as any).drained).toBe(true);
       expect(await w.client.call("eu", "join", {}, { key: "k" })).toMatchObject({ ok: true, replayed: true });
-      expect(lattice.sum((await w.client.audit())!.state.joined)).toBe(1);
+      expect(joined((await w.client.audit())!.state)).toBe(1);
     }));
 
   it("a first attempt that arrives after its retry does not run again", () =>
@@ -672,11 +673,11 @@ describe("B7: idempotency keys", () => {
         await Promise.all([chaos, ...Array.from({ length: 25 }, (_, u) => user(u))]);
         await w.clock.sleep(8000);
         const a = (await w.client.audit())!;
-        const s = a.state as Sale;
+        const s = a.state;
         const sold = [...got].filter(([, v]) => (v as any)?.ticketId !== undefined);
         expect(changed, `seed ${seed}: answers that changed`).toBe(0);
         expect(buyers(s).sort(), `seed ${seed}: one ticket per buyer`).toEqual(sold.map(([k]) => k).sort());
-        expect(lattice.sum(s.joined), `seed ${seed}: joins`).toBe(joins);
+        expect(joined(s), `seed ${seed}: joins`).toBe(joins);
         expect(a.minted, `seed ${seed}: mints`).toBe(5000 + minted);
         expect(a, `seed ${seed}: ${a.problems}`).toMatchObject({ consistent: true });
         expect(sold.length).toBeGreaterThan(50);
@@ -741,7 +742,7 @@ describe("B8: failures and deadlines", () => {
       await w.client.create({ tickets: 40 });
       for (const r of ["eu", "asia"]) await leader(w).spawnCopy(r);
       await w.clock.sleep(1000);
-      const stranded = copyIn(w, "asia").share.count;
+      const stranded = copyIn(w, "asia").share().count;
       expect(stranded).toBeGreaterThan(0);
       hang(w, (t, _m, from) => t.includes("/copy/asia/") || from === "asia");
       const waits: number[] = [];
@@ -872,13 +873,13 @@ describe("new copies", () => {
       for (let i = 0; i < 200; i++) (void w.client.call("eu", "buy", { userId: "x" }), await w.clock.sleep(10)); // 100/s
       await leader(w).spawnCopy("eu");
       await w.clock.sleep(100);
-      expect(copyIn(w, "eu").share.count).toBeGreaterThan(50);
+      expect(copyIn(w, "eu").share().count).toBeGreaterThan(50);
     }));
 });
 
 describe("C11: staleness", () => {
   it("a read is never older than it says, at any clock error, wherever the write was made", async () => {
-    const Marks = defineElastic<{ at: Record<string, number> }>({
+    const Marks = defineCore<{ at: Record<string, number> }>({
       name: "Marks",
       state: () => ({ at: {} }),
       join: (a, b) => (lattice.maxMap(a.at, b.at), a),

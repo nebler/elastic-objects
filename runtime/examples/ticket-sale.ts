@@ -1,107 +1,75 @@
 /**
- * TicketSale: the demo object.
+ * TicketSale: the reference object.
  *
- *  - stock      (read)      tickets remaining, from the nearest copy
- *  - join       (merge)     join the queue / hype counter: a G-counter
- *  - buy        (escrow)    take one ticket number from this copy's share
- *  - addTickets (exclusive) release more tickets: ordered at the leader
+ *  - stock      (read)       tickets remaining, from the nearest copy
+ *  - join       (merge)      join the queue / hype counter
+ *  - buy        (merge)      take one ticket from the stock and record the sale
+ *  - addTickets (exclusive)  release more tickets: ordered at the leader
  *
- * The state is a lattice: every field only grows, and `join` is a pointwise
- * max / union. Ticket numbers come from escrow, so two sales can never get the
- * same number and the number sold can never exceed the number minted.
+ * `stock.take(1)` spends a ticket that this copy already holds, so a purchase
+ * waits for nobody, and two sales can never get the same number.
  */
-import { defineElastic, lattice } from "../src/core/define.js";
+import { type Settled, counter, defineElastic, log, quantity, register } from "../src/index.js";
 
-export interface Sale {
-  total: number;
-  /** Cumulative tickets sold per replica (a G-counter). */
-  soldBy: Record<string, number>;
-  /** saleId ("<replica>#<n>") -> [ticket number, userId]. Grow-only. */
-  sales: Record<string, [number, string]>;
-  /** Queue joins per replica (a G-counter). */
-  joined: Record<string, number>;
+export interface SaleRecord {
+  ticketId: number;
+  userId: string;
 }
 
-const empty = (): Sale => ({ total: 0, soldBy: {}, sales: {}, joined: {} });
-
-export const TicketSale = defineElastic<Sale, { tickets: number }>({
-  name: "TicketSale",
-  state: empty,
-  init: ({ tickets }) => ({ ...empty(), total: tickets }),
-  join(a, b) {
-    a.total = Math.max(a.total, b.total);
-    lattice.maxMap(a.soldBy, b.soldBy);
-    lattice.union(a.sales, b.sales);
-    lattice.maxMap(a.joined, b.joined);
-    return a;
-  },
-
-  read: {
-    stock: (s, _args: unknown, ctx) => ({
-      remaining: s.total - lattice.sum(s.soldBy),
-      stalenessMs: Math.round(ctx.stalenessMs),
-    }),
-  },
-
-  merge: {
-    // Send the new cumulative count for this replica, never "+1": a replayed
-    // delta must not count twice.
-    join: (s, _args: { userId: string }, ctx) => ({
-      ...empty(),
-      joined: { [ctx.replica]: (s.joined[ctx.replica] ?? 0) + 1 },
-    }),
-  },
-
-  escrow: {
-    total: ({ tickets }) => tickets,
-    ops: {
-      buy: {
-        take: 1,
-        apply: (s, { userId }: { userId: string }, [ticket], ctx) => {
-          const n = (s.soldBy[ctx.replica] ?? 0) + 1;
-          return {
-            result: { ticketId: ticket! },
-            delta: { ...empty(), soldBy: { [ctx.replica]: n }, sales: { [`${ctx.replica}#${n}`]: [ticket!, userId] } },
-          };
-        },
-        exhausted: () => ({ soldOut: true }),
-      },
+/** `remaining` lets the demo compute the stock with its own kernel. */
+export const defineTicketSale = (remaining?: (released: number, sold: number) => number) =>
+  defineElastic({
+    name: "TicketSale",
+    state: {
+      stock: quantity(),
+      released: register(0),
+      sales: log<SaleRecord>(),
+      queue: counter(),
     },
-  },
-
-  exclusive: {
-    addTickets: (s, { n }: { n: number }, ctx) => {
-      ctx.mint(n);
-      return { result: { total: s.total + n }, delta: { ...empty(), total: s.total + n } };
+    create(s, { tickets }: { tickets: number }) {
+      s.stock.put(tickets);
+      s.released.set(tickets);
     },
-  },
+    methods: ({ read, merge, exclusive }) => ({
+      stock: read((s, _: unknown, ctx) => ({
+        remaining: remaining ? remaining(s.released.peek(), s.sales.peekSize()) : s.stock.peek(),
+        stalenessMs: Math.round(ctx.stalenessMs),
+      })),
 
-  summary: (s) => {
-    const sold = lattice.sum(s.soldBy);
-    return { sold, remaining: s.total - sold, joined: lattice.sum(s.joined) };
-  },
-});
+      join: merge((s, _: { userId: string }) => s.queue.add(1)),
 
-/** Check the sale's invariants on a fully flushed state. */
-export function auditSale(s: Sale) {
-  const counts = new Map<number, number>();
-  const buyers = new Set<string>();
-  let invalid = 0;
-  for (const [ticket, user] of Object.values(s.sales)) {
-    counts.set(ticket, (counts.get(ticket) ?? 0) + 1);
-    buyers.add(user);
-    if (ticket < 0 || ticket >= s.total) invalid++;
-  }
-  const sold = Object.keys(s.sales).length;
-  let duplicateTickets = 0;
-  for (const c of counts.values()) if (c > 1) duplicateTickets += c - 1;
-  const oversold = Math.max(0, sold - s.total);
+      buy: merge((s, { userId }: { userId: string }) => {
+        const ticket = s.stock.take(1);
+        if (!ticket) return { soldOut: true } as const;
+        s.sales.append({ ticketId: ticket.first, userId });
+        return { soldOut: false, ticketId: ticket.first } as const;
+      }),
+
+      addTickets: exclusive((s, { n }: { n: number }) => {
+        s.stock.put(n); // fails the call on -5 or NaN, and then nothing has happened
+        s.released.set(s.released.value() + n);
+        return { total: s.released.value() };
+      }),
+    }),
+    summary: (s) => ({ sold: s.sales.peekSize(), remaining: s.stock.peek(), joined: s.queue.peek() }),
+  });
+
+export const TicketSale = defineTicketSale();
+
+/** Check the sale's invariants on a snapshot from `audit()` or the test kit. */
+export function auditSale(s: Settled<typeof TicketSale>) {
+  const sales = s.sales.value();
+  const released = s.released.value();
+  const unique = new Set(sales.map((x) => x.ticketId)).size;
+  const duplicateTickets = sales.length - unique;
+  const oversold = Math.max(0, sales.length - released);
+  const invalidTickets = sales.filter((x) => !(x.ticketId >= 0 && x.ticketId < released)).length;
   return {
-    sold,
-    uniqueBuyers: buyers.size,
+    sold: sales.length,
+    uniqueBuyers: new Set(sales.map((x) => x.userId)).size,
     duplicateTickets,
     oversold,
-    invalidTickets: invalid,
-    ok: duplicateTickets === 0 && oversold === 0 && invalid === 0,
+    invalidTickets,
+    ok: duplicateTickets === 0 && oversold === 0 && invalidTickets === 0,
   };
 }

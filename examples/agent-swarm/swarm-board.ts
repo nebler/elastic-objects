@@ -3,27 +3,14 @@
  *
  *  read       status, open, findings, leaderboard   nearest copy, slightly stale
  *  merge      report, finding                       nearest copy, gossiped
- *  escrow     reserve                               cents of LLM budget from this copy's share
+ *             reserve                               takes cents of LLM budget from this copy's share
  *  exclusive  claim, claimNext, complete, release   ordered at the leader
- *
- * Which lattice each field is:
- *
- *  - tasks, order   written once at init. `order` is the list of task ids, so that
- *               reads need not walk the whole map
- *  - slots      per-task register, highest `rev` wins. Only the leader writes
- *               it, so two different values never share a rev.
- *  - tokens     max-map keyed by *agent*, not by replica. An agent is the only
- *               writer of its own total and sends the running total, so a
- *               report may be retried, reordered or dropped without miscounting.
- *  - beats      max-map: agent -> last heartbeat
- *  - findings   area -> finding -> set of agents that found it (grow-only)
- *  - reserved   G-counter keyed by replica: cents taken out of escrow
- *  - done, refunded   leader-only running totals, joined by max
  */
-import { defineElastic, lattice } from "../../runtime/src/core/define.js";
+import { type Settled, defineElastic, each, max, quantity, register, set, table } from "../../runtime/src/index.js";
 
-export interface Slot {
-  /** Bumped by every transition. The rev of a claim is its fencing token. */
+interface Task {
+  area: string;
+  /** Bumped by every transition. The rev of a claim is its fencing number. */
   rev: number;
   status: "open" | "held" | "done";
   agent: string;
@@ -31,27 +18,11 @@ export interface Slot {
   at: number;
 }
 
-export interface Board {
-  budget: number;
-  tasks: Record<string, { area: string }>;
-  order: string[];
-  slots: Record<string, Slot>;
-  tokens: Record<string, number>;
-  beats: Record<string, number>;
-  findings: Record<string, Record<string, Record<string, true>>>;
-  reserved: Record<string, number>;
-  done: number;
-  refunded: number;
-}
-
 export interface SwarmParams {
   budgetCents: number;
   tasks: { id: string; area: string }[];
 }
-
-export type ClaimResult = { won: true; taskId: string; area: string; fence: number } | { won: false; reason: "taken" | "none" };
-export type ReserveResult = { granted: number };
-export type StatusResult = { total: number; done: number; budgetCents: number; reservedCents: number };
+export type Claim = { won: true; taskId: string; area: string; fence: number } | { won: false; reason: "taken" | "none" };
 type Hold = { agent: string; taskId: string; fence: number; refundCents: number };
 
 /**
@@ -61,151 +32,99 @@ type Hold = { agent: string; taskId: string; fence: number; refundCents: number 
  */
 export const LEASE_MS = 30_000;
 
-const empty = (): Board => ({ budget: 0, tasks: {}, order: [], slots: {}, tokens: {}, beats: {}, findings: {}, reserved: {}, done: 0, refunded: 0 });
+const claimable = (t: Task, lastBeat: (agent: string) => number, now: number) =>
+  t.status === "open" || (t.status === "held" && now - Math.max(t.at, lastBeat(t.agent)) > LEASE_MS);
 
-function claimable(s: Board, id: string, now: number): boolean {
-  const slot = s.slots[id];
-  if (!slot || slot.status === "open") return true;
-  return slot.status === "held" && now - Math.max(slot.at, s.beats[slot.agent] ?? 0) > LEASE_MS;
-}
-
-function take(s: Board, taskId: string, agent: string, now: number): { result: ClaimResult; delta: Board } {
-  const rev = (s.slots[taskId]?.rev ?? 0) + 1;
-  return {
-    result: { won: true, taskId, area: s.tasks[taskId]!.area, fence: rev },
-    delta: { ...empty(), slots: { [taskId]: { rev, status: "held", agent, at: now } } },
-  };
-}
-
-/** Finish a hold. A repeated call is acknowledged again but refunds nothing. */
-function settle(s: Board, h: Hold, status: "done" | "open", now: number, mint: (n: number) => void) {
-  const slot = s.slots[h.taskId];
-  if (slot && slot.status === status && slot.agent === h.agent && slot.rev === h.fence + 1) return { result: { accepted: true } };
-  if (!slot || slot.status !== "held" || slot.agent !== h.agent || slot.rev !== h.fence) return { result: { accepted: false } };
-  const refund = Math.max(0, Math.floor(h.refundCents));
-  mint(refund);
-  return {
-    result: { accepted: true },
-    delta: {
-      ...empty(),
-      slots: { [h.taskId]: { rev: slot.rev + 1, status, agent: h.agent, at: now } },
-      done: status === "done" ? s.done + 1 : 0,
-      refunded: refund ? s.refunded + refund : 0,
-    },
-  };
-}
-
-export const SwarmBoard = defineElastic<Board, SwarmParams>({
+export const SwarmBoard = defineElastic({
   name: "SwarmBoard",
-  state: empty,
-  init: ({ budgetCents, tasks }) => ({
-    ...empty(),
-    budget: budgetCents,
-    tasks: Object.fromEntries(tasks.map((t) => [t.id, { area: t.area }])),
-    order: tasks.map((t) => t.id),
-  }),
-  join(a, b) {
-    a.budget = Math.max(a.budget, b.budget);
-    a.done = Math.max(a.done, b.done);
-    a.refunded = Math.max(a.refunded, b.refunded);
-    lattice.union(a.tasks, b.tasks);
-    if (a.order.length === 0) a.order = b.order; // never modified, so sharing it is fine
-    for (const id in b.slots) if (b.slots[id]!.rev > (lattice.get(a.slots, id)?.rev ?? 0)) lattice.put(a.slots, id, b.slots[id]!);
-    lattice.maxMap(a.tokens, b.tokens);
-    lattice.maxMap(a.beats, b.beats);
-    lattice.maxMap(a.reserved, b.reserved);
-    // Nested maps are copied into fresh objects: `a` must not alias `b`. Keys come
-    // from agents, so `into[key] ??= {}` would find Object.prototype for "constructor".
-    for (const area in b.findings) {
-      const into = lattice.child(a.findings, area);
-      for (const key in b.findings[area]) lattice.union(lattice.child(into, key), b.findings[area]![key]!);
-    }
-    return a;
+  state: {
+    budget: quantity({ typicalTake: 12 }),
+    budgetCents: register(0),
+    tasks: table<Task>(),
+    /** Task ids in their given order: a read can start anywhere in it. */
+    order: register<string[]>([]),
+    done: register(0),
+    /** An agent sends its running total, so a report may be repeated, late or lost. */
+    tokens: each(max()),
+    beats: each(max()),
+    /** area -> finding -> the agents that found it */
+    findings: each(each(set<string>())),
+  },
+  create(s, { budgetCents, tasks }: SwarmParams) {
+    s.budget.put(budgetCents);
+    s.budgetCents.set(budgetCents);
+    s.order.set(tasks.map((t) => t.id));
+    for (const t of tasks) s.tasks.set(t.id, { area: t.area, rev: 0, status: "open", agent: "", at: 0 });
   },
 
-  read: {
-    status: (s): StatusResult => ({
-      total: s.order.length,
-      done: s.done,
-      budgetCents: s.budget,
-      reservedCents: lattice.sum(s.reserved) - s.refunded,
-    }),
-    /** Up to `limit` claimable task ids, starting at a caller-chosen offset so agents spread out. */
-    open: (s, { limit, offset }: { limit: number; offset: number }, ctx) => {
-      const ids = s.order;
-      const out: string[] = [];
-      for (let i = 0; i < ids.length && out.length < limit; i++) {
-        const id = ids[(offset + i) % ids.length]!;
-        if (claimable(s, id, ctx.now)) out.push(id);
-      }
-      return out;
-    },
-    findings: (s, { area }: { area: string }) =>
-      Object.entries(s.findings[area] ?? {}).map(([key, by]) => ({ key, votes: Object.keys(by).length })),
-    leaderboard: (s, { top }: { top: number }) =>
-      Object.entries(s.tokens).sort((x, y) => y[1] - x[1]).slice(0, top).map(([agent, tokens]) => ({ agent, tokens })),
-  },
+  methods: ({ read, merge, exclusive }) => {
+    /** Finish a hold. A repeated call is acknowledged again but refunds nothing. */
+    const settle = (status: "done" | "open") =>
+      exclusive({ key: "taskId" }, (s, h: Hold, ctx) => {
+        const t = s.tasks.get(h.taskId);
+        if (t && t.status === status && t.agent === h.agent && t.rev === h.fence + 1) return { accepted: true };
+        if (!t || t.status !== "held" || t.agent !== h.agent || t.rev !== h.fence) return { accepted: false };
+        s.budget.put(h.refundCents);
+        s.tasks.set(h.taskId, { ...t, rev: t.rev + 1, status, at: ctx.now });
+        if (status === "done") s.done.set(s.done.value() + 1);
+        return { accepted: true };
+      });
 
-  merge: {
-    /** Heartbeat plus the agent's running token total (never "+n"). */
-    report: (_s, { agent, tokens }: { agent: string; tokens: number }, ctx) => ({
-      ...empty(),
-      tokens: { [agent]: tokens },
-      beats: { [agent]: ctx.now },
-    }),
-    /** The key identifies the content, so two agents finding the same thing add votes, not duplicates. */
-    finding: (_s, { agent, area, key }: { agent: string; area: string; key: string }) => ({
-      ...empty(),
-      findings: { [area]: { [key]: { [agent]: true } } },
-    }),
-  },
-
-  escrow: {
-    total: ({ budgetCents }) => budgetCents,
-    ops: {
-      /** Reserve the worst-case cost of a call before making it. Unused cents go back with complete / release. */
-      reserve: {
-        take: ({ cents }: { cents: number }) => cents,
-        apply: (s, _args, tokens, ctx) => ({
-          result: { granted: tokens.length } satisfies ReserveResult,
-          delta: { ...empty(), reserved: { [ctx.replica]: (s.reserved[ctx.replica] ?? 0) + tokens.length } },
-        }),
-        exhausted: (): ReserveResult => ({ granted: 0 }),
-      },
-    },
-  },
-
-  exclusive: {
-    /** Claim one task picked from a (possibly stale) `open` read. Exactly one agent wins. */
-    claim: (s, { agent, taskId }: { agent: string; taskId: string }, ctx) => {
-      const slot = s.slots[taskId];
-      if (slot?.status === "held" && slot.agent === agent) {
-        return { result: { won: true, taskId, area: s.tasks[taskId]!.area, fence: slot.rev } }; // retry of a won claim
-      }
-      if (!s.tasks[taskId] || !claimable(s, taskId, ctx.now)) return { result: { won: false, reason: "taken" } };
-      return take(s, taskId, agent, ctx.now);
-    },
-    /** Let the leader pick: never a conflict. */
-    claimNext: (s, { agent }: { agent: string }, ctx) => {
-      let free: string | undefined;
-      for (const id of s.order) {
-        const slot = s.slots[id];
-        if (slot?.status === "held" && slot.agent === agent) {
-          return { result: { won: true, taskId: id, area: s.tasks[id]!.area, fence: slot.rev } };
+    return {
+      status: read((s) => ({ total: s.order.peek().length, done: s.done.peek(), budgetCents: s.budgetCents.peek(), reservedCents: s.budgetCents.peek() - s.budget.peek() })),
+      /** Up to `limit` claimable task ids, starting at a caller-chosen offset so agents spread out. */
+      open: read((s, { limit, offset }: { limit: number; offset: number }, ctx) => {
+        const ids = s.order.peek();
+        const out: string[] = [];
+        for (let i = 0; i < ids.length && out.length < limit; i++) {
+          const id = ids[(offset + i) % ids.length]!;
+          if (claimable(s.tasks.peek(id)!, (a) => s.beats.at(a).peek(), ctx.now)) out.push(id);
         }
-        if (free === undefined && claimable(s, id, ctx.now)) free = id;
-      }
-      return free === undefined ? { result: { won: false, reason: "none" } } : take(s, free, agent, ctx.now);
-    },
-    complete: (s, h: Hold, ctx) => settle(s, h, "done", ctx.now, ctx.mint),
-    release: (s, h: Hold, ctx) => settle(s, h, "open", ctx.now, ctx.mint),
+        return out;
+      }),
+      findings: read((s, { area }: { area: string }) => [...s.findings.at(area).peekEntries()].map(([key, by]) => ({ key, votes: by.peekSize() }))),
+      leaderboard: read((s, { top }: { top: number }) =>
+        [...s.tokens.peekEntries()].map(([agent, t]) => ({ agent, tokens: t.peek() })).sort((a, b) => b.tokens - a.tokens).slice(0, top),
+      ),
+
+      /** Heartbeat plus the agent's running token total (never "+n"). */
+      report: merge((s, { agent, tokens }: { agent: string; tokens: number }, ctx) => {
+        s.tokens.at(agent).raise(tokens);
+        s.beats.at(agent).raise(ctx.now);
+      }),
+      /** The key identifies the content, so two agents finding the same thing add votes, not duplicates. */
+      finding: merge((s, { agent, area, key }: { agent: string; area: string; key: string }) => {
+        const votes = s.findings.at(area).at(key);
+        const looksNew = votes.peekSize() === 0; // a hint: another region may have it already
+        votes.add(agent);
+        return { looksNew };
+      }),
+      /** Reserve the worst-case cost of a model call before making it. Unused cents go back with complete / release. */
+      reserve: merge((s, { cents }: { cents: number }) => ({ granted: s.budget.take(cents)?.count ?? 0 })),
+
+      /** Claim one task picked from a (possibly stale) `open` read. Exactly one agent wins. */
+      claim: exclusive({ key: "taskId" }, (s, { agent, taskId }: { agent: string; taskId: string }, ctx): Claim => {
+        const t = s.tasks.get(taskId);
+        if (!t || !claimable(t, (a) => s.beats.at(a).peek(), ctx.now)) return { won: false, reason: "taken" };
+        s.tasks.set(taskId, { ...t, rev: t.rev + 1, status: "held", agent, at: ctx.now });
+        return { won: true, taskId, area: t.area, fence: t.rev + 1 };
+      }),
+      /** Let the leader pick: never a conflict. */
+      claimNext: exclusive((s, { agent }: { agent: string }, ctx): Claim => {
+        for (const taskId of s.order.value()) {
+          const t = s.tasks.get(taskId)!;
+          if (!claimable(t, (a) => s.beats.at(a).peek(), ctx.now)) continue;
+          s.tasks.set(taskId, { ...t, rev: t.rev + 1, status: "held", agent, at: ctx.now });
+          return { won: true, taskId, area: t.area, fence: t.rev + 1 };
+        }
+        return { won: false, reason: "none" };
+      }),
+      complete: settle("done"),
+      release: settle("open"),
+    };
   },
 
-  summary: (s) => ({
-    total: s.order.length,
-    done: s.done,
-    reservedCents: lattice.sum(s.reserved) - s.refunded,
-    tokens: lattice.sum(s.tokens),
-    agents: Object.keys(s.beats).length,
-  }),
+  summary: (s) => ({ total: s.order.peek().length, done: s.done.peek(), reservedCents: s.budgetCents.peek() - s.budget.peek() }),
 });
+
+export type Board = Settled<typeof SwarmBoard>;

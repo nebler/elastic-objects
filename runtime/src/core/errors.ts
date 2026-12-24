@@ -41,15 +41,16 @@ export function failure(code: FailureCode, ran: "no" | "unknown", detail?: strin
  * properties of errors, so the code travels in the message too.
  */
 export class ElasticError extends Error {
-  readonly retryable: boolean;
   constructor(
     readonly code: FailureCode,
-    detail: string,
+    readonly detail: string,
+    /** Did the call run? "no": nothing happened. "unknown": it may have. */
     readonly ran: "no" | "unknown" = "no",
+    /** The same call may succeed later, and repeating it (with its key, if it had one) cannot do harm. */
+    readonly retryable: boolean = ran === "no" && TRANSIENT.has(code),
   ) {
     super(`[elastic:${code}:${ran}] ${detail}`);
     this.name = "ElasticError";
-    this.retryable = ran === "no" && TRANSIENT.has(code);
   }
 
   /** Recognise an ElasticError that crossed an RPC boundary. */

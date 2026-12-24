@@ -25,9 +25,10 @@ const clean = () => rmSync(work, { recursive: true, force: true, maxRetries: 3 }
 process.on("exit", clean); // Miniflare's own signal hook may exit before stop() finishes
 const env = { ...process.env, WRANGLER_LOG_PATH: join(work, "logs"), WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" };
 
-// RUNTIME_DIR runs the demo against another copy of the runtime (e.g. an older checkout).
+// RUNTIME_DIR runs the demo against another copy of the runtime (0.3 or later).
 const rt = process.env.RUNTIME_DIR;
-const alias = rt ? ["--alias", `@elastic-objects/runtime:${rt}/src/index.ts`, "--alias", `@elastic-objects/runtime/examples/ticket-sale:${rt}/examples/ticket-sale.ts`] : [];
+const entries = { "": "src/index.ts", "/cloudflare": "src/cloudflare.ts", "/core": "src/core/index.ts", "/examples/ticket-sale": "examples/ticket-sale.ts" };
+const alias = rt ? Object.entries(entries).flatMap(([name, file]) => ["--alias", `@elastic-objects/runtime${name}:${rt}/${file}`]) : [];
 const build = spawnSync(process.execPath, [join(root, "node_modules/wrangler/bin/wrangler.js"), "deploy", "--dry-run", "--outdir", out, ...alias], { cwd: root, env, encoding: "utf8" });
 if (build.status !== 0) {
   console.error(build.stdout + build.stderr);

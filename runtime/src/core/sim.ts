@@ -10,9 +10,10 @@
  * from its storage.
  */
 import { type Clock, type Rand, seeded } from "./clock.js";
-import { ElasticClient } from "./client.js";
+import { type ClientDeps, ElasticClient } from "./client.js";
 import type { ElasticDef } from "./define.js";
 import { type ElasticNode, createNode } from "./host.js";
+import type { Secret } from "./envelope.js";
 import { type Config, type DeepPartial, type Net, clone, names, withConfig } from "./node.js";
 import { Latency, type LatencyOptions } from "./regions.js";
 
@@ -20,6 +21,7 @@ interface Timer {
   at: number;
   seq: number;
   fire: () => void;
+  dead?: boolean;
 }
 
 /** Virtual time. `sleep` resolves only when the simulation advances past it. */
@@ -34,6 +36,12 @@ export class SimClock implements Clock {
 
   sleep(ms: number): Promise<void> {
     return new Promise((fire) => this.push({ at: this.t + Math.max(0, ms), seq: this.seq++, fire }));
+  }
+
+  after(ms: number, f: () => void): () => void {
+    const x: Timer = { at: this.t + Math.max(0, ms), seq: this.seq++, fire: f };
+    this.push(x);
+    return () => void (x.dead = true);
   }
 
   private push(x: Timer) {
@@ -73,6 +81,7 @@ export class SimClock implements Clock {
   async runUntil(until: number): Promise<void> {
     for (;;) {
       await drain();
+      while (this.heap[0]?.dead) this.pop(); // cancelled: takes no time and no turn
       const next = this.heap[0];
       if (!next || next.at > until) break;
       this.pop();
@@ -87,6 +96,14 @@ const less = (a: Timer, b: Timer) => a.at < b.at || (a.at === b.at && a.seq < b.
 /** Let every pending promise continuation run (one macrotask turn). */
 const drain = () => new Promise<void>((r) => setImmediate(r));
 
+/** workerd's RPC refuses objects without a prototype, which structured clone accepts. Looks a few levels deep. */
+function sendable<T>(v: T, depth = 3): T {
+  if (typeof v !== "object" || v === null || v instanceof Map || v instanceof Set) return v;
+  if (Object.getPrototypeOf(v) === null) throw new Error("sim: this object has no prototype, so real RPC would refuse it");
+  if (depth > 0) for (const x of Object.values(v)) sendable(x, depth - 1);
+  return v;
+}
+
 export interface SimOptions {
   seed?: number;
   config?: DeepPartial<Config>;
@@ -100,6 +117,10 @@ export interface SimOptions {
    * stay deterministic.
    */
   fault?: (m: { from: string; to: string; method: string; args: unknown }) => "request" | "reply" | null | undefined;
+  /** Clock error of a node, in ms. Routers have none. */
+  clockErrorMs?: (name: string) => number;
+  /** Every message between nodes, and from routers, must carry it. */
+  secret?: Secret;
   /** How long a storage commit takes, in virtual ms (default 2: an assumption, not a measurement). */
   storageMs?: number;
 }
@@ -125,6 +146,8 @@ export class SimWorld {
   readonly net: Net;
   readonly client: ElasticClient;
   messages = 0;
+  /** Timer ticks of all nodes. An idle object must add none. */
+  ticks = 0;
   crashes = 0;
   /** Storage traffic of all nodes. `rows` is what Cloudflare bills as rows written. */
   readonly storage = { commits: 0, rows: 0, chars: 0 };
@@ -133,11 +156,18 @@ export class SimWorld {
   private readonly disks = new Map<string, Map<string, unknown>>();
   private readonly lives = new Map<string, Incarnation>();
   private readonly down = new Set<string>();
+  /** Nodes that run other code than `def`: see `upgrade`. */
+  private readonly code = new Map<string, ElasticDef>();
+  private readonly secret?: Secret;
+  private readonly clockErrorMs: (name: string) => number;
 
   constructor(
-    readonly def: ElasticDef,
+    /** The code that nodes run when they start. Assign it to begin a deploy. */
+    public def: ElasticDef,
     opts: SimOptions = {},
   ) {
+    this.secret = opts.secret;
+    this.clockErrorMs = opts.clockErrorMs ?? (() => 0);
     this.rand = seeded(opts.seed ?? 1);
     this.latency = new Latency(opts.latency);
     this.config = withConfig(opts.config);
@@ -152,16 +182,27 @@ export class SimWorld {
         this.messages++;
         const toRegion = names.regionOf(to);
         const lost = opts.fault?.({ from, to, method, args });
-        const msg = clone(args); // now: the sender may change its state while the message travels
+        const msg = clone(sendable(args)); // now: the sender may change its state while the message travels
         await this.clock.sleep(delay(from, toRegion));
         if (lost === "request") throw new Error(`sim: lost request ${method} → ${to}`);
-        const res = clone(await this.deliver(to, method, msg));
+        const res = clone(sendable(await this.deliver(to, method, msg)));
         await this.clock.sleep(delay(toRegion, from));
         if (lost === "reply") throw new Error(`sim: lost reply ${method} ← ${to}`);
         return res as any;
       },
     };
-    this.client = new ElasticClient({ def, net: this.net, clock: this.clock, rand: this.rand, latency: this.latency, config: this.config });
+    this.client = this.router();
+  }
+
+  /** Another router, with an empty cache, like a new Worker isolate. */
+  router(over: Partial<ClientDeps> = {}): ElasticClient {
+    return new ElasticClient({ def: this.def, net: this.net, clock: this.clock, rand: this.rand, latency: this.latency, config: this.config, secret: this.secret, ...over });
+  }
+
+  /** Restart one node on other code, as a rolling deploy does. Its storage stays. */
+  upgrade(name: string, def: ElasticDef, downMs = 0): void {
+    this.code.set(name, def);
+    if (this.lives.has(name)) this.crash(name, downMs);
   }
 
   /** Run a message on its node. Throws if the node is down, or crashes before it answers. */
@@ -218,7 +259,12 @@ export class SimWorld {
         (v) => (life.alive ? v : never),
         (e) => (life.alive ? Promise.reject(e) : never),
       );
-    const clock: Clock = { now: () => this.clock.now(), sleep: (ms) => mine(this.clock.sleep(ms)) };
+    const skew = this.clockErrorMs(name);
+    const clock: Clock = {
+      now: () => this.clock.now() + skew,
+      sleep: (ms) => mine(this.clock.sleep(ms)),
+      after: (ms, f) => this.clock.after(ms, () => life.alive && f()),
+    };
 
     let ticking: number | null = null;
     let loop = false;
@@ -230,7 +276,9 @@ export class SimWorld {
           while (ticking !== null) {
             await clock.sleep(ticking);
             // Like the DO host: a failed tick is retried next time.
-            if (ticking !== null) await life.node.tick?.().catch(() => {});
+            if (ticking === null) break;
+            this.ticks++;
+            await life.node.tick?.().catch(() => {});
           }
           loop = false;
         })();
@@ -254,7 +302,8 @@ export class SimWorld {
 
     life.node = createNode(name, {
       storage: { get: async (k) => clone(kv.get(k)), put: (k, v) => write({ [k]: v }), write },
-      def: this.def,
+      def: this.code.get(name) ?? this.def,
+      secret: this.secret,
       net: { call: (from, to, method, args) => (life.alive ? mine(this.net.call(from, to, method, args)) : never) },
       clock,
       rand: this.rand,

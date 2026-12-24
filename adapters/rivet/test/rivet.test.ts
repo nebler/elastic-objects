@@ -27,6 +27,16 @@ const pidOf = async (name: string, region: string) =>
   (await world.client[ACTOR].getOrCreate(name.split("/"), defaultPlacement(region)).whereami()).pid;
 
 describe("elastic objects on Rivet Actors", () => {
+  it("refuses internal messages from a client without the secret", async () => {
+    const c = elasticClient(TicketSale, world.client, OPTS).get("guarded");
+    await c.create({ tickets: 5 });
+    const leader = (await c.topology(true))!.leader;
+    const h = world.client[ACTOR].getOrCreate(leader.name.split("/"), defaultPlacement(leader.region));
+    for (const m of ["retire", "borrow"]) expect((await h.handle(m, {})).refused).toMatch(/unauthorized/);
+    expect(await c.call("eu", "buy", { userId: "a" })).toMatchObject({ ok: true });
+    expect(await elasticClient(TicketSale, world.client, { ...OPTS, secret: "wrong" }).get("guarded").call("eu", "buy", {})).toMatchObject({ ok: false, ran: "no" });
+  });
+
   it("places each region in its own process", () => {
     expect(new Set(Object.values(world.pids)).size).toBe(REGIONS.length);
   });
@@ -102,7 +112,7 @@ describe("elastic objects on Rivet Actors", () => {
     const seen = await Promise.all(
       [t.leader, ...t.copies].map(async (n) => {
         const h = world.client[ACTOR].getOrCreate(n.name.split("/"), defaultPlacement(n.region));
-        return (await h.handle("op", { op: "likes", args: {}, origin: n.region })).value;
+        return (await h.handle("op", { op: "likes", args: {}, origin: n.region, $: { a: OPTS.secret } })).value.value;
       }),
     );
     expect(seen.length).toBeGreaterThanOrEqual(2);

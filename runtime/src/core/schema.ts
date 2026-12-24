@@ -1,0 +1,124 @@
+/**
+ * Version skew. During a rolling deploy, nodes of one object run different
+ * code. An old `join` ignores a field it does not know, so a delta that
+ * carries one must never be acknowledged by an old node: the write would be
+ * gone, although a client was told it is safe.
+ *
+ * Every message and every checkpoint says which schema its sender runs: the
+ * author's `version`, and the names of the top-level state fields. A node
+ *
+ *  - reads anything from the same or an older schema (missing fields are
+ *    filled in, `migrate` runs if the version is older);
+ *  - refuses state or deltas with a newer version, or with content in a field
+ *    it does not know. The sender keeps them until the receiver is upgraded.
+ */
+import type { ElasticDef } from "./define.js";
+import { ElasticError } from "./errors.js";
+
+export interface Sig {
+  v: number;
+  /** Top-level field names, or null if the state is not a plain record. */
+  f: string[] | null;
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && (Object.getPrototypeOf(x) === Object.prototype || Object.getPrototypeOf(x) === null);
+
+function isEmpty(v: unknown): boolean {
+  if (typeof v !== "object" || v === null) return !v;
+  if (v instanceof Map || v instanceof Set) return v.size === 0;
+  if (Array.isArray(v)) return v.length === 0;
+  return isRecord(v) && Object.keys(v).length === 0;
+}
+
+export class Schema {
+  readonly sig: Sig;
+  private known: Set<string>;
+
+  constructor(readonly def: ElasticDef) {
+    const bottom = def.state();
+    this.sig = { v: def.version ?? 1, f: isRecord(bottom) ? Object.keys(bottom).sort() : null };
+    this.known = new Set(this.sig.f);
+  }
+
+  /** `join`, with fields the delta left out taken from the empty state. */
+  join(into: any, delta: any): any {
+    return this.def.join(into, this.fill(delta));
+  }
+
+  fill(x: any): any {
+    if (!this.sig.f || !isRecord(x)) return x;
+    let bottom: any;
+    let out = x;
+    for (const k of this.sig.f) {
+      if (Object.hasOwn(x, k)) continue;
+      if (out === x) [out, bottom] = [{ ...x }, this.def.state()];
+      out[k] = bottom[k];
+    }
+    return out;
+  }
+
+  /** Throws if joining `delta` would throw, without touching real state. */
+  check(delta: any): void {
+    this.join(this.def.state(), delta);
+  }
+
+  /** Drop top-level fields that say nothing, so a peer without them can still take the rest. */
+  sparse(x: any): any {
+    if (!this.sig.f || !isRecord(x)) return x;
+    const bottom = this.def.state() as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(x)) {
+      const same = this.known.has(k) && (Object.is(x[k], bottom[k]) || (typeof bottom[k] === "object" && isEmpty(bottom[k]) && isEmpty(x[k])));
+      if (!same) out[k] = x[k];
+    }
+    return out;
+  }
+
+  /** Why this node must not take `x` from a peer with schema `from`, or null if it may. */
+  refuses(x: any, from: Sig | undefined): string | null {
+    if (!from || from === this.sig) return null;
+    if (from.v > this.sig.v) return `state version ${from.v}, this node has ${this.sig.v}`;
+    const lost = this.lost(x, from);
+    return lost.length ? `unknown state field ${lost.join(", ")}` : null;
+  }
+
+  /** Fields of `x` that the peer declares and this node does not know. */
+  private lost(x: any, from: Sig): string[] {
+    if (!from.f || !this.sig.f || !isRecord(x)) return [];
+    return from.f.filter((k) => !this.known.has(k) && Object.hasOwn(x, k) && !isEmpty(x[k]));
+  }
+
+  /** Bring `x`, which `refuses` let through, to this node's schema. */
+  adopt(x: any, from: Sig | undefined): any {
+    if (from && from.v < this.sig.v && this.def.migrate) x = this.def.migrate(x, from.v);
+    return this.fill(x);
+  }
+
+  /** Split a delta into what `peer` can take now and what must wait for its upgrade. */
+  split(delta: any, peer: Sig | undefined): { now: any; later: any } {
+    if (!peer || delta === null || delta === undefined) return { now: delta, later: null };
+    if (peer.v < this.sig.v) return { now: null, later: delta };
+    if (!peer.f || !this.sig.f || !isRecord(delta)) return { now: delta, later: null };
+    const theirs = new Set(peer.f);
+    const wait = Object.keys(delta).filter((k) => this.known.has(k) && !theirs.has(k) && !isEmpty(delta[k]));
+    if (!wait.length) return { now: delta, later: null };
+    const now = { ...delta };
+    const later: Record<string, unknown> = {};
+    for (const k of wait) {
+      later[k] = delta[k];
+      delete now[k];
+    }
+    return { now: Object.keys(now).length ? now : null, later };
+  }
+
+  /** For recovery: a node must not start on state it would damage. */
+  mustRead(xs: any[], from: Sig | undefined): void {
+    for (const x of xs) {
+      const why = this.refuses(x, from);
+      if (why) throw new ElasticError("version", `this code is older than the stored state (${why}); deploy the newer code again`);
+    }
+  }
+}
+
+export const sameSig = (a: Sig | undefined, b: Sig | undefined) => JSON.stringify(a) === JSON.stringify(b);

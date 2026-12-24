@@ -6,6 +6,7 @@
 import type { Clock, Rand } from "../../runtime/src/core/clock.js";
 import { VirtualCpu } from "../../runtime/src/core/cpu.js";
 import type { ElasticDef } from "../../runtime/src/core/define.js";
+import { failure } from "../../runtime/src/core/errors.js";
 import { Tokens } from "../../runtime/src/core/escrow.js";
 import { type Config, type Outcome, clone } from "../../runtime/src/core/node.js";
 import type { Latency } from "../../runtime/src/core/regions.js";
@@ -49,9 +50,9 @@ export class PlainObject {
     const cls = this.def.classOf(op);
     const out = cls
       ? await this.cpu.run(this.deps.config.cpuMs[cls], () => clone(this.exec(origin, op, input)))
-      : { value: { ok: false, reason: "error", detail: `unknown op ${op}` } as Outcome };
+      : { value: failure("unknown_op", "no", `unknown op ${op}`) as Outcome };
     await this.leg(origin);
-    return out ? out.value : { ok: false, reason: "overloaded" };
+    return out ? out.value : failure("overloaded", "no");
   }
 
   private exec(origin: string, op: string, args: any): Outcome {
@@ -59,7 +60,7 @@ export class PlainObject {
     const ctx = { region: this.deps.config.home, replica: "plain", origin, now: this.deps.clock.now() };
     let value: unknown = null;
     let delta: unknown;
-    if (def.read?.[op]) value = def.read[op]!(this.state, args, { ...ctx, stalenessMs: 0 });
+    if (def.read?.[op]) value = def.read[op]!(this.state, args, { ...ctx, stalenessMs: 0, sinceSyncMs: 0 });
     else if (def.merge?.[op]) delta = def.merge[op]!(this.state, args, ctx);
     else if (def.exclusive?.[op]) {
       const seq = ++this.seq;

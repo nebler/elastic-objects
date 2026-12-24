@@ -1,13 +1,42 @@
+import { ElasticError } from "./errors.js";
+
 /** Time and randomness are injected so the same code runs in a DO and in the deterministic simulator. */
 export interface Clock {
   now(): number;
   sleep(ms: number): Promise<void>;
+  /** Run `f` after `ms` unless cancelled. Without it, deadlines fall back to `sleep`, which cannot be cancelled. */
+  after?(ms: number, f: () => void): () => void;
 }
 
 export const realClock: Clock = {
   now: () => Date.now(),
   sleep: (ms) => (ms <= 0 ? Promise.resolve() : new Promise((r) => setTimeout(r, ms))),
+  after: (ms, f) => {
+    const t = setTimeout(f, ms);
+    return () => clearTimeout(t);
+  },
 };
+
+export function after(clock: Clock, ms: number, f: () => void): () => void {
+  if (clock.after) return clock.after(ms, f);
+  let live = true;
+  void clock.sleep(ms).then(() => live && f());
+  return () => void (live = false);
+}
+
+/**
+ * `p`, or a rejection once `ms` have passed. The call itself goes on: after a
+ * timeout it may still take effect, so the failure is ambiguous.
+ */
+export function within<T>(clock: Clock, ms: number, p: Promise<T>, what: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const cancel = after(clock, ms, () => reject(new ElasticError("timeout", `${what}: no answer within ${ms} ms`, "unknown")));
+    p.then(
+      (v) => (cancel(), resolve(v)),
+      (e) => (cancel(), reject(e)),
+    );
+  });
+}
 
 export type Rand = () => number;
 
@@ -53,17 +82,33 @@ export function coalescingClock(): Clock {
     timer = setTimeout(fireDue, Math.max(0, next.at - Date.now()));
   };
 
+  const push = (ms: number, fire: () => void) => {
+    const x = { at: Date.now() + ms, fire };
+    let j = heap.length;
+    while (j > 0 && heap[j - 1]!.at > x.at) j--;
+    heap.splice(j, 0, x);
+    arm();
+    return x;
+  };
+
   return {
     now: () => Date.now(),
     sleep(ms) {
       if (ms <= 0) return Promise.resolve();
-      return new Promise<void>((fire) => {
-        const at = Date.now() + ms;
-        let j = heap.length;
-        while (j > 0 && heap[j - 1]!.at > at) j--;
-        heap.splice(j, 0, { at, fire });
-        arm();
-      });
+      return new Promise<void>((fire) => void push(ms, fire));
+    },
+    after(ms, f) {
+      const x = push(ms, f);
+      return () => {
+        const i = heap.indexOf(x);
+        if (i >= 0) heap.splice(i, 1);
+        // Leave no timer behind: a pending one keeps an idle object in memory.
+        if (heap.length === 0 && timer) {
+          clearTimeout(timer);
+          timer = null;
+          armedFor = Infinity;
+        }
+      };
     },
   };
 }

@@ -1,6 +1,6 @@
 {
   "name": "@elastic-objects/runtime",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Elastic objects for Cloudflare Workers + Durable Objects: read / merge / exclusive methods, regional copies, escrow.",
   "type": "module",
   "license": "MIT",

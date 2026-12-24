@@ -1,5 +1,5 @@
 /** The event log the dashboard shows, and small helpers for rates. */
-export type EventKind = "spawn" | "retire" | "leader_move" | "borrow" | "reclaim" | "reset" | "sync" | "recover";
+export type EventKind = "spawn" | "retire" | "leader_move" | "borrow" | "reclaim" | "reset" | "sync" | "recover" | "warn";
 
 export interface ElasticEvent {
   t: number;
@@ -32,10 +32,12 @@ export class EventLog {
 
 /** Per-key counters that are drained into exponentially smoothed rates. */
 export class RateMeter {
-  private counts: Record<string, number> = {};
-  rates: Record<string, number> = {};
+  // Keys can be user input: no inherited names.
+  private counts: Record<string, number> = Object.create(null);
+  rates: Record<string, number> = Object.create(null);
 
   add(key: string, n = 1): void {
+    if (!Number.isFinite(n) || n < 0) return; // one NaN would stick in the average for good
     this.counts[key] = (this.counts[key] ?? 0) + n;
   }
 
@@ -46,9 +48,18 @@ export class RateMeter {
 
   /** Drain counts and return them (for reporting upstream). */
   drain(): Record<string, number> {
-    const c = this.counts;
-    this.counts = {};
+    const c = { ...this.counts }; // RPC refuses objects without a prototype
+    this.counts = Object.create(null);
     return c;
+  }
+
+  /** The rates as a plain object, to send away. */
+  snapshot(): Record<string, number> {
+    return { ...this.rates };
+  }
+
+  load(rates: Record<string, number>): void {
+    this.rates = Object.assign(Object.create(null), rates);
   }
 
   /** Fold the counts of the last `elapsedMs` into smoothed per-second rates. */
@@ -72,14 +83,19 @@ export class Window {
 
   record(t: number, cls: string, ms: number, ok: boolean): void {
     this.samples.push({ t, ms, cls, ok });
-    if (this.samples.length > 200_000) this.samples.splice(0, 100_000);
+    // Nobody may ever ask for a summary, so trim here too.
+    if (this.samples.length % 1024 === 0) this.trim(t);
+  }
+
+  private trim(now: number): void {
+    const from = now - this.spanMs;
+    let i = Math.max(0, this.samples.length - 100_000);
+    while (i < this.samples.length && this.samples[i]!.t < from) i++;
+    if (i > 0) this.samples.splice(0, i);
   }
 
   summary(now: number) {
-    const from = now - this.spanMs;
-    let i = 0;
-    while (i < this.samples.length && this.samples[i]!.t < from) i++;
-    if (i > 0) this.samples.splice(0, i);
+    this.trim(now);
     const secs = this.spanMs / 1000;
     const perSec: Record<string, number> = {};
     let errors = 0;

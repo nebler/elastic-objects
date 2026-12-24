@@ -1,19 +1,26 @@
 /**
  * The directory: a stable DO in the home region that maps the object to its
- * current topology (leader + copies). Routers cache it; they never ask per op.
+ * current topology (leader + copies). Routers ask it once, when they first meet
+ * an object, and after that learn of changes from the answers to their ops.
+ *
+ * It decides which objects exist. `create` makes one unless it is there
+ * already, `destroy` removes it, `reset` does both.
  *
  * It is also the fence for leadership: a topology is accepted only if it is
- * newer (epoch, then version) than the one it holds, so a sealed or reset
- * leader can never point routers back at itself.
+ * newer (epoch, then leader generation, then version) than the one it holds,
+ * so a sealed or reset leader can never point routers back at itself.
  *
  * Everything it knows is durable, including an outbox of control messages a
  * reset still owes (`retire` to the old leader, `init` to the new one). They
  * are idempotent and are resent until acknowledged, across restarts.
  */
+import { firstState } from "./create.js";
 import { DurableNode } from "./durable.js";
-import { type Deps, type Topology, names } from "./node.js";
+import { ElasticError } from "./errors.js";
+import { detach } from "./guard.js";
+import { type Deps, type Topology, names, newer } from "./node.js";
 
-/** How long `reset` waits for the new leader before reporting that it is still trying. */
+/** How long `create` and `reset` wait for the new leader before reporting that they are still trying. */
 const RESET_TIMEOUT_MS = 10_000;
 
 export class Directory extends DurableNode {
@@ -21,7 +28,7 @@ export class Directory extends DurableNode {
   private retiring: string[] = [];
   private starting: { leader: string; params: unknown } | null = null;
   private delivering: Promise<void> | null = null;
-  /** Resets run one at a time, so two concurrent resets cannot share an epoch. */
+  /** Lifecycle changes run one at a time: two resets cannot share an epoch, and two creators make one object. */
   private lock: Promise<unknown> = Promise.resolve();
 
   constructor(name: string, deps: Deps) {
@@ -49,28 +56,59 @@ export class Directory extends DurableNode {
     switch (method) {
       case "topology": return this.topo;
       case "setTopology": return this.setTopology(args);
-      case "reset": {
-        const run = this.lock.then(() => this.reset(args));
-        this.lock = run.catch(() => {});
-        return run;
-      }
+      case "create": return this.locked(() => this.create(args.params));
+      case "reset": return this.locked(() => this.reset(args.params));
+      case "destroy": return this.locked(() => this.destroy());
       default: throw new Error(`directory: unknown method ${method}`);
     }
   }
 
+  private locked<T>(f: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(f);
+    this.lock = run.catch(() => {});
+    return run;
+  }
+
   private setTopology(t: Topology) {
     const cur = this.topo;
-    if (cur && (t.epoch < cur.epoch || (t.epoch === cur.epoch && t.version <= cur.version))) {
-      return { ok: false, current: cur };
-    }
+    // A leader that wakes up sends what it last published, to learn whether it still leads.
+    if (cur && cur.epoch === t.epoch && cur.version === t.version && cur.leader.name === t.leader.name) return { ok: true };
+    if (!newer(t, cur)) return { ok: false, current: cur };
     this.topo = t;
     this.journal.mark("main");
     return { ok: true };
   }
 
+  /** Make the object unless it exists. Calling it again, or twice at once, changes nothing. */
+  private async create(params: unknown) {
+    if (this.topo && !this.topo.destroyed) {
+      if (this.starting) await this.started(this.topo.epoch); // an earlier creator gave up waiting
+      return { created: false, epoch: this.topo.epoch };
+    }
+    return { created: true, ...(await this.reset(params)) };
+  }
+
+  /**
+   * Remove the object. Its nodes keep only a tombstone, and so does the
+   * directory: the epoch number, which fences late messages of the old nodes.
+   */
+  private async destroy() {
+    if (!this.topo || this.topo.destroyed) return { destroyed: false };
+    if (this.topo.leader.name) this.retiring.push(this.topo.leader.name);
+    if (this.starting) this.retiring.push(this.starting.leader);
+    this.starting = null;
+    this.topo = { epoch: this.topo.epoch + 1, version: 0, leader: { name: "", region: this.region }, copies: [], destroyed: true };
+    this.journal.tombstone();
+    await this.deliver();
+    this.schedule();
+    return { destroyed: true };
+  }
+
   /** Start a new epoch: a fresh leader (new DO names), and retire the old one. */
   private async reset(params: unknown) {
-    const { config, storage, clock } = this.deps;
+    const { config, storage } = this.deps;
+    firstState(this.schema, params); // throws now, while the old object is still there
+    params = detach(params);
     const old = this.topo;
     // The epoch is durable: after a restart, new DO names never reuse old ones.
     // (The journal holds it too; the separate key serves hosts without `write`.)
@@ -86,18 +124,23 @@ export class Directory extends DurableNode {
     this.starting = { leader, params };
     this.topo = { epoch, version: 0, leader: { name: "", region: config.home }, copies: [] };
     this.journal.mark("main");
+    await this.started(epoch);
+    return { ok: true, epoch };
+  }
 
+  /** Deliver what is owed until the new leader has answered. */
+  private async started(epoch: number) {
+    const { clock } = this.deps;
     const deadline = clock.now() + RESET_TIMEOUT_MS;
     for (let n = 0; this.starting; n++) {
       if (n > 0) await this.backoff(n - 1);
       await this.deliver();
       if (this.starting && clock.now() >= deadline) {
         this.schedule();
-        throw new Error(`reset: epoch ${epoch} is recorded, but its leader has not answered yet; still retrying`);
+        throw new ElasticError("unreachable", `epoch ${epoch} is recorded, but its leader has not answered yet; still retrying`, "unknown");
       }
     }
     this.schedule();
-    return { ok: true, epoch };
   }
 
   /** Tick only while a message is owed. */
@@ -117,30 +160,32 @@ export class Directory extends DurableNode {
   }
 
   private async deliverOnce() {
-    const { net, config } = this.deps;
-    await Promise.all(
-      this.retiring.map(async (name) => {
-        try {
-          await net.call(config.home, name, "retire");
-        } catch {
-          return; // still owed
-        }
-        this.retiring = this.retiring.filter((n) => n !== name);
-        this.journal.markSoft("main"); // lost: it is retired once more
-      }),
-    );
+    const { config } = this.deps;
     const s = this.starting;
-    if (!s) return;
-    try {
-      await net.call(config.home, s.leader, "init", { params: s.params });
-    } catch {
-      return;
-    }
-    if (this.starting !== s) return;
-    this.starting = null;
-    // The leader publishes itself too, but that message can be lost.
-    const t = this.topo!;
-    if (!t.leader.name) this.topo = { ...t, leader: { name: s.leader, region: config.home } };
-    this.journal.mark("main");
+    const retire = this.retiring.map(async (name) => {
+      try {
+        await this.send(name, "retire");
+      } catch {
+        return; // still owed
+      }
+      this.retiring = this.retiring.filter((n) => n !== name);
+      this.journal.markSoft("main"); // lost: it is retired once more
+    });
+    const init = async () => {
+      if (!s) return;
+      try {
+        await this.send(s.leader, "init", { params: s.params });
+      } catch {
+        return;
+      }
+      if (this.starting !== s) return;
+      this.starting = null;
+      // The leader publishes itself too, but that message can be lost.
+      const t = this.topo!;
+      if (!t.leader.name) this.topo = { ...t, leader: { name: s.leader, region: config.home } };
+      this.journal.mark("main");
+    };
+    // Side by side: an old leader that does not answer must not delay the new one.
+    await Promise.all([...retire, init()]);
   }
 }

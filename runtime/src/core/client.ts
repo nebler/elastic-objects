@@ -4,15 +4,24 @@
  *  - exclusive ops go to the leader;
  *  - read / merge / escrow ops go to a copy in the caller's region, or to the
  *    nearest region that has one (or the leader, if that is nearer);
- *  - the topology comes from the directory and is cached for `topologyTtlMs`.
+ *  - a call with an idempotency key that may have been sent before goes to the
+ *    leader, the only node that can find out whether it ran.
  *
- * It also keeps a sliding window of outcomes and latencies for stats.
+ * The topology comes from the directory once. After that, nodes attach a newer
+ * one to the answers of ops, and an old one is refreshed in the background, so
+ * no op waits for the directory unless its route turned out to be wrong.
+ *
+ * `call` never throws: a failure says whether the op ran. The lifecycle and
+ * admin calls throw an `ElasticError`, which says the same.
  */
-import type { Clock, Rand } from "./clock.js";
+import { type Clock, type Rand, within } from "./clock.js";
 import type { ElasticDef, OpClass } from "./define.js";
+import { PROTOCOL, type Secret, seal, tokenOf } from "./envelope.js";
+import { ElasticError, type Failure, failure, failureOf } from "./errors.js";
+import { validKey } from "./keys.js";
 import type { Audit } from "./leader.js";
 import { Window } from "./events.js";
-import { type Config, type Net, type Outcome, type Topology, names } from "./node.js";
+import { type Config, type Net, type OpRequest, type Outcome, type Reply, type Topology, names, newer } from "./node.js";
 import type { Latency, Region } from "./regions.js";
 
 export interface ClientDeps {
@@ -22,94 +31,191 @@ export interface ClientDeps {
   rand: Rand;
   latency: Latency;
   config: Config;
+  /** Which object of the definition. Default: its one unnamed object. */
+  id?: string;
+  /** The same secret as the object's nodes, if the host uses one. */
+  secret?: Secret;
+  /** Keep a promise running after the caller is done (`waitUntil` in a Worker). */
+  background?(p: Promise<unknown>): void;
 }
 
+export interface CallOptions {
+  /**
+   * Idempotency key, 1 to 200 characters, unique per logical call. Calls with
+   * the same key run at most once and get the same answer, whichever copy or
+   * leader they reach, for as long as the key is remembered (`config.keys`).
+   */
+  key?: string;
+  /**
+   * This key has never been sent before. The nearest copy may then run the op,
+   * as without a key. Leave it out for a retry, or if you are not sure: the
+   * leader runs the op, after a round trip to every copy (exclusive ops: at once).
+   */
+  first?: boolean;
+  /** Give up after this long (default `config.opTimeoutMs`). The op may still run. */
+  timeoutMs?: number;
+}
+
+/** Routers kept by `get()`. */
+const MAX_OBJECTS = 1000;
+
 export class ElasticClient {
+  readonly id: string;
+  private readonly obj: string;
   private topo: Topology | null = null;
   private fetchedAt = -Infinity;
+  /** Nodes that failed to answer, and until when to avoid them. */
+  private suspects = new Map<string, number>();
+  private family: Map<string, ElasticClient>;
   readonly window = new Window();
 
-  constructor(private deps: ClientDeps) {}
+  constructor(private deps: ClientDeps) {
+    this.id = deps.id ?? "";
+    this.obj = names.object(deps.def.name, this.id);
+    this.family = new Map([[this.id, this]]);
+  }
+
+  /** The router for another object of the same definition. Nothing is sent. */
+  get(id: string): ElasticClient {
+    let c = this.family.get(id);
+    if (!c) {
+      c = new ElasticClient({ ...this.deps, id });
+      c.family = this.family;
+      if (this.family.size >= MAX_OBJECTS) this.family.delete(this.family.keys().next().value!);
+      this.family.set(id, c);
+    }
+    return c;
+  }
 
   private get dir() {
-    return names.directory(this.deps.def.name, this.deps.config.home);
+    return names.directory(this.obj, this.deps.config.home);
   }
+
+  private async send<T>(from: Region, to: string, method: string, args: unknown, ms: number): Promise<T> {
+    const a = tokenOf(this.deps.secret);
+    const body = seal(args, { p: PROTOCOL, ...(a === undefined ? {} : { a }) });
+    return within(this.deps.clock, ms, this.deps.net.call<T>(from, to, method, body), `${method} → ${to}`);
+  }
+
+  // ---- topology --------------------------------------------------------------
 
   /**
-   * Cached topology, refreshed by whichever request finds it stale. (In-flight
-   * fetches are not shared: in a Worker, I/O belongs to one request.)
+   * The newest topology this router knows, or null if there is no object.
+   * `force` asks the directory now and returns its answer.
    */
-  async topology(force = false): Promise<Topology | null> {
-    const fresh = this.deps.clock.now() - this.fetchedAt < this.deps.config.topologyTtlMs;
-    if (this.topo && fresh && !force) return this.topo;
-    this.fetchedAt = this.deps.clock.now(); // others keep using the old copy meanwhile
-    let t: Topology | null;
-    try {
-      t = await this.deps.net.call<Topology | null>(this.deps.config.home, this.dir, "topology");
-    } catch (e) {
-      // The directory is not on the data path: route by the last known topology.
-      if (this.topo && !force) return this.topo;
-      throw e;
+  async topology(force = false, from: Region = this.deps.config.home): Promise<Topology | null> {
+    if (!force && this.topo?.leader.name) {
+      if (this.deps.clock.now() - this.fetchedAt >= this.deps.config.topologyTtlMs) this.refreshSoon(from);
+      return this.topo;
     }
-    if (!this.topo || !t || t.epoch > this.topo.epoch || (t.epoch === this.topo.epoch && t.version >= this.topo.version) || force) this.topo = t;
-    this.fetchedAt = this.deps.clock.now();
-    return this.topo;
+    return this.fetchTopology(from);
   }
 
-  /** Start a new sale / object generation. */
-  async reset(params: unknown): Promise<void> {
-    await this.deps.net.call(this.deps.config.home, this.dir, "reset", params);
-    await this.refresh();
+  private async fetchTopology(from: Region): Promise<Topology | null> {
+    this.fetchedAt = this.deps.clock.now();
+    const t = await this.send<Topology | null>(from, this.dir, "topology", null, this.deps.config.rpcTimeoutMs);
+    if (!t) this.topo = null;
+    else this.adopt(t);
+    return t;
+  }
+
+  private adopt(t: Topology) {
+    if (newer(t, this.topo)) this.topo = t;
+  }
+
+  /** Nobody waits for this one. (In a Worker, I/O belongs to one request, so fetches are not shared.) */
+  private refreshSoon(from: Region) {
+    const p = this.fetchTopology(from).catch(() => {});
+    this.deps.background?.(p);
+  }
+
+  private suspect(name: string) {
+    this.suspects.set(name, this.deps.clock.now() + this.deps.config.suspectMs);
   }
 
   /** Pick where a non-exclusive op from `origin` should run. */
   route(origin: Region, t: Topology, avoid?: string): string {
-    const here = t.copies.filter((c) => c.region === origin && c.name !== avoid);
-    if (here.length) return here[Math.floor(this.deps.rand() * here.length)]!.name;
-    const regions = new Set(t.copies.filter((c) => c.name !== avoid).map((c) => c.region));
-    regions.add(t.leader.region);
-    const best = this.deps.latency.nearest(origin, regions)!;
-    const there = t.copies.filter((c) => c.region === best && c.name !== avoid);
-    if (best === t.leader.region && there.length === 0) return t.leader.name;
-    return there.length ? there[Math.floor(this.deps.rand() * there.length)]!.name : t.leader.name;
+    const now = this.deps.clock.now();
+    for (const [n, until] of this.suspects) if (until <= now) this.suspects.delete(n);
+    const all = [...t.copies, t.leader].filter((n) => n.name !== avoid);
+    const good = all.filter((n) => !this.suspects.has(n.name));
+    const from = good.length ? good : all.length ? all : [t.leader];
+    const region = from.some((n) => n.region === origin) ? origin : this.deps.latency.nearest(origin, new Set(from.map((n) => n.region)))!;
+    const there = from.filter((n) => n.region === region);
+    // The leader has other work: use it only where there is no copy.
+    const copies = there.filter((n) => n.name !== t.leader.name);
+    return copies.length ? copies[Math.floor(this.deps.rand() * copies.length)]!.name : there[0]!.name;
   }
 
-  /** Call one method on the object from a client in `origin`. */
-  async call(origin: Region, op: string, args: unknown): Promise<Outcome> {
+  // ---- calls -----------------------------------------------------------------
+
+  /** Call one method on the object from a client in `origin`. Never throws. */
+  async call(origin: Region, op: string, args: unknown, opts: CallOptions = {}): Promise<Outcome> {
     const cls = this.deps.def.classOf(op);
     const t0 = this.deps.clock.now();
-    const out = cls ? await this.dispatch(origin, op, args, cls) : ({ ok: false, reason: "error", detail: `unknown op ${op}` } as Outcome);
+    let out: Outcome;
+    if (!cls) out = failure("unknown_op", "no", `unknown op ${op}`);
+    else if (!this.deps.latency.regions.includes(origin)) out = failure("bad_argument", "no", `unknown region ${origin}`);
+    else if (opts.key !== undefined && !validKey(opts.key)) out = failure("bad_argument", "no", "a key is a string of 1 to 200 characters");
+    else out = await this.dispatch(origin, op, args, cls, opts);
     this.window.record(this.deps.clock.now(), cls ?? "error", this.deps.clock.now() - t0, out.ok);
     return out;
   }
 
-  private async dispatch(origin: Region, op: string, args: unknown, cls: OpClass): Promise<Outcome> {
-    let t = await this.topology().catch(() => null);
-    if (!t || !t.leader.name) return { ok: false, reason: "error", detail: "object not initialised, or its directory is unreachable" };
-    const req = { op, args, origin };
-    let target = cls === "exclusive" ? t.leader.name : this.route(origin, t);
-    for (let attempt = 0; ; attempt++) {
-      let out: Outcome;
-      let ambiguous = false;
+  private async dispatch(origin: Region, op: string, args: unknown, cls: OpClass, opts: CallOptions): Promise<Outcome> {
+    const { clock, config } = this.deps;
+    const until = clock.now() + (opts.timeoutMs ?? config.opTimeoutMs);
+    let t: Topology | null;
+    try {
+      t = await this.topology(false, origin);
+    } catch (e) {
+      return failure("unreachable", "no", `the object's directory is unreachable: ${e}`);
+    }
+    if (!t || t.destroyed) return failure("not_found", "no", t ? "the object was destroyed" : "object not initialised: call create() first");
+    if (!t.leader.name) return failure("unreachable", "no", "the object is being created");
+
+    const read = cls === "read";
+    // A read with a key is just a read.
+    const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
+    const pick = (avoid?: string) => (cls === "exclusive" || (req.key !== undefined && !req.first) ? t!.leader.name : this.route(origin, t!, avoid));
+    let target = pick();
+    for (let attempt = 1; ; attempt++) {
+      let out: Reply;
+      let silent = false;
       try {
-        out = await this.deps.net.call<Outcome>(origin, target, "op", req);
+        out = await this.send<Reply>(origin, target, "op", req, Math.max(0, until - clock.now()));
       } catch (e) {
-        // A thrown RPC may have run on the far side (only the reply was
-        // lost). Re-running is safe for reads only: a retried buy, join or
-        // exclusive op could take effect twice.
-        out = { ok: false, reason: "error", detail: String(e) };
-        ambiguous = true;
+        // A thrown RPC may have run on the far side (only the reply was lost).
+        out = failureOf(e);
+        silent = out.ran === "unknown";
       }
-      if (out.ok || attempt >= 1) return out;
-      if (ambiguous && cls !== "read") {
-        await this.topology(true).catch(() => null); // the next call should not hit the same dead route
-        return out;
+      if (out.topo) {
+        this.adopt(out.topo);
+        const { topo: _, ...rest } = out;
+        out = rest as Outcome;
       }
-      if (out.reason === "retired" || out.reason === "error") {
-        t = (await this.topology(true).catch(() => null)) ?? t; // stale route: refresh and retry once
-        target = cls === "exclusive" ? t.leader.name : this.route(origin, t);
-      } else if (out.reason === "overloaded" && cls !== "exclusive") {
-        target = this.route(origin, t, target); // try one other copy
+      if (silent) {
+        this.suspect(target);
+        this.refreshSoon(origin); // the next call should not hit the same dead route
+        // A retry may run the op twice, so only the caller can decide on one: by key, or for a read.
+        out = { ...(out as Failure), retryable: read || req.key !== undefined };
+      }
+      if (out.ok || attempt >= (read ? 3 : 2) || clock.now() >= until) return out;
+      const last = target;
+      if (silent) {
+        if (!read) return out;
+        t = this.topo ?? t;
+        target = pick(last);
+      } else if (out.code === "retired") {
+        // Stale route. The op did not run, but it is no longer the first attempt: another copy may be asked next.
+        const asked = await this.topology(true, origin).catch(() => null);
+        if (asked?.destroyed) return failure("not_found", "no", "the object was destroyed");
+        t = this.topo?.leader.name ? this.topo : t;
+        req.first = undefined;
+        target = pick();
+      } else if (out.ran === "no" && out.retryable && cls !== "exclusive" && req.key === undefined) {
+        target = pick(last); // try one other copy
+        if (target === last) return out;
       } else return out;
     }
   }
@@ -118,41 +224,84 @@ export class ElasticClient {
    * Run steps in order. If at least two of them must go to the leader, ship
    * the whole list there (one round trip); otherwise call them one by one.
    * The simulation found shipping only pays off with ≥2 dependent remote steps.
+   * This is not a transaction: a step that fails does not stop the next one.
    */
-  async sequence(origin: Region, steps: { op: string; args: unknown }[]): Promise<Outcome[]> {
+  async sequence(origin: Region, steps: { op: string; args: unknown; key?: string }[]): Promise<Outcome[]> {
     const remote = steps.filter((s) => this.deps.def.classOf(s.op) === "exclusive").length;
     if (remote >= 2) {
-      const t = await this.topology();
-      if (t?.leader.name) return this.deps.net.call(origin, t.leader.name, "sequence", { steps, origin });
+      const t = await this.topology(false, origin).catch(() => null);
+      if (t?.leader.name) {
+        try {
+          return await this.send(origin, t.leader.name, "sequence", { steps, origin }, this.deps.config.opTimeoutMs);
+        } catch (e) {
+          return steps.map(() => failureOf(e));
+        }
+      }
     }
     const out: Outcome[] = [];
-    for (const s of steps) out.push(await this.call(origin, s.op, s.args));
+    for (const s of steps) out.push(await this.call(origin, s.op, s.args, { key: s.key }));
     return out;
+  }
+
+  // ---- lifecycle ---------------------------------------------------------------
+
+  /** Create the object unless it exists. Safe to repeat, and to race: one object is made and nothing is erased. */
+  async create(params: unknown): Promise<{ created: boolean; epoch: number }> {
+    const r = await this.admin<{ created: boolean; epoch: number }>(this.dir, "create", { params });
+    await this.refresh();
+    return r;
+  }
+
+  /** Remove the object and its data. Calls fail with `not_found` until it is created again. */
+  async destroy(): Promise<{ destroyed: boolean }> {
+    const r = await this.admin<{ destroyed: boolean }>(this.dir, "destroy", {});
+    await this.refresh();
+    return r;
+  }
+
+  /** Erase the object, if there is one, and start it again. To make sure an object exists, use `create`. */
+  async reset(params: unknown): Promise<void> {
+    await this.admin(this.dir, "reset", { params });
+    await this.refresh();
   }
 
   /** Leader-side stats plus this router's view of rates and latency. */
   async stats() {
     const t = await this.topology();
-    const leader = t?.leader.name ? await this.deps.net.call(this.deps.config.home, t.leader.name, "stats") : null;
+    const leader = t?.leader.name ? await this.admin<any>(t.leader.name, "stats", null) : null;
     return { leader, client: this.window.summary(this.deps.clock.now()) };
   }
 
   /**
    * A consistent snapshot of the state and of where every escrow token is, for
    * invariant checks. Ops at the leader pause while it is taken. Check
-   * `consistent`: if a copy was unreachable, the numbers are a lower bound.
+   * `consistent`; if it is false, `missing` and `problems` say why.
    */
   async audit(): Promise<Audit | null> {
-    const t = await this.topology(true);
+    const t = await this.newest();
     if (!t?.leader.name) return null;
-    return this.deps.net.call(this.deps.config.home, t.leader.name, "audit");
+    return this.admin(t.leader.name, "audit", null);
   }
 
   /** Ask the leader to hand off to `region` now (tests and demos). */
   async moveLeader(region: Region): Promise<void> {
-    const t = await this.topology(true);
-    if (t?.leader.name) await this.deps.net.call(this.deps.config.home, t.leader.name, "moveTo", { region });
+    if (!this.deps.latency.regions.includes(region)) throw new ElasticError("bad_argument", `unknown region ${region}`);
+    const t = await this.newest();
+    if (t?.leader.name) await this.admin(t.leader.name, "moveTo", { region });
     await this.refresh();
+  }
+
+  private async newest(): Promise<Topology | null> {
+    const t = await this.topology(true);
+    return t && this.topo;
+  }
+
+  private async admin<T>(to: string, method: string, args: unknown): Promise<T> {
+    try {
+      return await this.send<T>(this.deps.config.home, to, method, args, 3 * this.deps.config.opTimeoutMs);
+    } catch (e) {
+      throw ElasticError.from(e) ?? new ElasticError("unreachable", `${method}: ${e}`, "unknown");
+    }
   }
 
   /** Fetch the topology now, or on the next call if that fails. */

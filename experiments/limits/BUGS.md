@@ -1,5 +1,7 @@
 # Runtime bugs and design gaps found by the limit experiments
 
+> **Update, later on 2026-12-24:** all of these are fixed, and `npm run bugs` passes 13 of 13. See "Round 2" in `REVIEW.md`. The text below describes the runtime as it was when the experiments ran.
+
 Every item has a minimal test in `tests/bugs/bugs.test.ts`. A test asserts the behaviour we want, so it **fails while the bug exists**. Run them with `npm run bugs`. All of this is in the simulator; `runtime/` was not changed.
 
 Two states of the runtime were tested on 2026-12-24:

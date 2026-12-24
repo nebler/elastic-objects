@@ -15,7 +15,11 @@
  *               granted a share of tokens by the leader and spends them
  *               without asking anyone, so "never oversell" holds by
  *               construction (demarcation protocol / escrow transactions).
+ *
+ * State handed to a method is read-only, and a method that throws changes
+ * nothing.
  */
+import { put } from "./guard.js";
 
 export interface Ctx {
   /** Region the op is running in. */
@@ -25,17 +29,27 @@ export interface Ctx {
   /** Region the client request came from. */
   origin: string;
   now: number;
+  /** Id of the object, "" for the one unnamed object of a definition. */
+  id?: string;
+  /** The caller's idempotency key, if it sent one. */
+  key?: string;
 }
 
 export interface ReadCtx extends Ctx {
-  /** How old the leader state behind this copy is, in ms (0 on the leader). */
+  /**
+   * An upper bound on the age of what this read may miss: every write
+   * acknowledged anywhere more than this long ago is visible. It grows while
+   * any copy is out of contact.
+   */
   stalenessMs: number;
+  /** Time since this copy last heard from the leader (0 on the leader). This is what `maxStalenessMs` limits. */
+  sinceSyncMs: number;
 }
 
 export interface ExclusiveCtx extends Ctx {
   /** Position of this op in the leader's total order. */
   seq: number;
-  /** Add `n` new tokens to the escrow pool (e.g. release more tickets). */
+  /** Add `n` new tokens (a whole number, 0 allowed) to the escrow pool, e.g. release more tickets. */
   mint(n: number): void;
 }
 
@@ -54,7 +68,16 @@ export interface EscrowOp<S> {
 
 export interface ElasticSpec<S, P> {
   name: string;
-  /** The bottom element of the lattice (empty state). */
+  /**
+   * Version of the state's meaning (default 1). Raise it when an existing
+   * field or a method's class changes. A node never joins state from a newer
+   * version than its own. Adding a top-level field does not need it: fields
+   * are compared as well.
+   */
+  version?: number;
+  /** Bring a state or delta written by an older `version` up to date. Missing top-level fields are filled in for you. */
+  migrate?: (old: any, fromVersion: number) => S;
+  /** The bottom element of the lattice (empty state). List every top-level field: that is how nodes detect a new one. */
   state: () => S;
   /** Initial delta for a fresh object, from the reset parameters. */
   init?: (params: P) => S;
@@ -90,6 +113,8 @@ export interface ElasticDef<S = any, P = any> extends ElasticSpec<S, P> {
 }
 
 export function defineElastic<S, P = unknown>(spec: ElasticSpec<S, P>): ElasticDef<S, P> {
+  if (!spec.name) throw new Error("an elastic object needs a name");
+  if (spec.version !== undefined && !(Number.isSafeInteger(spec.version) && spec.version > 0)) throw new Error(`${spec.name}: version must be a positive whole number`);
   const classes = new Map<string, OpClass>();
   const add = (cls: OpClass, ops?: Record<string, unknown>) => {
     for (const k of Object.keys(ops ?? {})) {
@@ -107,21 +132,38 @@ export function defineElastic<S, P = unknown>(spec: ElasticSpec<S, P>): ElasticD
   return { ...spec, classOf: (op) => classes.get(op) };
 }
 
-/** Lattice helpers for writing `join`. */
+/**
+ * Lattice helpers for writing `join`. Map keys are often user input, so these
+ * look at own keys only and can store any key, `constructor` and `__proto__`
+ * included. Use them instead of `k in m`, `m[k] ??= {}` and `m[k] = v`.
+ */
 export const lattice = {
   /** Pointwise max of two counter maps (G-counter join). Mutates `into`. */
   maxMap(into: Record<string, number>, from: Record<string, number>): Record<string, number> {
-    for (const k in from) if (!(k in into) || from[k]! > into[k]!) into[k] = from[k]!;
+    for (const k in from) if (!Object.hasOwn(into, k) || from[k]! > into[k]!) put(into, k, from[k]);
     return into;
   },
   /** Union of two grow-only maps whose values never conflict. Mutates `into`. */
   union<V>(into: Record<string, V>, from: Record<string, V>): Record<string, V> {
-    for (const k in from) if (!(k in into)) into[k] = from[k]!;
+    for (const k in from) if (!Object.hasOwn(into, k)) put(into, k, from[k]);
     return into;
   },
   sum(m: Record<string, number>): number {
     let s = 0;
     for (const k in m) s += m[k]!;
     return s;
+  },
+  /** The value stored under `k`, never an inherited one. */
+  get<V>(m: Record<string, V>, k: string): V | undefined {
+    return Object.hasOwn(m, k) ? m[k] : undefined;
+  },
+  /** Store `v` under any key. */
+  put<V>(m: Record<string, V>, k: string, v: V): void {
+    put(m, k, v);
+  },
+  /** The nested map stored under `k`, created if missing. */
+  child<V extends object>(m: Record<string, V>, k: string): V {
+    if (!Object.hasOwn(m, k)) put(m, k, {});
+    return m[k]!;
   },
 };

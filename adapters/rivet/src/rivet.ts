@@ -15,12 +15,14 @@ import {
   type Config,
   type DeepPartial,
   type ElasticDef,
+  ElasticError,
   type ElasticNode,
   ElasticClient,
   Latency,
   type LatencyOptions,
   type Net,
   type Region,
+  type Secret,
   coalescingClock,
   createNode,
   names,
@@ -34,6 +36,12 @@ export interface Placement {
 }
 
 export interface RivetOptions {
+  /**
+   * Shared by the nodes and by the backend's router. Required: any client that
+   * reaches the gateway can call an actor's actions, so without it anybody
+   * could send a node `retire` or `borrow`. Keep it on the server.
+   */
+  secret: Secret;
   config?: DeepPartial<Config>;
   latency?: LatencyOptions;
   /** Where an actor of this region should run. Default: pool `region-<region>`. */
@@ -68,7 +76,9 @@ export class RivetNet implements Net {
 
   async call<T>(from: string, to: string, method: string, args?: unknown): Promise<T> {
     const there = names.regionOf(to);
-    return this.handle(to).handle(method, args ?? null, this.latency.oneWayMs(from, there), this.latency.oneWayMs(there, from));
+    const r = await this.handle(to).handle(method, args ?? null, this.latency.oneWayMs(from, there), this.latency.oneWayMs(there, from));
+    if (r.refused) throw ElasticError.from(r.refused)!;
+    return r.value;
   }
 }
 
@@ -141,7 +151,8 @@ class Ticker {
 const PUT = "INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v";
 
 /** The actor definition for `def`. Register it as `{ use: { [ACTOR]: elasticActor(def) } }`. */
-export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions = {}) {
+export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions) {
+  if (![opts?.secret].flat().some(Boolean)) throw new Error("elasticActor needs a secret: Rivet actors can be called from outside");
   const byName = new Map([defs].flat().map((d) => [d.name, d]));
   const latency = new Latency(opts.latency);
   const config = withConfig(opts.config);
@@ -155,7 +166,7 @@ export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions
 
     createVars: (c: any): { node: ElasticNode; ticker: Ticker; clock: ReturnType<typeof coalescingClock> } => {
       const name = c.key.join("/");
-      const def = byName.get(names.parse(name).obj);
+      const def = byName.get(names.parse(name).cls);
       if (!def) throw new Error(`no elastic object registered for ${name}`);
       const clock = coalescingClock();
       let node: ElasticNode;
@@ -172,6 +183,7 @@ export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions
         clock,
         latency,
         config,
+        secret: opts.secret,
         rand: Math.random,
         net: new RivetNet(() => c.client(), latency, opts.placement),
         setTick: (ms) => ticker.set(ms),
@@ -206,7 +218,15 @@ export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions
     actions: {
       handle: async (c: any, method: string, args: unknown, inMs = 0, outMs = 0): Promise<any> => {
         await c.vars.clock.sleep(inMs);
-        const res = await c.vars.node.handle(method, args);
+        let res: { value?: unknown; refused?: string };
+        try {
+          res = { value: await c.vars.node.handle(method, args) };
+        } catch (e) {
+          // Rivet hides error messages from callers, and with them whether the message had any effect.
+          const known = ElasticError.from(e);
+          if (!known) throw e;
+          res = { refused: known.message };
+        }
         if (outMs <= 0) return res;
         const sent = structuredClone(res); // later ops must not change what was sent
         await c.vars.clock.sleep(outMs);
@@ -221,7 +241,7 @@ export function elasticActor(defs: ElasticDef | ElasticDef[], opts: RivetOptions
 }
 
 /** A router for a backend process: `client` is a RivetKit client for the registry. */
-export function elasticClient(def: ElasticDef, client: AnyClient, opts: RivetOptions = {}) {
+export function elasticClient(def: ElasticDef, client: AnyClient, opts: RivetOptions) {
   const latency = new Latency(opts.latency);
   return new ElasticClient({
     def,
@@ -230,5 +250,6 @@ export function elasticClient(def: ElasticDef, client: AnyClient, opts: RivetOpt
     rand: Math.random,
     latency,
     config: withConfig(opts.config),
+    secret: opts.secret,
   });
 }

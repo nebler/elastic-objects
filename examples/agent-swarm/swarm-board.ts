@@ -110,14 +110,15 @@ export const SwarmBoard = defineElastic<Board, SwarmParams>({
     a.refunded = Math.max(a.refunded, b.refunded);
     lattice.union(a.tasks, b.tasks);
     if (a.order.length === 0) a.order = b.order; // never modified, so sharing it is fine
-    for (const id in b.slots) if (b.slots[id]!.rev > (a.slots[id]?.rev ?? 0)) a.slots[id] = b.slots[id]!;
+    for (const id in b.slots) if (b.slots[id]!.rev > (lattice.get(a.slots, id)?.rev ?? 0)) lattice.put(a.slots, id, b.slots[id]!);
     lattice.maxMap(a.tokens, b.tokens);
     lattice.maxMap(a.beats, b.beats);
     lattice.maxMap(a.reserved, b.reserved);
-    // Nested maps are copied into fresh objects: `a` must not alias `b`.
+    // Nested maps are copied into fresh objects: `a` must not alias `b`. Keys come
+    // from agents, so `into[key] ??= {}` would find Object.prototype for "constructor".
     for (const area in b.findings) {
-      const into = (a.findings[area] ??= {});
-      for (const key in b.findings[area]) lattice.union((into[key] ??= {}), b.findings[area]![key]!);
+      const into = lattice.child(a.findings, area);
+      for (const key in b.findings[area]) lattice.union(lattice.child(into, key), b.findings[area]![key]!);
     }
     return a;
   },

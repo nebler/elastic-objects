@@ -6,10 +6,13 @@
  * latency of the regions involved before and after each RPC. In production
  * set `latencyScale: 0` and `locationHints: true` and let the network be real.
  */
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, waitUntil } from "cloudflare:workers";
 import { coalescingClock, realClock } from "./core/clock.js";
 import { ElasticClient } from "./core/client.js";
 import type { ElasticDef } from "./core/define.js";
+import { ElasticError } from "./core/errors.js";
+import type { Secret } from "./core/envelope.js";
+import { CHECKPOINT } from "./core/journal.js";
 import { type ElasticNode, createNode } from "./core/host.js";
 import { type Config, type DeepPartial, type Net, names, withConfig } from "./core/node.js";
 import { LOCATION_HINTS, Latency, type LatencyOptions } from "./core/regions.js";
@@ -17,6 +20,12 @@ import { LOCATION_HINTS, Latency, type LatencyOptions } from "./core/regions.js"
 export interface RuntimeOptions {
   config?: DeepPartial<Config>;
   latency?: LatencyOptions;
+  /**
+   * Refuse messages that do not carry this. A Durable Object can only be
+   * reached through a binding, so it is needed only if code you do not trust
+   * holds the binding. Give the client the same value.
+   */
+  secret?: Secret;
 }
 
 /** RPC to a node's DO, with injected regional latency. */
@@ -53,6 +62,8 @@ export class DoNet implements Net {
       return (await (this.stub(to) as any).handle(to, method, args ?? null, inMs, outMs)) as T;
     } catch (e) {
       this.stubs.delete(to); // a broken stub must be replaced
+      // The platform refused it before our code saw it: nothing ran.
+      if ((e as any)?.overloaded === true) throw new ElasticError("overloaded", String(e));
       throw e;
     }
   }
@@ -72,6 +83,8 @@ export function elasticObject(
     private tickMs: number | null = null;
     private timer: ReturnType<typeof setTimeout> | null = null;
     private ticking = false;
+    private keepAlive = false;
+    private armed = false;
     /** One coalescing timer per object for the virtual CPU and injected latency. */
     private clock = coalescingClock();
 
@@ -83,7 +96,13 @@ export function elasticObject(
         storage: {
           get: (k) => this.ctx.storage.get(k),
           put: (k, v) => this.ctx.storage.put(k, v),
-          write: (rows) => writeAtomically(this.ctx.storage, rows),
+          write: (rows) => {
+            // An alarm does not say which node it is for. Written with every
+            // checkpoint (the first write is one), so that asking for an object
+            // that does not exist stores nothing.
+            if (CHECKPOINT in rows) rows = { ...rows, name };
+            return writeAtomically(this.ctx.storage, rows);
+          },
         },
         // Memory is ahead of the disk: restart this object from storage.
         fatal: (e) => this.ctx.abort(e.message),
@@ -93,25 +112,28 @@ export function elasticObject(
         rand: Math.random,
         latency,
         config,
-        setTick: (ms) => this.setTick(ms),
+        secret: opts.secret,
+        setTick: (ms, keepAlive = true) => this.setTick(ms, keepAlive),
       });
     }
 
     /**
      * Ticks run on in-memory timers: re-arming a DO alarm every 50 ms would be
-     * a storage write each time. A slow alarm keeps the object resident and,
-     * if it was evicted or crashed, brings it back to finish what it owes.
+     * a storage write each time. With `keepAlive`, a slow alarm keeps the
+     * object resident and, if it was evicted or crashed, brings it back to
+     * finish what it owes. With no tick there is neither timer nor alarm, and
+     * the object can hibernate.
      */
-    private setTick(ms: number | null) {
+    private setTick(ms: number | null, keepAlive: boolean) {
       this.tickMs = ms;
+      this.keepAlive = ms !== null && keepAlive;
       if (this.timer) clearTimeout(this.timer);
       this.timer = null;
-      if (ms === null) {
-        void this.ctx.storage.deleteAlarm();
-        return;
-      }
-      this.schedule();
-      void this.ctx.storage.setAlarm(Date.now() + KEEPALIVE_MS);
+      if (ms !== null) this.schedule();
+      if (this.keepAlive === this.armed) return;
+      this.armed = this.keepAlive;
+      if (this.armed) void this.ctx.storage.setAlarm(Date.now() + KEEPALIVE_MS);
+      else void this.ctx.storage.deleteAlarm();
     }
 
     private schedule() {
@@ -136,10 +158,7 @@ export function elasticObject(
      * `inMs` / `outMs` are the injected one-way latencies of this message.
      */
     async handle(name: string, method: string, args: unknown, inMs = 0, outMs = 0): Promise<unknown> {
-      if (!this.node) {
-        this.node = this.build(name);
-        void this.ctx.storage.put("name", name); // an alarm does not say which node it is for
-      }
+      this.node ??= this.build(name);
       await this.clock.sleep(inMs);
       const res = await this.node.handle(method, args);
       if (outMs <= 0) return res;
@@ -149,6 +168,7 @@ export function elasticObject(
     }
 
     async alarm(): Promise<void> {
+      this.armed = false; // this one is used up
       if (!this.node) {
         const name = await this.ctx.storage.get<string>("name");
         if (!name) return;
@@ -157,6 +177,8 @@ export function elasticObject(
       await this.node.wake?.(); // recovery turns the ticks back on
       if (this.tickMs === null) return;
       this.schedule();
+      if (!this.keepAlive || this.armed) return;
+      this.armed = true;
       await this.ctx.storage.setAlarm(Date.now() + KEEPALIVE_MS);
     }
   };
@@ -183,10 +205,12 @@ async function writeAtomically(storage: DurableObjectStorage, rows: Record<strin
 
 /**
  * A router for use inside a Worker. Keep one per isolate so the topology
- * cache is shared; it never shares I/O objects between requests.
+ * cache is shared; it never shares I/O objects between requests. `.get(id)`
+ * gives the router of one object among many.
  */
 export function elasticClient(def: ElasticDef, ns: DurableObjectNamespace<any>, opts: RuntimeOptions = {}) {
   const config = withConfig(opts.config);
   const latency = new Latency(opts.latency);
-  return new ElasticClient({ def, net: new DoNet(ns, latency, config.locationHints, false), clock: realClock, rand: Math.random, latency, config });
+  const net = new DoNet(ns, latency, config.locationHints, false);
+  return new ElasticClient({ def, net, clock: realClock, rand: Math.random, latency, config, secret: opts.secret, background: (p) => waitUntil(p) });
 }

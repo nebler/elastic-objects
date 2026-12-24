@@ -165,3 +165,48 @@ The tests were checked by breaking 13 safety mechanisms one at a time (output ga
 - `runtime/src/core/sim.ts`: `fault` injection option; tick errors are caught.
 - `runtime/test/review.sim.test.ts`: 10 new tests.
 - `runtime/README.md`: test count and list, idempotence and failure notes, the control-plane gap.
+
+## Round 2
+
+Findings of `reviews/api-and-primitive.md` ("API"), `reviews/platform.md` ("P1"–"P14") and `experiments/limits/BUGS.md` ("B1"–"B13"), and what happened to them in `runtime/`. Tests are in `runtime/test/round2.sim.test.ts` unless another file is named; the group is the `describe` block. To see whether the tests can fail, 26 mechanisms were broken one at a time. Three slipped through at first and each now has its own test; all 26 are caught.
+
+| Finding | Status | Where it is tested |
+|---|---|---|
+| API 1, unvalidated quantities | Fixed | A1: all four tests |
+| API 2, P7: a throwing handler loses tokens and mints | Fixed | A2: "a handler that throws leaves ...", "200 malformed buys use up nothing" |
+| API 3, in-place mutation is acknowledged and lost | Fixed: it throws | A2: "writing to state in place fails loudly", "readonly views cover ..." |
+| P7, values the journal cannot store restart the node | Fixed | A2: "a value the journal cannot store ..." |
+| API 4, keys like `constructor` | Fixed in the runtime, the `lattice` helpers and `SwarmBoard`. An author's own `m[k] ??= {}` in a `join` can still hit it | A3: both tests |
+| API 5, P1: a rolling deploy deletes acknowledged writes | Fixed for new top-level fields, and for any change with a raised `version`. A changed nested shape *without* a raised `version` is not detected | A4: six tests, one of them randomized |
+| `audit()` says `consistent: true` after the above | Fixed | A5; also asserted in A1, A2, A4 |
+| API 6, P2: no object identity, creation erases | Fixed. Not done: listing objects, and changing `config.home` still makes objects unreachable | B6: four tests; `workers.test.ts`: "looking up an object ..." |
+| API 7, client retries run twice | Fixed, within the retention limits | B7: seven tests, one of them randomized |
+| API 8, nothing typed at the call site; API 9, wrong merges pass their tests | Not done: the v2 API | – |
+| API 10, errors do not say whether the op ran | Fixed | B8: "says for every kind of failure ..."; `workers.test.ts`: "errors that cross real RPC ..." |
+| B4, P6: one hanging region freezes purchases, spawns, moves | Fixed | B8: "a region that hangs ...", "B4: ...", "an op that waits out ..."; `bugs.test.ts` B4 |
+| B8, P3: idle objects never sleep | Fixed in simulator and local workerd. Not measured on Cloudflare | C9: three tests; `workers.test.ts`: "an idle object holds no timer ..."; `bugs.test.ts` B8 |
+| B2, P5: the directory is a dependency of every op | Fixed. The simulated directory still has no capacity limit | C10: "many slow routers ...", "a stale topology ..."; `bugs.test.ts` B2 |
+| P10, the directory does not fence inside an epoch | Fixed. Automatic failover is still not possible: it needs replicated storage | C10: "P10: ..." |
+| B3, orders for many units starve | Fixed | `bugs.test.ts` B3 |
+| B5, staleness is wrong by the clock error | Fixed: each node measures on its own clock | C11; `bugs.test.ts` B5 |
+| B6, `maxStalenessMs` does not bound the age of data | Fixed by reporting the true bound. The age itself is not limited | C11; `bugs.test.ts` B6 |
+| B7, a leader move pauses for two round trips | Fixed | `bugs.test.ts` B7 |
+| B13, a dead copy stays in the routing table | Fixed | `bugs.test.ts` B13 |
+| B1, B9–B12 | Fixed earlier, still pass | `bugs.test.ts` |
+| P4, forged internal messages | Fixed for hosts that set `secret`; the Rivet adapter requires one. It is a bearer secret, not a signature. Usage per tenant and verified callers: not done | C12: both tests; `adapters/rivet/test/rivet.test.ts`: "refuses internal messages ..." on a local Rivet engine |
+| P8, defaults are demo defaults | Not done, documented in the README | – |
+| P9, operators are blind | Partly: the router's window no longer grows without limit, failed spawns and lost copies are events, `stats()` shows sleep and keys. No logs, traces or metrics | – |
+| P11, dead nodes keep their storage | Partly: they delete their log and keep one small row. The Durable Objects themselves are not deleted | B6: "destroy removes the object and its data ..." |
+| P12, state must fit in one message | Not done | – |
+| P13, holes in backpressure | Partly: Cloudflare's `overloaded` flag now means `ran: "no"`. The leader still accepts gossip and borrows beyond its queue limit | – |
+| P14, no real kill switch | Not done | – |
+
+### What the fixes cost
+
+Simulated, see "Cost of round 2" in `runtime/README.md`: throughput and median latency of every op class are unchanged at 200, 1,000 and 3,000 ops/s. Each leader move costs up to 512 more rows, because the old leader deletes its log. A call that may be a retry costs about 300 ms at the median, because every copy is asked.
+
+### Worth knowing
+
+- **"Sold out" became stricter.** While a copy that may hold tickets does not answer, buyers elsewhere are refused with `unreachable`, `ran: "no"`. Before, they were told "sold out", which could be false.
+- **`stalenessMs` is larger than before**, because it now covers writes made on other copies.
+- **An old check was too strict.** With 150 seeds, `tokensInTwoPlaces` in `review.sim.test.ts` flagged a retired copy whose last reply was lost: the leader had taken its tokens back and forgotten it, and the copy was about to send them again, to be ignored. The books were exact (133 in the pool, 247 spent, 380 minted). The check now skips copies that the leader has settled.

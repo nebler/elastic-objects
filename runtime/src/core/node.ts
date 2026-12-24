@@ -1,6 +1,8 @@
 /** Plumbing shared by every node: names, the network, config, results. */
 import type { Clock, Rand } from "./clock.js";
 import type { ElasticDef } from "./define.js";
+import type { Secret } from "./envelope.js";
+import { ElasticError, type Failure } from "./errors.js";
 import type { Latency, Region } from "./regions.js";
 
 /** Messages between nodes. In a DO this is an RPC call plus injected latency. */
@@ -17,7 +19,7 @@ export interface Config {
   idleGossipMs: number;
   /** How often the leader runs the spawn / retire / migrate policy. */
   controlMs: number;
-  /** Reads older than this force a sync with the leader first. */
+  /** A copy that has not heard from the leader for this long syncs before it serves a read. */
   maxStalenessMs: number;
   /** Virtual CPU cost per op, by class, in ms (1 ms ≈ the ~1k req/s DO limit). */
   cpuMs: { read: number; merge: number; exclusive: number; escrow: number; gossip: number };
@@ -40,8 +42,25 @@ export interface Config {
   leaderCooldownMs: number;
   /** ... and only if at least this many exclusive ops/s are arriving. */
   leaderMinOpsPerSec: number;
-  /** How long routers cache the topology. */
+  /**
+   * Routers learn of topology changes from op replies. A topology older than
+   * this is refreshed from the directory too, in the background.
+   */
   topologyTtlMs: number;
+  /** Deadline of every message between nodes. */
+  rpcTimeoutMs: number;
+  /** Deadline of a client call, retries included. */
+  opTimeoutMs: number;
+  /** How long a purchase waits for other copies to hand tokens back. */
+  releaseTimeoutMs: number;
+  /** The leader unlists a copy it has not heard from for this long. */
+  copyDeadMs: number;
+  /** Routers avoid a node that failed to answer for this long. */
+  suspectMs: number;
+  /** A leader with no copies and nothing owed stops its timers after this long without an op. */
+  sleepAfterMs: number;
+  /** Idempotency keys are remembered this long, and at most this many per object. */
+  keys: { ttlMs: number; max: number };
   escrow: {
     /** Smallest share a copy borrows. */
     minChunk: number;
@@ -84,7 +103,14 @@ export const DEFAULT_CONFIG: Config = {
   leaderMoveGain: 0.25,
   leaderCooldownMs: 5000,
   leaderMinOpsPerSec: 2,
-  topologyTtlMs: 200,
+  topologyTtlMs: 30_000,
+  rpcTimeoutMs: 3000,
+  opTimeoutMs: 10_000,
+  releaseTimeoutMs: 1000,
+  copyDeadMs: 5000,
+  suspectMs: 2000,
+  sleepAfterMs: 1000,
+  keys: { ttlMs: 600_000, max: 20_000 },
   escrow: { minChunk: 4, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100 },
   durable: true,
   commitMs: 0,
@@ -97,6 +123,7 @@ export function withConfig(over: DeepPartial<Config> = {}): Config {
     ...over,
     cpuMs: { ...DEFAULT_CONFIG.cpuMs, ...over.cpuMs },
     escrow: { ...DEFAULT_CONFIG.escrow, ...over.escrow },
+    keys: { ...DEFAULT_CONFIG.keys, ...over.keys },
   } as Config;
 }
 
@@ -122,9 +149,19 @@ export interface Deps {
   rand: Rand;
   latency: Latency;
   config: Config;
-  /** Ask the host to call `tick()` every `ms` (null stops it). */
-  setTick(ms: number | null): void;
+  /**
+   * Ask the host to call `tick()` every `ms`. `null` stops it: the node then
+   * holds no timer and no alarm, and may be evicted until the next message.
+   * With `keepAlive` (the default) the host must also bring the node back if
+   * it is lost while ticking, because it still owes something to somebody.
+   */
+  setTick(ms: number | null, keepAlive?: boolean): void;
   storage: NodeStorage;
+  /**
+   * Shared by the nodes and routers of an object. If set, every message must
+   * carry it. A host whose nodes can be reached from outside must set it.
+   */
+  secret?: Secret;
   /**
    * A storage write failed, so memory is ahead of the disk. The host should
    * drop this node and build it again. Until it does, every call throws.
@@ -134,34 +171,81 @@ export interface Deps {
 
 /** Result of any client-visible op. */
 export type Outcome =
-  | { ok: true; value: unknown; stalenessMs?: number; served: string }
-  | { ok: false; reason: "overloaded" | "retired" | "error"; detail?: string };
+  | {
+      ok: true;
+      value: unknown;
+      /** Reads: upper bound on the age of what the read may have missed. */
+      stalenessMs?: number;
+      /** Reads: time since the serving copy last heard from the leader. */
+      sinceSyncMs?: number;
+      served: string;
+      /** The answer of an earlier call with the same key; nothing ran now. */
+      replayed?: true;
+    }
+  | Failure;
+
+/** An op's answer on the wire: it may tell the router about a newer topology. */
+export type Reply = Outcome & { topo?: Topology };
 
 export interface OpRequest {
   op: string;
   args: unknown;
   /** Region the client is in: demand is credited here, wherever the op runs. */
   origin: Region;
+  /** Idempotency key. Without `first`, only the leader runs the op, after asking every copy about the key. */
+  key?: string;
+  /** The caller has never sent this key before, so a copy may run it at once. */
+  first?: boolean;
+  /** The topology the router has, as [epoch, version]. */
+  tv?: [number, number];
 }
 
 export interface Topology {
   epoch: number;
   version: number;
+  /** The object was destroyed. Its epoch is kept so that old nodes stay fenced. */
+  destroyed?: boolean;
   leader: { name: string; region: Region };
   copies: { name: string; region: Region }[];
 }
 
-// Node names encode role and region, e.g. "TicketSale/3/copy/eu/2".
+/** The order of topologies: a new epoch, then a new leader, then a change by that leader. */
+export const topoOrder = (t: Topology): [number, number, number] => [t.epoch, t.leader.name ? names.parse(t.leader.name).gen : -1, t.version];
+export function newer(a: Topology, b: Topology | null): boolean {
+  if (!b) return true;
+  const [x, y] = [topoOrder(a), topoOrder(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
+  return false;
+}
+
+const enc = (s: string) => encodeURIComponent(s);
+
+// Node names encode object, role and region, e.g. "TicketSale:show-7/3/copy/eu/2".
 export const names = {
+  /** Name of an object: its definition, plus an id unless it is the definition's one unnamed object. */
+  object(cls: string, id = ""): string {
+    if (typeof id !== "string" || id.length > 256) throw new ElasticError("bad_argument", "an object id is a string of at most 256 characters");
+    try {
+      return id === "" ? enc(cls) : `${enc(cls)}:${enc(id)}`;
+    } catch {
+      throw new ElasticError("bad_argument", "an object id must be well-formed Unicode");
+    }
+  },
   directory: (obj: string, home: Region) => `${obj}/dir/${home}`,
   leader: (obj: string, epoch: number, region: Region, gen: number) => `${obj}/${epoch}/leader/${region}/${gen}`,
   copy: (obj: string, epoch: number, region: Region, n: number) => `${obj}/${epoch}/copy/${region}/${n}`,
-  parse(name: string): { obj: string; role: "directory" | "leader" | "copy"; region: Region; epoch: number } {
+  /** `obj` is the object's full name; `cls` and `id` are its decoded parts. `gen` counts leaders, or copies. */
+  parse(name: string): { obj: string; cls: string; id: string; role: "directory" | "leader" | "copy"; region: Region; epoch: number; gen: number } {
     const p = name.split("/");
-    if (p[1] === "dir") return { obj: p[0]!, role: "directory", region: p[2]!, epoch: 0 };
-    return { obj: p[0]!, role: p[2] as "leader" | "copy", region: p[3]!, epoch: Number(p[1]) };
+    const [cls, id = ""] = p[0]!.split(":").map(decodeURIComponent) as [string, string?];
+    const who = { obj: p[0]!, cls, id };
+    if (p[1] === "dir") return { ...who, role: "directory", region: p[2]!, epoch: 0, gen: 0 };
+    return { ...who, role: p[2] as "leader" | "copy", region: p[3]!, epoch: Number(p[1]), gen: Number(p[4]) };
   },
-  regionOf: (name: string) => names.parse(name).region,
+  regionOf(name: string): Region {
+    const p = name.split("/");
+    return p[1] === "dir" ? p[2]! : p[3]!;
+  },
 };
 
 export const clone: <T>(v: T) => T = (v) => structuredClone(v);

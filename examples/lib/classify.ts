@@ -55,7 +55,7 @@ export function checkJoin<S>(join: (into: S, from: S) => S, states: S[], opts: {
 
 /** Run one declared method on `s` without applying it, whatever its class. */
 function run(def: ElasticDef, op: string, s: unknown, args: any, who: number, tokenBase: number): Raw {
-  const ctx = { region: `r${who}`, replica: `replica${who}`, origin: `r${who}`, now: 1000, seq: 1_000_000 + who, stalenessMs: 0 };
+  const ctx = { region: `r${who}`, replica: `replica${who}`, origin: `r${who}`, now: 1000, seq: 1_000_000 + who, stalenessMs: 0, sinceSyncMs: 0 };
   let minted = 0;
   if (def.read?.[op]) return { result: def.read[op]!(s, args, ctx), delta: undefined, minted };
   if (def.merge?.[op]) return { result: null, delta: def.merge[op]!(s, args, ctx), minted };
@@ -142,7 +142,7 @@ export function reachableStates<S>(def: ElasticDef<S>, params: unknown, gen: Arg
     const op = pick(ops, rand);
     const who = def.classOf(op) === "exclusive" ? 0 : Math.floor(rand() * n);
     const s = copies[who]!;
-    const ctx = { region: `r${who}`, replica: `c${who}`, origin: `r${who}`, now: 10 * i, stalenessMs: 0 };
+    const ctx = { region: `r${who}`, replica: `c${who}`, origin: `r${who}`, now: 10 * i, stalenessMs: 0, sinceSyncMs: 0 };
     const args: any = gen[op]!(rand);
     let delta: S | undefined;
     if (def.merge?.[op]) delta = def.merge[op]!(s, args, ctx);

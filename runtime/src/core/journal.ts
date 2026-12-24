@@ -21,7 +21,10 @@
  * bytes written linear in the bytes logged.
  */
 import type { Clock } from "./clock.js";
-import type { Net, NodeStorage } from "./node.js";
+import { ElasticError } from "./errors.js";
+import { put } from "./guard.js";
+import type { NodeStorage } from "./node.js";
+import { type Sig, sameSig } from "./schema.js";
 
 /** What a node must be able to tell the journal about itself. */
 export interface JournalSource {
@@ -29,12 +32,16 @@ export interface JournalSource {
   sections: Record<string, () => unknown>;
   /** The part of the image that log entries are replayed onto. */
   base(): unknown;
+  /** Schema of the state that `base` and the entries hold. */
+  sig?: Sig;
 }
 
 export interface Recovered {
   sections: Record<string, any>;
   base: any;
   entries: any[];
+  /** Schema of the code that wrote it. */
+  sig?: Sig;
 }
 
 interface Row {
@@ -49,7 +56,10 @@ const MIN_CHECKPOINT_BYTES = 64 * 1024;
 /** SQLite-backed DO storage takes at most 2 MB per value; a char is at most 2 bytes. */
 const PART_CHARS = 500_000;
 
-const CHECKPOINT = "j/ckpt";
+/** Version of the layout below. Code refuses to load any other. */
+const FORMAT = 2;
+
+export const CHECKPOINT = "j/ckpt";
 const slot = (lsn: number) => `j/log/${lsn % RING}`;
 const part = (key: string, i: number) => (i === 0 ? key : `${key}~${i}`);
 
@@ -73,6 +83,9 @@ export class Journal {
   private checkpointParts = 0;
   /** The first commit of a new node, and any wholesale state change, is a checkpoint. */
   private wantCheckpoint = true;
+  private wipe = false;
+  /** Most rows one log entry has needed: `wipe` must delete that many per slot. */
+  private slotParts = 1;
 
   constructor(
     private storage: NodeStorage,
@@ -119,6 +132,15 @@ export class Journal {
     this.wantCheckpoint = this.hard = true;
   }
 
+  /**
+   * The node is finished: write one last small checkpoint and delete the log,
+   * so nothing of the object's data stays behind.
+   */
+  tombstone(): void {
+    this.checkpoint();
+    this.wipe = this.enabled;
+  }
+
   // ---- the output gate -----------------------------------------------------
 
   /** Resolves once every change recorded so far is durable; undefined if it already is. */
@@ -142,12 +164,6 @@ export class Journal {
     const frozen = structuredClone(v);
     await wait;
     return frozen;
-  }
-
-  /** The same gate for outgoing messages. */
-  gate(net: Net): Net {
-    if (!this.enabled) return net;
-    return { call: async (from, to, method, args) => net.call(from, to, method, await this.release(args)) };
   }
 
   // ---- writing -------------------------------------------------------------
@@ -176,7 +192,7 @@ export class Journal {
     const full = this.wantCheckpoint || this.logRows >= RING || this.logChars > Math.max(MIN_CHECKPOINT_BYTES, this.checkpointChars);
     const names = full ? Object.keys(sections) : [...this.dirty];
     const s = Object.fromEntries(names.map((n) => [n, sections[n]!()]));
-    const data = encode(full ? { s, b: base.call(this.source) } : { s, e: this.entries });
+    const data = encode(full ? { v: FORMAT, sig: this.source.sig, s, b: base.call(this.source) } : { s, e: this.entries });
     this.entries = [];
     this.dirty.clear();
     this.hard = this.wantCheckpoint = false;
@@ -193,10 +209,15 @@ export class Journal {
       this.checkpointParts = parts;
       this.checkpointChars = data.length;
       this.logRows = this.logChars = 0;
+      if (this.wipe) {
+        for (let l = 1; l <= Math.min(RING, lsn); l++) for (let i = 0; i < this.slotParts; i++) rows[part(slot(l), i)] = undefined;
+        this.wipe = false;
+      }
       this.stats.checkpoints++;
     } else {
       this.logRows++;
       this.logChars += data.length;
+      this.slotParts = Math.max(this.slotParts, parts);
     }
     this.stats.commits++;
     this.stats.rows += Object.keys(rows).length;
@@ -211,8 +232,9 @@ export class Journal {
     if (!this.enabled) return null;
     const ck = await this.read(CHECKPOINT, null);
     if (!ck) return null;
-    const { s, b } = decode(ck.data) as { s: Record<string, unknown>; b: unknown };
-    const out: Recovered = { sections: s, base: b, entries: [] };
+    const { v, sig, s, b } = decode(ck.data) as { v?: number; sig?: Sig; s: Record<string, unknown>; b: unknown };
+    if ((v ?? 1) !== FORMAT) throw new ElasticError("version", `the journal has format ${v ?? 1}, and this code reads ${FORMAT} only`);
+    const out: Recovered = { sections: s, base: b, entries: [], sig };
     this.lsn = ck.lsn;
     this.checkpointParts = ck.parts;
     this.checkpointChars = ck.data.length;
@@ -231,9 +253,12 @@ export class Journal {
         this.lsn = row.lsn;
         this.logRows++;
         this.logChars += row.data.length;
+        this.slotParts = Math.max(this.slotParts, row.parts);
       }
     }
-    this.wantCheckpoint = false;
+    // Log rows carry no schema of their own: they follow the checkpoint's. New
+    // code therefore starts with a new checkpoint.
+    this.wantCheckpoint = !sameSig(sig, this.source.sig);
     return out;
   }
 
@@ -267,6 +292,8 @@ export function encode(v: unknown): string {
       case "symbol": throw new Error(`elastic state cannot hold a ${typeof raw}`);
       case "object":
         if (raw === null || Array.isArray(raw)) return raw;
+        // A map key can look like our tag. Tagging it away keeps it data.
+        if (Object.hasOwn(raw, TAG)) return { [TAG]: "Object", v: Object.entries(raw) };
         if (raw instanceof Date) return { [TAG]: "Date", v: raw.getTime() };
         if (raw instanceof Map) return { [TAG]: "Map", v: [...raw] };
         if (raw instanceof Set) return { [TAG]: "Set", v: [...raw] };
@@ -293,6 +320,11 @@ function untag(x: any): any {
     case "undefined": return undefined;
     case "bigint": return BigInt(x.v);
     case "number": return Number(x.v);
+    case "Object": {
+      const o = {};
+      for (const [k, v] of x.v) put(o, k, untag(v));
+      return o;
+    }
     case "Date": return new Date(x.v ?? NaN);
     case "Map": return new Map(untag(x.v));
     case "Set": return new Set(untag(x.v));

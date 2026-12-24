@@ -6,7 +6,24 @@
  * spent can never exceed the total minted. That is the whole "never oversell"
  * argument; the rest is about moving shares to where the demand is.
  */
+import { ElasticError } from "./errors.js";
+
 export type Range = [lo: number, hi: number];
+
+/** Most units one op may take: they are passed to its handler one by one. */
+export const MAX_TAKE = 1_000_000;
+
+/**
+ * Every number that enters escrow passes here. A negative mint would reissue
+ * live serials; a NaN would poison every rate and borrow size computed from it.
+ */
+export function quantity(n: unknown, what: string, min = 1, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max) return n;
+  const shown = typeof n === "number" || n === undefined || n === null ? String(n) : typeof n;
+  throw new ElasticError("bad_argument", `${what} must be a whole number from ${min} to ${max}, got ${shown}`);
+}
+
+export const size = (rs: Range[]) => rs.reduce((s, [lo, hi]) => s + hi - lo, 0);
 
 export class Tokens {
   ranges: Range[] = [];
@@ -46,6 +63,13 @@ export class Tokens {
 
   addAll(rs: Range[]): void {
     for (const r of rs) this.add(r);
+  }
+
+  /** The tokens `take(n)` would return, without taking them. */
+  peek(n: number): number[] {
+    const out: number[] = [];
+    for (const [lo, hi] of this.ranges) for (let t = lo; t < hi && out.length < n; t++) out.push(t);
+    return out;
   }
 
   /** Take `n` individual tokens (fewer if not enough). */

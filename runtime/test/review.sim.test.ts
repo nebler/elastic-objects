@@ -60,6 +60,9 @@ function tokensInTwoPlaces(w: SimWorld, state: Sale): string[] {
     ranges((n as any).share.ranges, `share ${n.name}`);
     // A return the leader already applied but has not acknowledged yet is in
     // the pool; the copy's resend of it will be ignored.
+    // The same holds for everything a finished copy resends: the leader has
+    // settled its accounts and forgotten it, and only the last reply was lost.
+    if (!leader.copies.has(n.name) && !leader.unlisted.has(n.name)) continue;
     const applied: number[] = leader.returnsApplied.get(n.name) ?? [];
     for (const r of (n as any).returning) if (!applied.includes(r.seq)) ranges(r.ranges, `returning ${n.name}`);
   }

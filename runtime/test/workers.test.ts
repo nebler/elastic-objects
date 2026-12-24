@@ -137,4 +137,48 @@ describe("elastic objects on Durable Objects", () => {
     await sleep(8000);
     expect(await joined()).toBe(joins);
   });
+
+  it("an idle object holds no timer and no alarm on any of its nodes, so it can hibernate", async () => {
+    const c = elasticClient(TicketSale, env.TICKETS, opts).get("idle/one");
+    await c.create({ tickets: 100_000 });
+    let sold = 0;
+    await hammer(1500, 15, async (i, k) => void ((await c.call(REGIONS[i % 5]!, "buy", { userId: `${i}-${k}` })).ok && sold++));
+    const t = (await c.topology(true))!;
+    expect(t.copies.length).toBeGreaterThan(1);
+    // Copies retire after 5 quiet seconds, then the leader stops too.
+    await sleep(9000);
+    const nodes = [t.leader.name, "TicketSale:idle%2Fone/dir/us-east", ...t.copies.map((x) => x.name)];
+    for (const name of nodes) {
+      const stub = env.TICKETS.get(env.TICKETS.idFromName(name));
+      const held = await runInDurableObject(stub, async (o: any, state) => ({ timer: o.timer, tick: o.tickMs, alarm: await state.storage.getAlarm() }));
+      expect(held, name).toEqual({ timer: null, tick: null, alarm: null });
+    }
+    expect(((await c.stats()).leader as any).asleep).toBe(true);
+    const a = (await c.audit())!;
+    expect(a).toMatchObject({ consistent: true, spent: sold, shares: {} });
+    expect((await c.call("eu", "buy", { userId: "again" })).ok).toBe(true);
+  });
+
+  it("looking up an object that does not exist stores nothing, and racing creators make one", async () => {
+    const c = elasticClient(TicketSale, env.TICKETS, opts).get("maybe");
+    expect(await c.call("eu", "buy", { userId: "x" })).toMatchObject({ code: "not_found", ran: "no" });
+    const stub = env.TICKETS.get(env.TICKETS.idFromName("TicketSale:maybe/dir/us-east"));
+    expect((await runInDurableObject(stub, (_o, state) => state.storage.list())).size).toBe(0);
+    const made = await Promise.all([1, 2, 3].map(() => elasticClient(TicketSale, env.TICKETS, opts).get("maybe").create({ tickets: 3 })));
+    expect(made.filter((m) => m.created)).toHaveLength(1);
+    const buy = () => c.call("eu", "buy", { userId: "x" }, { key: "order-1" });
+    const outs = [await buy(), await buy()];
+    expect(outs[1]).toEqual({ ...outs[0], replayed: true });
+    expect(await c.audit()).toMatchObject({ minted: 3, spent: 1, consistent: true });
+    await c.destroy();
+    expect(await buy()).toMatchObject({ code: "not_found" });
+  });
+
+  it("errors that cross real RPC still say whether the op ran", async () => {
+    const c = elasticClient(TicketSale, env.TICKETS, opts).get("strict");
+    await expect(c.create({ tickets: -1 })).rejects.toMatchObject({ code: "bad_argument", ran: "no" });
+    await c.create({ tickets: 1 });
+    expect(await c.call("eu", "addTickets", { n: NaN })).toMatchObject({ code: "bad_argument", ran: "no" });
+    expect(await c.call("eu", "buy", null)).toMatchObject({ code: "threw", ran: "no" });
+  });
 });

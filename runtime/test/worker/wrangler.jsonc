@@ -1,0 +1,14 @@
+{
+  "name": "elastic-runtime-test",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "LATENCY_SCALE": "0.1" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "TICKETS", "class_name": "TicketSaleDO" },
+      { "name": "REGISTER", "class_name": "RegisterDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketSaleDO", "RegisterDO"] }]
+}

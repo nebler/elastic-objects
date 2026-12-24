@@ -1,0 +1,150 @@
+/// TicketSale, the demo elastic object, in Blood.
+///
+/// Everything outside comments below is real Blood (v0.0.21) and compiles to
+/// wasm32 (`--target wasm32-unknown-unknown --emit cdylib`). Lines marked
+/// PROPOSED show the elastic-object syntax this project would add; today the
+/// TypeScript runtime (runtime/examples/ticket-sale.ts) plays that role. The
+/// demo Worker loads ticket_sale.wasm and calls `ts_stock` (stock reads, both
+/// modes) and `ts_can_spend` (the plain DO's buy decision); see
+/// demo/worker/src/blood.ts and GET /api/blood.
+///
+/// PROPOSED: the object declaration the compiler would check.
+///
+///   elastic object TicketSale {
+///       state Sale                      // must implement Lattice (join is checked for
+///                                       // commutativity only by a reviewed impl + tests)
+///       read      fn stock(s: Sale) -> u64            // `s` is a view: read class is *inferred*
+///       merge     fn join(s: Sale, slot: u32) -> Sale // returns a delta, needs {}: *declared*
+///       escrow(1) fn buy(s: Sale, ticket: u64) -> Sale
+///       exclusive fn add_tickets(mut s: Sale, n: u64) needs { Leader }
+///   }
+///
+/// What is real today: `view` vs `mut` parameters make read-only methods
+/// visible to the compiler; an empty `needs {}` proves a handler touches no
+/// ambient services; `@derive(Copy)` plain values serialize as bytes. What is
+/// not: commutativity, which must be declared (hence `merge`), and resumable
+/// continuations, which Blood does not have (effects are compile-time services).
+namespace demo.tickets;
+
+/// G-counter slots per object (one per copy). Fixed so state stays a plain value.
+pub const SLOTS: u64 = 64
+
+/// The lattice state, as a plain value: tickets minted, and per-copy cumulative
+/// counters for tickets sold and queue joins. Every field only grows.
+@derive(Copy)
+pub struct Sale {
+    pub total: u64
+    pub sold: [u64; 64]
+    pub joined: [u64; 64]
+}
+
+// ── join: the lattice ──────────────────────────────────────────────────────────
+
+/// Pointwise max. Commutative, associative, idempotent (that is our claim and
+/// the tests' job; the compiler cannot prove it).
+pub fn join(a: Sale, b: Sale) -> Sale {
+    let out = a
+    out.total = std.num.max(a.total, b.total)
+    for i in 0..SLOTS {
+        out.sold[i] = std.num.max(a.sold[i], b.sold[i])
+        out.joined[i] = std.num.max(a.joined[i], b.joined[i])
+    }
+    out
+}
+
+fn sum(xs: [u64; 64]) -> u64 {
+    let t: u64 = 0
+    for i in 0..SLOTS { t = t + xs[i] }
+    t
+}
+
+// ── read ───────────────────────────────────────────────────────────────────────
+
+/// PROPOSED: `read fn stock`. Real today: `s` is borrowed as a view, so this
+/// cannot change state, and it has no `needs`, so it can run on any copy.
+pub fn stock(s: Sale) -> u64 {
+    let sold = sum(s.sold)
+    if sold >= s.total { 0 } else { s.total - sold }
+}
+
+// ── merge ──────────────────────────────────────────────────────────────────────
+
+/// PROPOSED: `merge fn join_queue`. Returns the *cumulative* count for this
+/// copy's slot, never "+1", so a replayed delta cannot double count.
+pub fn join_queue(s: Sale, slot: u64) -> u64 { s.joined[slot] + 1 }
+
+// ── escrow ─────────────────────────────────────────────────────────────────────
+
+/// Spend from a local share: succeed only if the copy holds enough tokens.
+/// Returns the share left after the buy, or `none` if it must borrow first.
+pub fn spend(share: u64, want: u64) -> Option<u64> {
+    if want == 0 || share < want { std.Option<u64>.None } else { std.Option.Some(share - want) }
+}
+
+/// The leader's grant rule: give what was asked, but never more than half of
+/// what is left (at least one), so the last tickets are shared out.
+pub fn grant(pool: u64, want: u64) -> u64 {
+    let half = (pool + 1) / 2
+    std.num.min(want, std.num.max(std.num.min(pool, 1), half))
+}
+
+/// How much a copy borrows: enough for `horizon_ms` of its recent demand.
+pub fn borrow_size(rate_milli_per_s: u64, horizon_ms: u64, min_chunk: u64, need: u64) -> u64 {
+    let by_rate = (rate_milli_per_s * horizon_ms + 999_999) / 1_000_000
+    std.num.max(std.num.max(need, min_chunk), by_rate)
+}
+
+// ── exclusive ──────────────────────────────────────────────────────────────────
+
+/// PROPOSED: `exclusive fn add_tickets ... needs { Leader }`. Real today: a
+/// `mut` parameter, which is exactly what makes it *not* a read. Ordering is
+/// the host's job (the leader DO).
+pub fn add_tickets(mut s: Sale, n: u64) { s.total = s.total + n }
+
+// ── exports for the Worker (wasm C ABI: scalars only, u64 is a JS BigInt) ──────
+
+@export("ts_stock")
+pub fn ts_stock(total: u64, sold: u64) -> u64 { if sold >= total { 0 } else { total - sold } }
+
+/// 1 = buy can proceed locally, 0 = borrow first.
+@export("ts_can_spend")
+pub fn ts_can_spend(share: u64, want: u64) -> u32 {
+    if spend(share, want).is_some() { 1u32 } else { 0u32 }
+}
+
+@export("ts_grant")
+pub fn ts_grant(pool: u64, want: u64) -> u64 { grant(pool, want) }
+
+@export("ts_borrow_size")
+pub fn ts_borrow_size(rate_milli_per_s: u64, horizon_ms: u64, min_chunk: u64, need: u64) -> u64 {
+    borrow_size(rate_milli_per_s, horizon_ms, min_chunk, need)
+}
+
+/// Self-test of the lattice laws on two sample states; returns 1 if they hold.
+@export("ts_selftest")
+pub fn ts_selftest() -> u32 {
+    let a = Sale { total: 100, sold: [0u64; 64], joined: [0u64; 64] }
+    let b = a
+    a.sold[1] = 7
+    b.sold[2] = 5
+    b.total = 120
+    add_tickets(mut a, 0)
+    let ab = join(a, b)
+    let ba = join(b, a)
+    let aa = join(a, a)
+    let ok = ab.total == ba.total && stock(ab) == stock(ba) && stock(ab) == 108 && stock(aa) == stock(a)
+    if ok && join_queue(a, 3) == 1 { 1u32 } else { 0u32 }
+}
+
+/// Keep-alive root for the export set (a cdylib closes over what its root calls).
+@export("ts_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let _ = ts_stock(1, 0)
+        let _ = ts_can_spend(1, 1)
+        let _ = ts_grant(4, 2)
+        let _ = ts_borrow_size(1000, 1000, 4, 1)
+        let _ = ts_selftest()
+    }
+    flag
+}

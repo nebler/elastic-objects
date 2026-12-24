@@ -1,0 +1,10 @@
+/// TicketSale kernel: the pure logic of the demo object, compiled to wasm32
+/// and called from the Worker. Freestanding: no capabilities, no host imports.
+Package {
+    name: "ticket-sale"
+    src: "."
+    entry: "demo.tickets.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["ts_*"] }
+}

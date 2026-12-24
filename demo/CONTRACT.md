@@ -35,3 +35,33 @@ All bodies are JSON. `:mode` is `plain` or `elastic`.
 In `plain` mode, `copies` has only the home region set to 1, and `shares` is `{}`.
 
 The load generator (`demo/load`) drives either mode with a configurable rate, an op mix, a per-region traffic distribution that can shift over time ("follow the sun"), and spike scenarios. It reports client-side success/error rates and latency.
+
+## Implementation notes and extensions (backend, `demo/worker`)
+
+These are additions; nothing above changed meaning.
+
+**Errors.** Every failure body is `{ ok: false, reason, detail? }`. The HTTP status is 200 for business outcomes (`sold_out`), **503 for `overloaded`**, 400 for a bad region, and 500 for `error`. `join` and `stock` can also return `{ ok: false, reason: "overloaded" }` (503). The `stock` success body is exactly `{ remaining, stalenessMs }`.
+
+**What counts as "overloaded".** Each object has a virtual CPU (`CPU_MS_PER_OP`, default **5 ms**, so plain saturates near **200 ops/s**: the ~1k req/s DO limit scaled down 5×). It rejects at once when it holds more than `MAX_QUEUE_MS` (250 ms) of queued work. The Worker also sheds a mode's requests at once when more than `MAX_INFLIGHT` (300) are in flight, so a saturated local host fails fast instead of timing out.
+
+**Fields.**
+- `ticketId` is an integer in `[0, tickets)`.
+- `events[].t` is unix ms. Event kinds also include `reclaim` (the leader took back unused shares) and `reset`.
+- `opsPerSec.exclusive` counts `buy`, which is an escrow op: exclusive in meaning, served locally from a share.
+- `errorsPerSec` counts `overloaded` and `error`, not `sold_out`.
+- `p50Ms` / `p99Ms` are measured in the Worker over the last 5 s and include the injected latency.
+
+**Extra stats fields (elastic):** `pool` (tokens still at the leader, not yet granted to any region) and `epoch` (increments on every reset). **Plain:** `queueMs` (current queue delay).
+
+**Extra audit fields (elastic):** `unsoldTokens`, `minted`, and `conserved` (`unsoldTokens + sold == minted`).
+
+**Extra endpoints:**
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | /api/elastic/move | `{ region }` | `{ ok: true }`: force a leader handoff to `region` |
+| POST | /api/elastic/addtickets | `{ region, n }` | `{ ok: true, total }`: exclusive op, mints `n` more tickets |
+| GET | /api/config | none | the settings in effect, and the regions |
+| GET | /api/blood | none | self-test of the Blood wasm kernel |
+
+**Reset semantics.** Each reset starts a new epoch with fresh DO names. Concurrent resets are serialized, and each mints exactly `tickets`.

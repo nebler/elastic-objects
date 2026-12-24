@@ -1,0 +1,18 @@
+{
+  "name": "elastic-objects-demo-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "bench": "node scripts/bench.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@elastic-objects/runtime": "file:../../runtime"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "typescript": "6.0.3",
+    "wrangler": "4.177.0"
+  }
+}

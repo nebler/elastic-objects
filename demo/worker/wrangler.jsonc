@@ -1,0 +1,31 @@
+{
+  // Local demo of plain vs elastic Durable Objects. Run with `npm run dev`
+  // (adds --assets ../dashboard/dist when the dashboard has been built).
+  "name": "elastic-objects-demo",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    // 1 = realistic inter-region latency, 0 = none.
+    "LATENCY_SCALE": "1",
+    // Virtual CPU per op in ms, for both modes. 1 ms ≈ the ~1k req/s DO soft
+    // limit. The default 5 scales that down 5x (plain saturates at ~200 ops/s)
+    // so that one local workerd thread (~1k HTTP req/s) is not the bottleneck.
+    "CPU_MS_PER_OP": "5",
+    // An object rejects with "overloaded" once it has this much queued work.
+    "MAX_QUEUE_MS": "250",
+    "GOSSIP_MS": "50",
+    "HOME_REGION": "us-east",
+    // Per-mode cap on requests in flight in this Worker; beyond it requests
+    // fail fast with "overloaded" instead of queueing in the local host.
+    "MAX_INFLIGHT": "300"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "PLAIN", "class_name": "PlainTicketDO" },
+      { "name": "ELASTIC", "class_name": "TicketSaleDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlainTicketDO", "TicketSaleDO"] }],
+  "observability": { "enabled": false }
+}

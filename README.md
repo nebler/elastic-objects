@@ -25,3 +25,4 @@ Research prototype. Nothing here is production-ready.
 - `research/`: prior art, landscape, implementation notes, positioning, and the agentic-coding angle
 - `REVIEW.md`: code review findings and their status
 - `AGENTS.md`, `llms.txt`: guidance for AI coding agents working in this repo
+- `reviews/`: independent reviews of the API and primitive, and of platform readiness

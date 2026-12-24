@@ -1,0 +1,19 @@
+load: 15:20  up 2 days, 46 mins, 1 user, load averages: 5.14 6.70 10.17
+/create?n=50&p=c: {"plainFirstWrite":{"mean":2.16,"p50":2,"p99":3},"elasticResetPlusFirstWrite":{"mean":7.76,"p50":7,"p99":25}}
+/create?n=50&p=d: {"plainFirstWrite":{"mean":2.1,"p50":2,"p99":3},"elasticResetPlusFirstWrite":{"mean":7.14,"p50":7,"p99":20}}
+/steady?n=500: {"plainRead":{"mean":0.66,"p50":1,"p99":3},"elasticRead":{"mean":0.81,"p50":1,"p99":9},"elasticReadNewIsolate":{"mean":1.53,"p50":1,"p99":17},"plainWrite":{"mean":1.29,"p50":1,"p99":12},"elasticExclusive":{"mean":1.1,"p50":1,"p99":7}}
+/steady?n=500: {"plainRead":{"mean":0.76,"p50":1,"p99":4},"elasticRead":{"mean":0.69,"p50":1,"p99":5},"elasticReadNewIsolate":{"mean":1.59,"p50":1,"p99":15},"plainWrite":{"mean":1.11,"p50":1,"p99":6},"elasticExclusive":{"mean":1.23,"p50":1,"p99":6}}
+/dir: {"directoryCallsPerSec":8139}
+/defaults: {"euRead":{"mean":71.3,"p50":88,"p99":107},"asiaWrite":{"mean":168.2,"p50":163,"p99":287}}
+/boot?p=c: {"plain":308,"leader":52,"directory":307}
+/boot?p=c: {"plain":310,"leader":52,"directory":309}
+/bogus?n=50: {"lookedUp":50}
+sqlite files before and after looking up 50 objects that do not exist:      320      370
+/first?n=50&p=c: {"plainRead":{"mean":1.48,"p50":1,"p99":3},"elasticRead":{"mean":6.06,"p50":6,"p99":9}}
+/first?n=50&p=c: {"plainRead":{"mean":0.68,"p50":1,"p99":2},"elasticRead":{"mean":2.98,"p50":3,"p99":5}}
+nothing: workerd CPU .0500% of a core over 20 s; RSS MB: 205.203
+/make?kind=plain&n=1000&p=i: {"made":1000,"kind":"plain"}
+1000 idle plain DOs: workerd CPU .0500% of a core over 20 s; RSS MB: 475.062
+/make?kind=elastic&n=1000&p=i: {"made":1000,"kind":"elastic"}
+1000 idle elastic objects: workerd CPU 22.10% of a core over 20 s; RSS MB: 891.703
+/ticks: {"ticksPerSec":15365.4}

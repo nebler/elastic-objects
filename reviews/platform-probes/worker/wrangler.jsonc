@@ -1,0 +1,6 @@
+{
+  "name": "eo-platform-probe", "main": "./index.ts", "compatibility_date": "2026-12-01", "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [
+    { "name": "PLAIN", "class_name": "PlainDO" }, { "name": "ELASTIC", "class_name": "CounterDO" }, { "name": "STOCK", "class_name": "DefaultDO" } ] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlainDO", "CounterDO", "DefaultDO"] }]
+}

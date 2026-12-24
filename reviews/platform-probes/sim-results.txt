@@ -1,0 +1,330 @@
+
+## identity
+{
+ "firstCallWithoutReset": {
+  "ok": false,
+  "reason": "error",
+  "detail": "object not initialised, or its directory is unreachable"
+ },
+ "soldBeforeSecondCreate": 10,
+ "salesAfterSecondCreate": 0,
+ "afterChangingHomeConfig": {
+  "ok": false,
+  "reason": "error",
+  "detail": "object not initialised, or its directory is unreachable"
+ }
+}
+
+## skewNaive
+{
+ "duringRollout_newOp": {
+  "ok": 0,
+  "bad": 100,
+  "unanswered": 0,
+  "errs": {
+   "error: TypeError: Cannot read properties of undefined (reading 'Post/1/copy/eu/0')": 100
+  }
+ },
+ "duringRollout_oldOp": {
+  "ok": 50,
+  "bad": 0,
+  "unanswered": 0,
+  "errs": {}
+ },
+ "afterLeaderUpgraded": {
+  "ok": 50,
+  "bad": 0,
+  "unanswered": 0,
+  "errs": {}
+ },
+ "ackedShares": 0,
+ "sharesVisibleAtLeader": 0
+}
+
+## skewDefensive
+{
+ "duringRollout_newOp": {
+  "ok": 100,
+  "bad": 0,
+  "unanswered": 0,
+  "errs": {}
+ },
+ "duringRollout_oldOp": {
+  "ok": 50,
+  "bad": 0,
+  "unanswered": 0,
+  "errs": {}
+ },
+ "afterLeaderUpgraded": {
+  "ok": 50,
+  "bad": 0,
+  "unanswered": 0,
+  "errs": {}
+ },
+ "ackedShares": 100,
+ "sharesVisibleAtLeader": 100
+}
+
+## skewCheckpoint
+{
+ "leaderCheckpoints": 6,
+ "ackedShares": 100,
+ "sharesAfterRolloutCompletes": 0,
+ "copies": 0
+}
+
+## skewUnknownOp
+{
+ "ok": 0,
+ "bad": 200,
+ "unanswered": 0,
+ "errs": {
+  "error: unknown op share": 200
+ },
+ "forcedDirectoryCalls": 201
+}
+
+## throwingEscrow
+{
+ "malformedCalls": {
+  "ok": 100,
+  "bad": 200,
+  "unanswered": 0,
+  "errs": {
+   "error: TypeError: Cannot destructure property 'userId' of 'object null' as it is null.": 200
+  }
+ },
+ "sales": 0,
+ "minted": 200,
+ "poolPlusShares": 0,
+ "honestBuyer": {
+  "ok": true,
+  "value": {
+   "soldOut": true
+  },
+  "served": "TicketSale/1/copy/us-east/0"
+ }
+}
+
+## poisonState
+{
+ "good": {
+  "ok": 90,
+  "bad": 10,
+  "unanswered": 0,
+  "errs": {
+   "error: Error: sim: TicketSale/1/leader/us-east/0 crashed": 10
+  }
+ },
+ "bad": {
+  "ok": 0,
+  "bad": 10,
+  "unanswered": 0,
+  "errs": {
+   "error: Error: sim: TicketSale/1/leader/us-east/0 crashed": 10
+  }
+ },
+ "nodeRestarts": 10
+}
+
+## oneRetire
+{
+ "afterOneMinute": {
+  "ok": 0,
+  "bad": 20,
+  "unanswered": 0,
+  "errs": {
+   "retired: ": 20
+  }
+ },
+ "afterRestart": {
+  "ok": 0,
+  "bad": 20,
+  "unanswered": 0,
+  "errs": {
+   "retired: ": 20
+  }
+ }
+}
+
+## forgedBorrow
+{
+ "minted": 100000,
+ "tokensTakenBy19ForgedMessages": 99896
+}
+
+## directoryFence
+{
+ "realLeader": "TicketSale/1/leader/eu/1",
+ "staleLeader": "TicketSale/1/leader/us-east/0",
+ "accepted": {
+  "ok": true
+ },
+ "routersNowSentTo": "TicketSale/1/leader/us-east/0"
+}
+
+## directoryDown
+{
+ "warmIsolate": {
+  "ok": 100,
+  "bad": 0,
+  "unanswered": 0,
+  "errs": {}
+ },
+ "newIsolate": {
+  "ok": 0,
+  "bad": 100,
+  "unanswered": 0,
+  "errs": {
+   "error: object not initialised, or its directory is unreachable": 100
+  }
+ }
+}
+
+## directoryLoad
+[
+ {
+  "isolates": 200,
+  "opsPerSecPerIsolate": 1,
+  "clientOpsPerSec": 200,
+  "directoryReqPerSec": 200,
+  "directoryCallsPerOp": 1
+ },
+ {
+  "isolates": 200,
+  "opsPerSecPerIsolate": 10,
+  "clientOpsPerSec": 2000,
+  "directoryReqPerSec": 680,
+  "directoryCallsPerOp": 0.34
+ },
+ {
+  "isolates": 500,
+  "opsPerSecPerIsolate": 10,
+  "clientOpsPerSec": 5000,
+  "directoryReqPerSec": 1700,
+  "directoryCallsPerOp": 0.34
+ },
+ {
+  "isolates": 1000,
+  "opsPerSecPerIsolate": 1,
+  "clientOpsPerSec": 1000,
+  "directoryReqPerSec": 1000,
+  "directoryCallsPerOp": 1
+ }
+]
+
+## unknownObject
+{
+ "nodesCreatedByLookingUp100ObjectsThatDoNotExist": 100
+}
+
+## hungSpawn
+{
+ "healthy": {
+  "copiesAfter20s": {
+   "us-east": 0,
+   "us-west": 0,
+   "eu": 1,
+   "asia": 0,
+   "sa": 0
+  },
+  "operatorMoveLeaderFinished": true
+ },
+ "asiaHangs": {
+  "copiesAfter20s": {
+   "us-east": 0,
+   "us-west": 0,
+   "eu": 0,
+   "asia": 0,
+   "sa": 0
+  },
+  "operatorMoveLeaderFinished": false
+ }
+}
+
+## tombstones
+{
+ "liveNodes": 2,
+ "deadNodesStillHoldingStorage": 22,
+ "liveKB": 193,
+ "deadKB": 606
+}
+
+## killSwitch
+{
+ "copiesBefore": 3,
+ "copiesAfter10s": 0,
+ "during": [
+  {
+   "ok": 1000,
+   "bad": 0,
+   "unanswered": 0,
+   "errs": {}
+  },
+  {
+   "ok": 1000,
+   "bad": 0,
+   "unanswered": 0,
+   "errs": {}
+  },
+  {
+   "ok": 1000,
+   "bad": 0,
+   "unanswered": 0,
+   "errs": {}
+  }
+ ],
+ "conserved": true
+}
+
+## idle
+{
+ "ticksPerIdleMinute": 1200,
+ "messages": 0,
+ "rows": 0,
+ "simNodes": 2
+}
+
+## warmCost
+[
+ {
+  "opsPerSec": 1.25,
+  "copies": 0,
+  "rpcPerSec": 1.5,
+  "rpcPerOp": 1.2,
+  "rowsPerSec": 0.5,
+  "rowsPerOp": 0.4
+ },
+ {
+  "opsPerSec": 30,
+  "copies": 0,
+  "rpcPerSec": 34.3,
+  "rpcPerOp": 1.14,
+  "rowsPerSec": 9,
+  "rowsPerOp": 0.3
+ },
+ {
+  "opsPerSec": 100,
+  "copies": 5,
+  "rpcPerSec": 144.7,
+  "rpcPerOp": 1.45,
+  "rowsPerSec": 58.7,
+  "rowsPerOp": 0.59
+ },
+ {
+  "opsPerSec": 1000,
+  "copies": 5,
+  "rpcPerSec": 1049.4,
+  "rpcPerOp": 1.05,
+  "rowsPerSec": 343.6,
+  "rowsPerOp": 0.34
+ }
+]
+
+## routerMemory
+{
+ "routers": 10,
+ "samplesEach": 199000,
+ "heapMBPerRouter": 18.2,
+ "usedAfterwards": 3.5
+}

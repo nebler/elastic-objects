@@ -1,0 +1,111 @@
+---
+title: The leader, and how it moves
+short: Leader and migration
+description: Exclusive methods still need one place and one order. This chapter covers that place, the leader, how it decides where to live, and the fenced handoff that moves it without ever having two leaders.
+order: 5
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Handoff from "../../components/viz/Handoff.astro";
+import Fencing from "../../components/viz/Fencing.astro";
+import Centroid from "../../components/viz/Centroid.astro";
+import MigrationChart from "../../components/viz/MigrationChart.astro";
+
+Reads and merges spread out. Exclusive methods cannot: they need a single total order, so they go to one
+**leader**. The leader is just a Durable Object playing a role. Everything a plain Durable Object guarantees, it
+guarantees: exclusive ops are linearizable, run one at a time and are numbered by `seq`.
+
+Two things make it more than a plain DO: it is the hub that copies gossip through, and it can **move**.
+
+## What the leader does
+
+- **Orders exclusive ops.** Each gets the next `seq`. Its *decision* needs that order; its *state change* is still a
+  lattice delta, which then gossips like any merge (runtime README: "An exclusive op returns `{ result, delta }`").
+- **Keeps the delta log.** It answers each copy's gossip with only what that copy has not seen, or with a full
+  snapshot if the copy is too far behind.
+- **Banks escrow tokens.** It holds the pool that copies borrow from (next chapter).
+- **Runs the control loop.** Every 250 ms it calls one pure function, `decide()`, that spawns copies where
+  demand is, retires them where it is not, and decides whether the leader itself should move.
+
+## Where should the leader live?
+
+The leader should sit where its exclusive work comes from. The policy minimizes the round-trip time weighted by
+exclusive demand: for each candidate region <em>c</em>, cost(<em>c</em>) = Σ demand<sub>r</sub> × RTT(<em>r</em>, <em>c</em>).
+Two guards keep it from flapping: it moves only when the best candidate saves at least **25%**, and at most once per
+**5 seconds**. This is a faithful copy of `runtime/src/core/policy.ts`; drag the demand and watch it decide.
+
+<Figure kind="model" title="The placement rule" source="runtime/src/core/policy.ts (decide), regions.ts (RTTs)">
+  <Centroid />
+  <Fragment slot="caption">
+    Only exclusive demand counts: exclusive calls plus escrow borrows, each borrow weighted by the tokens it
+    carries. Reads from a far region should spawn a copy there, not drag the leader away from its writers. The
+    simulation found that bug the hard way: with reads counted, the leader chased 20 reads/s to São Paulo and made
+    everyone else's exclusive ops slower (p99 191 → 125 ms after the fix). Try <em>alternate</em>: the
+    cooldown stops the leader from bouncing every 1.5 s.
+  </Fragment>
+</Figure>
+
+In the simulation's region-shift experiment, load moved from the US to Europe over five seconds. The leader
+moved us-east → EU once, at t = 16.0 s, with no flapping. Exclusive ops from EU went from **80 ms to 3 ms**, and the
+global exclusive median from 81 ms to 4 ms. The cost: the tail got slightly worse (p99 215 → 228 ms), because
+Asia and us-west were now farther away. The centroid optimizes the weighted mean, not the worst region.
+
+## The handoff
+
+A Durable Object cannot move. So "moving the leader" means creating a *new* Durable Object in the target region,
+transferring authority to it, and making sure the old one can never act as leader again. The runtime does it in
+four phases. Step through them.
+
+<Figure kind="illustrative" title="A fenced handoff, us-east → eu" source="runtime/src/core/leader.ts (handoff, prepare, activate)">
+  <Handoff />
+</Figure>
+
+The point of the **pre-copy** is that the big transfer happens while the leader is still serving. The pause only
+has to move what changed since. The Rust prototype measured exactly that difference:
+
+<Figure kind="measured" title="Pause while moving an object, by state size" source="experiments/elastic-prototype/RESULTS.md, experiment 3">
+  <MigrationChart />
+  <Fragment slot="caption">
+    One machine, threads in one process, a heavily loaded M4 Pro; network time is an estimate, not a measurement.
+    Stop-and-copy grows linearly with state (0.3–0.4 ms per MB in-process). Pre-copy stays near 0.2 ms up to
+    8 MiB because only the dirty keys, the pending queue (10,000 ops, about 230 KB) and the continuation move during
+    the pause. The 2–3 ms at 32–256 MiB are probably cache pressure and machine load.
+  </Fragment>
+</Figure>
+
+In the local Workers demo, a handoff us-east → eu paused exclusive ops for about **170 ms**: mostly one injected
+round trip for the catch-up message ([demo results](https://github.com/nebler/elastic-objects/blob/main/demo/RESULTS.md)).
+
+## Fencing: never two leaders
+
+The danger in any handoff is a moment where two objects both believe they are the leader, and both accept
+exclusive ops. The runtime closes that window three ways: the old leader **seals** itself before the new one is
+announced; a sealed leader only **forwards**; and the directory accepts a topology only if its
+**(epoch, version)** is newer than the one it has.
+
+<Figure kind="illustrative" title="Epochs and versions" source="runtime/src/core/directory.ts, leader.ts">
+  <Fencing />
+</Figure>
+
+The randomized test harness is what keeps this honest. It found one real bug during development: a
+client-forced handoff raced the leader's own control loop, two handoffs ran at once, and a copy registered on a
+sealed leader lost acknowledged sales. Control actions now run one at a time under a lock. The tests now check that
+**exclusive ops stay linearizable across 5 leader migrations with ops in flight**, replaying in `seq` order and also
+checking real-time order, on 20 random seeds by default (150 also passed).
+
+<Callout kind="honest">
+  The handoff is fenced inside the protocol, in memory. It does not survive a crash in the middle: node state lives
+  in Durable Object memory and only the directory's epoch is persisted. A crash-safe handoff needs durable phase
+  records, a seal that survives restart and, if the old leader is unreachable, stalling exclusive ops rather than
+  promoting on a timeout (<code>research/implementation.md</code> §2).
+</Callout>
+
+## Continuations: moving work to the leader
+
+One more trick lives here. If a request makes several *dependent* calls to the leader (read, decide, write), each
+call from far away pays a full round trip. Instead the router can ship the whole sequence to the leader and run it
+there in one trip. The simulation found that this wins once a request makes **two or more** dependent leader-bound
+calls: at 8 calls, p50 105 ms instead of 638 ms. At one call it is slightly worse (+2 ms). The runtime's
+`client.sequence(region, steps)` ships a list of steps only when at least two are leader-bound. The
+[Scaling](../scaling/#continuations) chapter has the chart.

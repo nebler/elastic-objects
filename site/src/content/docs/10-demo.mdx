@@ -1,0 +1,134 @@
+---
+title: The demo, a flash sale
+short: The demo
+description: The same crowd hits two backends at once, one ordinary Durable Object and one elastic object. This chapter covers how to run it, what the dashboard shows, and what the local benchmark measured.
+order: 10
+part: In practice
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Img from "../../components/ui/Img.astro";
+import DemoBenchChart from "../../components/viz/DemoBenchChart.astro";
+import Scenarios from "../../components/viz/Scenarios.astro";
+
+Everything in the earlier chapters comes together in one scenario: ten thousand fans, one concert, two backends.
+On the left an ordinary Durable Object; on the right the `TicketSale` elastic object, built on the runtime. Both see
+identical load, operation for operation.
+
+<Figure kind="illustrative" title="The dashboard" source="demo/dashboard/screenshot.png">
+  <Img src="img/dashboard.png" alt="Flash-sale dashboard: a plain Durable Object overloaded at 58% errors on the left, an elastic object with nine copies and its leader in eu, healthy, on the right" />
+  <Fragment slot="caption">
+    Each pane shows tickets remaining, an <em>oversold</em> counter, served ops/s, errors, p99, copies and leader
+    region, a world map with copies (rings), the leader (gold marker), escrow shares (brown bars) and borrow arcs,
+    and 60 s of throughput and p99. The screenshot does not record which backend produced it; at thousands of ops/s
+    it is consistent with the load generator's mock backend (<code>demo/load/mock-server.ts</code>), since a local
+    <code>wrangler dev</code> tops out near 600 req/s. The measured numbers are in the benchmark below.
+  </Fragment>
+</Figure>
+
+## The pieces
+
+- **`demo/worker/`**: a Cloudflare Worker that implements the API contract (`demo/CONTRACT.md`).
+  `/api/plain/*` is one ordinary Durable Object in us-east; `/api/elastic/*` is the elastic object.
+- **`demo/dashboard/`**: the live dashboard (Vite, vanilla TypeScript, no runtime dependencies), served by the Worker.
+- **`demo/load/`**: the load generator, with scenarios and a control server the dashboard's buttons talk to.
+
+Everything runs locally. The five regions are simulated by injecting latency between them (us-east ↔ eu 80 ms,
+↔ asia 150 ms, ↔ sa 120 ms, same region 2 ms).
+
+## Run it
+
+```sh
+cd runtime && npm install && cd ..           # the runtime (tests: npm test)
+cd demo/worker && npm install
+npm run dev                                  # wrangler dev on http://localhost:8787
+```
+
+Then try the API by hand:
+
+```sh
+B=http://localhost:8787/api
+curl -XPOST $B/elastic/reset -d '{"tickets":1000}'
+curl -XPOST $B/elastic/buy   -d '{"region":"asia","userId":"u1"}'   # {"ok":true,"ticketId":...}
+curl -XPOST $B/elastic/join  -d '{"region":"eu","userId":"u1"}'
+curl "$B/elastic/stock?region=sa"                                  # {"remaining":999,"stalenessMs":...}
+curl $B/elastic/stats; curl $B/elastic/audit
+curl -XPOST $B/elastic/move -d '{"region":"eu"}'                    # force a leader handoff
+curl $B/blood                                                      # Blood wasm kernel self-test
+```
+
+Swap `elastic` for `plain` for the baseline. The knobs live in `demo/worker/wrangler.jsonc`:
+
+| var | default | meaning |
+|---|---|---|
+| `LATENCY_SCALE` | 1 | multiplies the injected RTTs |
+| `CPU_MS_PER_OP` | 5 | virtual CPU per op, in both modes; 5 scales the ~1k req/s DO limit down to 200 ops/s so plain saturates before the laptop does |
+| `MAX_QUEUE_MS` | 250 | an object answers `overloaded` beyond this much queued work |
+| `MAX_INFLIGHT` | 300 | per mode, the Worker sheds beyond this many in-flight requests (host protection) |
+| `GOSSIP_MS` | 50 | copy ↔ leader gossip interval while busy |
+| `HOME_REGION` | us-east | plain DO, directory and first leader |
+
+## The dashboard's scenarios
+
+<Figure kind="real" title="Load generator scenarios" source="demo/load/README.md">
+  <Scenarios />
+  <Fragment slot="caption">
+    A fourth, <code>sellout</code>, resets to 10,000 tickets and sends a buy-heavy mix (50/20/30) at 4,000 ops/s until
+    both sides report sold out; then <em>Audit</em> lights up. Against <code>wrangler dev</code>, run with a low
+    <code>SCALE</code> (0.02–0.05): local workerd timed out at about 200 ops/s per mode at full rates.
+  </Fragment>
+</Figure>
+
+## What the benchmark measured
+
+`node scripts/bench.mjs --rates … --secs 10 --warmup 5`: open-loop load, 80% stock, 15% join, 5% buy, clients
+weighted us-east .35, eu .30, us-west .15, asia .15, sa .05. Latency is measured at the client and includes the
+injected RTT. Machine: an M4 Pro shared with other agents' workloads (load average 5–27).
+
+<Figure kind="measured" title="Served requests versus offered load" source="demo/RESULTS.md">
+  <DemoBenchChart which="ok" />
+  <Fragment slot="caption">
+    Plain saturates exactly at its modelled 200 ops/s and sheds the rest as <code>overloaded</code>: 50% errors at 400,
+    61% at 600. Elastic served everything up to 600/s with 0% errors, where the local host (one workerd thread and the
+    HTTP stack, 550–675 req/s even for a trivial route) becomes the limit for both.
+  </Fragment>
+</Figure>
+
+<Figure kind="measured" title="Median latency versus offered load" source="demo/RESULTS.md">
+  <DemoBenchChart which="p50" />
+  <Fragment slot="caption">
+    Below capacity, plain is round-trip-bound: p50 about 100 ms, because most clients are far from us-east. Elastic
+    serves reads, joins and buys in-region: p50 15–20 ms, which is 2 ms of RTT plus the virtual-CPU queue. At 600/s
+    both are queueing in front of the Worker. One elastic run at 200/s during a load spike showed a 19 s p50; it did
+    not reproduce in three later runs.
+  </Fragment>
+</Figure>
+
+| mode | offered/s | ok/s | errors | p50 ms | p99 ms | copies |
+|---|---|---|---|---|---|---|
+| plain | 200 | 200 | 0% | 113 | 206 | 1 |
+| elastic | 200 | 200 | 0% | **15** | **38** | 5 |
+| plain | 400 | 200 | **50% overloaded** | 397 | 511 | 1 |
+| elastic | 400 | **400** | **0%** | 118 | 1,129 | 7 |
+
+<small>Excerpt of `demo/RESULTS.md`. Every run audited `oversold: 0`, `duplicateTickets: 0`, `conserved: true`.</small>
+
+Handoffs seen locally paused exclusive ops for about 170 ms (us-east → eu), mostly one RTT for the catch-up message.
+
+## What the benchmark found and fixed
+
+1. **Per-op timers.** With a few hundred pending timers, workerd fired a 5 ms timer 800 ms late. Every DO now uses
+   one coalescing timer; the callee sleeps both legs of injected latency; node ticks use in-memory timers instead of
+   a 50 ms alarm (a storage write per tick).
+2. **The bench client.** Node's `fetch` opened a socket per in-flight request and ran into port exhaustion, which
+   looked like server latency. It now uses a bounded keep-alive pool.
+3. **Concurrent resets** could share an epoch and mint twice. Resets are now serialized, `init` is idempotent, and
+   the epoch is persisted.
+
+<Callout kind="honest">
+  Locally the Worker and every Durable Object share <strong>one workerd thread</strong>. The elastic copies' extra
+  capacity comes from the runtime's <em>virtual CPU</em> model (<code>runtime/src/core/cpu.ts</code>), not from real
+  parallelism, and the injected latency stands in for real regions. What the demo proves is that the protocol runs end
+  to end on the real Workers runtime with real Durable Objects, RPC and alarms, and stays correct. It does not prove
+  deployed throughput.
+</Callout>

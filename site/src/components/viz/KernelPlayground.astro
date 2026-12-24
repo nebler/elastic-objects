@@ -1,0 +1,72 @@
+---
+/** Call the real Blood module's exports from this page. */
+---
+<div class="kp" data-kernel>
+  <div class="status" data-o="status">loading blood/ticket_sale.wasm…</div>
+  <div class="fns">
+    <div class="fn">
+      <code>ts_stock(total, sold)</code>
+      <div class="in"><label>total <input type="number" value="1000" min="0" data-a="stock-total" /></label><label>sold <input type="number" value="188" min="0" data-a="stock-sold" /></label></div>
+      <div class="out">→ <b data-r="stock">…</b> <span>tickets left</span></div>
+    </div>
+    <div class="fn">
+      <code>ts_can_spend(share, want)</code>
+      <div class="in"><label>share <input type="number" value="3" min="0" data-a="spend-share" /></label><label>want <input type="number" value="1" min="0" data-a="spend-want" /></label></div>
+      <div class="out">→ <b data-r="spend">…</b> <span data-r="spend-t"></span></div>
+    </div>
+    <div class="fn">
+      <code>ts_grant(pool, want)</code>
+      <div class="in"><label>pool <input type="number" value="9" min="0" data-a="grant-pool" /></label><label>want <input type="number" value="8" min="0" data-a="grant-want" /></label></div>
+      <div class="out">→ <b data-r="grant">…</b> <span>tokens granted (≤ half the pool)</span></div>
+    </div>
+    <div class="fn">
+      <code>ts_borrow_size(rate‰/s, horizon_ms, min_chunk, need)</code>
+      <div class="in"><label>rate (milli-ops/s) <input type="number" value="12000" min="0" data-a="b-rate" /></label><label>horizon <input type="number" value="1000" min="0" data-a="b-h" /></label><label>min <input type="number" value="4" min="0" data-a="b-min" /></label><label>need <input type="number" value="1" min="0" data-a="b-need" /></label></div>
+      <div class="out">→ <b data-r="borrow">…</b> <span>tokens to ask for</span></div>
+    </div>
+    <div class="fn">
+      <code>ts_selftest()</code>
+      <div class="out">→ <b data-r="self">…</b> <span data-r="self-t"></span></div>
+    </div>
+  </div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  import { loadKernel } from "../../lib/blood";
+  mount("[data-kernel]", async (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
+    const v = (k: string) => BigInt(Math.max(0, Math.floor(Number(($(`[data-a="${k}"]`) as HTMLInputElement).value) || 0)));
+    try {
+      const { k, bytes, exports, imports } = await loadKernel();
+      $('[data-o="status"]').innerHTML = `Loaded <code>ticket_sale.wasm</code>: ${bytes.toLocaleString("en-US")} bytes, ${imports} imports, exports ${exports.filter((e) => e.startsWith("ts_")).map((e) => `<code>${e}</code>`).join(" ")}. Every result below is computed by it.`;
+      const run = () => {
+        $('[data-r="stock"]').textContent = String(k.ts_stock(v("stock-total"), v("stock-sold")));
+        const cs = k.ts_can_spend(v("spend-share"), v("spend-want"));
+        $('[data-r="spend"]').textContent = String(cs);
+        $('[data-r="spend-t"]').textContent = cs === 1 ? "buy can proceed locally" : "borrow first";
+        $('[data-r="grant"]').textContent = String(k.ts_grant(v("grant-pool"), v("grant-want")));
+        $('[data-r="borrow"]').textContent = String(k.ts_borrow_size(v("b-rate"), v("b-h"), v("b-min"), v("b-need")));
+        const st = k.ts_selftest();
+        $('[data-r="self"]').textContent = String(st);
+        $('[data-r="self-t"]').textContent = st === 1 ? "lattice laws hold on the sample states" : "self-test failed";
+      };
+      root.querySelectorAll("input").forEach((i) => i.addEventListener("input", run));
+      run();
+    } catch (e) {
+      $('[data-o="status"]').textContent = `Could not load the module (${String(e)}).`;
+    }
+  });
+</script>
+<style>
+  .status { font-family: var(--sans); font-size: 0.76rem; color: var(--yellow); margin-bottom: 0.8em; line-height: 1.5; }
+  .status :global(code) { font-size: 0.9em; }
+  .fns { display: grid; gap: 0.5em; }
+  .fn { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 0.8em; align-items: center; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.5em 0.8em; font-family: var(--sans); font-size: 0.76rem; }
+  .fn code { font-size: 0.78rem; color: var(--blue); background: none; border: 0; padding: 0; }
+  .in { display: flex; flex-wrap: wrap; gap: 0.4em 0.8em; color: var(--dim); }
+  .in input { width: 5.5em; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 5px; padding: 0.15em 0.4em; font-family: var(--mono); font-size: 0.76rem; }
+  .out { color: var(--dim); }
+  .out b { font-family: var(--serif); font-size: 1.2rem; color: var(--green); font-weight: 500; margin: 0 0.2em; }
+  .fn:last-child { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.2fr); }
+  @media (max-width: 760px) { .fn, .fn:last-child { grid-template-columns: 1fr; } }
+</style>

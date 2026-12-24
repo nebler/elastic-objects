@@ -1,0 +1,36 @@
+---
+/** The runtime's defaults, imported from runtime/src/core/node.ts at build time. */
+import { CONFIG } from "../../data/results";
+const doc: Record<string, string> = {
+  home: "region of the directory and of the first leader",
+  gossipMs: "how often copies gossip deltas with the leader while busy",
+  idleGossipMs: "with nothing to send, copies only heartbeat this often",
+  controlMs: "how often the leader runs the spawn / retire / move policy",
+  maxStalenessMs: "reads older than this force a sync with the leader first",
+  cpuMs: "virtual CPU per op by class, in ms (1 ms ≈ the ~1k req/s DO limit)",
+  maxQueueMs: "an object answers overloaded once it has this much queued work",
+  maxPendingDeltas: "a copy refuses merges once this many deltas wait to be gossiped",
+  spawnOpsPerSec: "a region gets a copy once its own clients send this many ops/s",
+  retireAfterMs: "…and loses its last copy after demand stays below half that for this long",
+  scaleUpUtil: "add a copy in a region when its copies are busier than this",
+  scaleDownUtil: "remove a copy when they are less busy than this",
+  maxCopiesPerRegion: "upper bound on copies per region",
+  leaderMoveGain: "move the leader only if weighted RTT drops by this fraction…",
+  leaderCooldownMs: "…and no sooner than this after the last move…",
+  leaderMinOpsPerSec: "…and only with at least this many exclusive ops/s",
+  topologyTtlMs: "how long routers cache the topology",
+  escrow: "minChunk: smallest borrow · horizonMs: borrow this much demand · lowWaterMs: borrow ahead below this · exhaustedBackoffMs: say sold out this long",
+  locationHints: "use DO location hints (production only)",
+};
+const show = (v: unknown) => (typeof v === "object" ? JSON.stringify(v).replace(/"/g, "").replace(/,/g, ", ").replace(/:/g, ": ") : String(v));
+---
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>option</th><th>default</th><th>meaning</th></tr></thead>
+    <tbody>
+      {Object.entries(CONFIG).map(([k, v]) => (
+        <tr><td><code>{k}</code></td><td class="mono" style="font-size:0.72rem">{show(v)}</td><td>{doc[k] ?? ""}</td></tr>
+      ))}
+    </tbody>
+  </table>
+</div>

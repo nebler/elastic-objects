@@ -1,0 +1,59 @@
+---
+/**
+ * The leader's grant rule, computed by the real Blood kernel in your browser:
+ * `ts_grant(pool, want)` from blood/ticket_sale.blood, compiled to wasm32.
+ * Repeated borrows of the same size drain the pool by at most half each time.
+ */
+---
+<div data-grant>
+  <svg class="viz" viewBox="0 0 860 220" aria-label="Successive grants from a shrinking pool">
+    <g class="bars" transform="translate(50 20)"></g>
+    <text x="50" y="214" class="t-dim" font-size="11">borrow number →</text>
+  </svg>
+  <div class="controls">
+    <label class="ctl">pool <b data-o="pool">100</b><input type="range" min="1" max="200" value="100" data-pool aria-label="Pool size" /></label>
+    <label class="ctl">each copy asks for <b data-o="want">40</b><input type="range" min="1" max="100" value="40" data-want aria-label="Request size" /></label>
+  </div>
+  <p class="src" data-o="src">loading the Blood kernel…</p>
+</div>
+<script>
+  import { mount, svgEl } from "../../lib/viz";
+  import { loadKernel, grantJs } from "../../lib/blood";
+  mount("[data-grant]", async (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
+    const g = root.querySelector(".bars")!;
+    let grant = grantJs;
+    try {
+      const { k, bytes } = await loadKernel();
+      grant = (p, w) => Number(k.ts_grant(BigInt(p), BigInt(w)));
+      $('[data-o="src"]').textContent = `Each bar is a real call to ts_grant in blood/ticket_sale.wasm (${bytes.toLocaleString("en-US")} bytes), running in this page.`;
+    } catch {
+      $('[data-o="src"]').textContent = "Could not load the wasm module; showing the same rule computed in JavaScript.";
+    }
+    const poolIn = root.querySelector<HTMLInputElement>("[data-pool]")!, wantIn = root.querySelector<HTMLInputElement>("[data-want]")!;
+    function draw() {
+      const want = Number(wantIn.value);
+      let pool = Number(poolIn.value);
+      $('[data-o="pool"]').textContent = String(pool); $('[data-o="want"]').textContent = String(want);
+      const grants: [number, number][] = [];
+      while (pool > 0 && grants.length < 24) { const gv = grant(pool, want); grants.push([gv, pool]); pool -= gv; }
+      g.innerHTML = "";
+      const max = Math.max(...grants.map(([, p]) => p), 1);
+      const bw = Math.min(60, 780 / Math.max(1, grants.length));
+      grants.forEach(([gv, p], i) => {
+        const h = (p / max) * 160, hg = (gv / max) * 160;
+        svgEl("rect", { x: i * bw, y: 170 - h, width: bw - 6, height: h, fill: "#131a28", stroke: "#c69c6d", "stroke-width": 1, rx: 2 }, g);
+        svgEl("rect", { x: i * bw, y: 170 - hg, width: bw - 6, height: hg, fill: "#c69c6d", "fill-opacity": 0.85, rx: 2 }, g);
+        const t = svgEl("text", { x: i * bw + (bw - 6) / 2, y: 170 - h - 5, "text-anchor": "middle", "font-size": 10, fill: "#dfe3ea" }, g);
+        t.textContent = String(gv);
+      });
+      const leg = svgEl("text", { x: 780, y: 0, "text-anchor": "end", "font-size": 11, fill: "#8891a5" }, g);
+      leg.textContent = "outline: pool before the borrow · filled: granted";
+    }
+    poolIn.addEventListener("input", draw); wantIn.addEventListener("input", draw);
+    draw();
+  });
+</script>
+<style>
+  .src { font-family: var(--sans); font-size: 0.74rem; color: var(--yellow); margin: 0.6em 0 0; }
+</style>

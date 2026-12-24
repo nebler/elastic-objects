@@ -1,0 +1,15 @@
+---
+import LineChart from "../chart/LineChart.astro";
+import { speedup } from "../../data/results";
+const colors = ["#58c4dd", "#83c167", "#3a9ab3", "#e8c468", "#fc6255"];
+---
+<LineChart
+  x={{ domain: [0.6, 8.4], ticks: [1, 2, 4, 8], label: "replica threads N (plus 1 leader thread)", format: (v) => `${v}` }}
+  y={{ domain: [0, 9], ticks: [0, 1, 2, 4, 6, 8], label: "speedup over one thread", format: (v) => `${v}×` }}
+  series={[
+    ...speedup.rows.map((r, i) => ({ name: `R/M/X ${r.mix}`, color: colors[i], points: speedup.N.map((n, j) => [n, r.elastic[j]] as [number, number]), markers: true })),
+    { name: "key-split N=8 (≈1.75×)", color: "#8891a5", points: [[1, 1.75], [8, 1.75]] as [number, number][], dash: "4 5", width: 1.4 },
+  ]}
+  unit="×"
+  height={340}
+/>

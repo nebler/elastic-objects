@@ -1,0 +1,105 @@
+---
+title: Prior art, and what is actually new
+short: Prior art
+description: Almost every piece of this design exists somewhere. This chapter maps who does what for one hot identity, and states the narrower claim that survives the comparison.
+order: 9
+part: Context
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import NoveltyMatrix from "../../components/viz/NoveltyMatrix.astro";
+import SplitSpectrum from "../../components/viz/SplitSpectrum.astro";
+
+The honest starting point, from the project's own landscape review (`research/landscape.md`):
+
+> **The broad novelty claim fails.** Akka's Java SDK already uses a compile-time return type to route read-only
+> methods to regional replicas. A call to a primary-only method can move that entity's primary to the caller's
+> region. Anna automatically replicates hot keys. Multi-Record Values automatically split and consolidate one
+> contended quantity while preserving a lower bound. Shopify put a different form of parallel inventory reservation
+> into production.
+
+So the question is not whether these ideas are new. It is which combination is, and whether that combination
+survives failures.
+
+## Three ways to split a hot thing
+
+<Figure kind="illustrative" title="Keyspace, key, or method">
+  <SplitSpectrum />
+</Figure>
+
+## Who does what, for one identity
+
+The test is one concert, one document or one SKU whose ID never changes. Click a cell for the evidence.
+
+<Figure kind="illustrative" title="Five behaviours, ten systems" source="research/landscape.md (System comparison, closest matches)">
+  <NoveltyMatrix />
+  <Fragment slot="caption">
+    A summary of the landscape review's table, simplified to five columns. “Configured” means copies can serve the
+    same identity, but someone chose the replica set in advance. The review did not deploy or benchmark these
+    systems; it reports documented behaviour, papers and source code.
+  </Fragment>
+</Figure>
+
+## The closest relatives
+
+**Akka** is the closest. In the event-sourced entity SDK, returning `ReadOnlyEffect<T>` rules out persisting at
+compile time and lets reads go to replicas. In request-region mode, a primary-bound call moves the primary after
+catching up. That is two of the three routes, already shipped. What the review could not find: mixing write modes
+*per method* on one entity, and resizing the replica set by demand. Akka's primary also moves on each remote call,
+where this design moves only on sustained exclusive demand with a gain threshold and a cooldown.
+
+**Anna and Hydro** supply the theory. Anna is a lattice key-value store that scales hot keys by selective
+replication; its 2019 autoscaling paper adapts replication to load. CALM (Hellerstein and Alvaro) says monotone
+programs need no coordination, and Hydro builds a compiler and runtime around a semilattice IR. The gap: Hydro
+targets a dataflow language inside Rust, not the ordinary methods of an actor, and no runtime that resizes an actor's
+serving set was found.
+
+**CRDTs** make replicated state mergeable, and the runtime's state is built from them (G-counters, grow-only maps).
+Production CRDTs are libraries: you opt into the type and lose invariants that need coordination, unless you add
+something like bounded counters (Balegas et al.; AntidoteDB's implementation).
+
+**Orleans** adds activations for busy *stateless* workers, has replicated journaled grains, and migrates whole
+activations. Three distinct mechanisms; the review could not verify one automatic policy that turns a busy stateful
+grain into a geo-replicated set and back.
+
+**Calvin** fixes a global order with a sequencer, so deterministic replicas agree without two-phase commit. The
+leader's `seq` is the same idea at the scale of one object. Ordering is still coordination.
+
+**Shopify's inventory reservations** are the strongest production evidence for the escrow idea: after contention on
+a quantity row, Shopify moved to a pool of up to 1,000 unit rows per item and location, claimed with
+`SKIP LOCKED` and replenished by a ledger. A pool resembles pre-allocated rights; it lives in one database rather
+than in independent geographic writers.
+
+## What survives
+
+<Callout kind="key">
+  The defensible hypothesis, in the review's words: <strong>one checked interface and a runtime protocol for changing
+  the number of writers safely.</strong> No shipped general-purpose actor API was found that combines, on one
+  identity, regional reads, concurrent mergeable writes, a movable exclusive writer, and automatic addition and
+  retirement of serving replicas as demand changes. That combination is the claim. It is also more than this
+  repository demonstrates under failure.
+</Callout>
+
+The review lists four things that would make the claim real:
+
+1. **A consistency contract per method.** A local snapshot with a declared freshness bound and a fallback when the
+   bound expires; a minimum version for read-your-writes.
+2. **A precise exclusive boundary.** If `closeSale()` returns while a copy can still sell, a single exclusive writer
+   has not enforced closure. Which deltas must be visible, and how are outstanding permissions revoked?
+3. **Compiler evidence separated from programmer obligations.** Blood's services can restrict a write capability, but
+   a service list cannot prove that a join is associative, commutative and idempotent. Two increments commute while
+   two retries of the same increment still double count.
+4. **Benchmarks against the closest baselines,** with the key held constant: one fixed actor, Akka-style regional
+   reads with primary movement, fixed active-active replicas, and MRV or Shopify-style reservations; under load
+   shifts, a cut link during borrowing, a duplicated payment callback and a replica retired with delayed updates.
+   A safe refusal and an incorrect sale are different outcomes.
+
+None of the four is done. The runtime has a per-method contract and reports staleness, and its tests cover
+reordering and leader moves, but not crashes, partitions or the baselines above.
+
+## Who could ship this first
+
+The review's judgement, with no private roadmap information: **Akka** has the closest API; **Cloudflare** already runs
+regional replicas for D1 on Durable Object infrastructure and owns routing and placement; **Orleans** has most of the
+mechanisms; **Restate** and **Rivet** have the keyed APIs; and a database vendor may solve inventory without offering
+actors at all. "Regional read speed alone would reproduce an existing feature."

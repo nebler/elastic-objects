@@ -1,0 +1,101 @@
+---
+/**
+ * Two operations, applied in both orders. If both paths land on the same
+ * state, the operations commute and copies may apply them in any order.
+ * The bottom row asks the second question: what if a message is replayed?
+ */
+const pairs = [
+  { id: "add", label: "+3 and +5", s: 10, a: "+3", b: "+5" },
+  { id: "set", label: "set 5 and ×2", s: 10, a: "set 5", b: "×2" },
+  { id: "max", label: "max 7 and max 4", s: 3, a: "max 7", b: "max 4" },
+];
+---
+<div data-commute data-pairs={JSON.stringify(pairs)}>
+  <div class="controls" style="margin:0 0 .6em">
+    <div class="seg" role="group" aria-label="Operation pair">
+      {pairs.map((p, i) => <button type="button" data-pair={p.id} aria-pressed={i === 0 ? "true" : "false"}>{p.label}</button>)}
+    </div>
+  </div>
+  <svg class="viz" viewBox="0 0 860 300" aria-label="Commutativity diamond">
+    <path class="pa" d="M 120 130 C 220 40, 330 40, 430 60 C 540 80, 640 100, 730 130" fill="none" stroke="#58c4dd" stroke-width="2" pathLength="1" />
+    <path class="pb" d="M 120 130 C 220 220, 330 220, 430 200 C 540 180, 640 160, 730 130" fill="none" stroke="#a48fd1" stroke-width="2" pathLength="1" />
+    <circle cx="120" cy="130" r="26" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+    <text class="s0 t-serif" x="120" y="138" text-anchor="middle" font-size="22" fill="#dfe3ea">10</text>
+    <text x="120" y="180" text-anchor="middle" class="t-dim" font-size="11">start</text>
+    <g class="mid">
+      <circle cx="430" cy="60" r="22" fill="#1a2233" stroke="#58c4dd" />
+      <text class="ma t-serif" x="430" y="67" text-anchor="middle" font-size="18" fill="#dfe3ea"></text>
+      <circle cx="430" cy="200" r="22" fill="#1a2233" stroke="#a48fd1" />
+      <text class="mb t-serif" x="430" y="207" text-anchor="middle" font-size="18" fill="#dfe3ea"></text>
+    </g>
+    <text class="la1" x="260" y="44" text-anchor="middle" font-size="13" fill="#58c4dd"></text>
+    <text class="la2" x="600" y="70" text-anchor="middle" font-size="13" fill="#58c4dd"></text>
+    <text class="lb1" x="260" y="232" text-anchor="middle" font-size="13" fill="#a48fd1"></text>
+    <text class="lb2" x="600" y="200" text-anchor="middle" font-size="13" fill="#a48fd1"></text>
+    <g class="end">
+      <circle class="e1" cx="745" cy="130" r="26" fill="#1a2233" stroke-width="2" />
+      <text class="ea t-serif" x="745" y="138" text-anchor="middle" font-size="22"></text>
+      <text class="verdict" x="745" y="186" text-anchor="middle" font-size="13"></text>
+      <text class="ebt t-serif" x="800" y="138" font-size="16"></text>
+    </g>
+    <g transform="translate(120 262)">
+      <text x="0" y="0" class="t-dim" font-size="12">replayed message, applied twice:</text>
+      <text class="idem" x="230" y="0" font-size="13"></text>
+    </g>
+  </svg>
+</div>
+<script>
+  import { mount, tween } from "../../lib/viz";
+  const FNS: Record<string, [(x: number) => number, (x: number) => number]> = {
+    add: [(x) => x + 3, (x) => x + 5],
+    set: [() => 5, (x) => x * 2],
+    max: [(x) => Math.max(x, 7), (x) => Math.max(x, 4)],
+  };
+  mount("[data-commute]", (root) => {
+    const pairs = JSON.parse(root.dataset.pairs!) as { id: string; s: number; a: string; b: string }[];
+    const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+    const pa = $<SVGPathElement>(".pa"), pb = $<SVGPathElement>(".pb");
+    let token = 0;
+    async function show(id: string) {
+      const my = ++token;
+      const p = pairs.find((x) => x.id === id)!;
+      const [fa, fb] = FNS[p.id]!;
+      const A = fa(p.s), B = fb(p.s), AB = fb(A), BA = fa(B);
+      $(".s0").textContent = String(p.s);
+      $(".la1").textContent = p.a; $(".la2").textContent = p.b;
+      $(".lb1").textContent = p.b; $(".lb2").textContent = p.a;
+      $(".ma").textContent = String(A); $(".mb").textContent = String(B);
+      for (const e of [".mid", ".end", ".la2", ".lb2"]) ($(e) as SVGElement).style.opacity = "0";
+      pa.style.strokeDasharray = "1"; pb.style.strokeDasharray = "1";
+      pa.style.strokeDashoffset = "1"; pb.style.strokeDashoffset = "1";
+      await tween(1100, (t) => { pa.style.strokeDashoffset = String(1 - t * 0.5); pb.style.strokeDashoffset = String(1 - t * 0.5); });
+      if (my !== token) return;
+      for (const e of [".mid", ".la2", ".lb2"]) ($(e) as SVGElement).style.opacity = "1";
+      await tween(1100, (t) => { pa.style.strokeDashoffset = String(0.5 - t * 0.5); pb.style.strokeDashoffset = String(0.5 - t * 0.5); });
+      if (my !== token) return;
+      const same = AB === BA;
+      $(".ea").textContent = same ? String(AB) : `${AB}`;
+      $(".ea").setAttribute("fill", same ? "#83c167" : "#58c4dd");
+      $(".ebt").textContent = same ? "" : `≠ ${BA}`;
+      $(".ebt").setAttribute("fill", "#a48fd1");
+      $(".e1").setAttribute("stroke", same ? "#83c167" : "#fc6255");
+      $(".verdict").textContent = same ? "same state: they commute" : "different states: order matters";
+      $(".verdict").setAttribute("fill", same ? "#83c167" : "#fc6255");
+      ($(".end") as SVGElement).style.opacity = "1";
+      const twice = fa(fa(p.s));
+      const idem = twice === A;
+      $(".idem").textContent = `${p.a} twice on ${p.s} → ${twice}  (once → ${A})  ${idem ? "idempotent: harmless" : "not idempotent: a replay double counts"}`;
+      $(".idem").setAttribute("fill", idem ? "#83c167" : "#e8c468");
+    }
+    root.querySelectorAll<HTMLButtonElement>("[data-pair]").forEach((b) =>
+      b.addEventListener("click", () => {
+        root.querySelectorAll("[data-pair]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        show(b.dataset.pair!);
+      }),
+    );
+    show("add");
+  });
+</script>
+<style>
+  .mid, .end, .la2, .lb2 { transition: opacity 700ms var(--ease); }
+</style>

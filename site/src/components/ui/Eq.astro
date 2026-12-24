@@ -1,0 +1,21 @@
+---
+/** A display formula, typeset in the serif with italic variables. */
+interface Props { label?: string }
+const { label } = Astro.props;
+---
+<div class="eq"><span class="body"><slot /></span>{label && <span class="lbl">{label}</span>}</div>
+<style>
+  .eq {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 2em;
+    margin: 1.6em 0;
+    font-family: var(--serif);
+    font-size: 1.3rem;
+    color: #f1f3f7;
+  }
+  .eq :global(var) { font-style: italic; color: var(--blue); }
+  .eq :global(.k) { color: var(--tan); }
+  .lbl { font-family: var(--sans); font-size: 0.7rem; color: var(--muted); }
+</style>

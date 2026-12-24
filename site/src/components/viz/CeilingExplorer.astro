@@ -1,0 +1,99 @@
+---
+/**
+ * The ceiling formula against the simulation. Curves: 1000/x (elastic, the
+ * leader does 1,000 exclusive ops/s) and 3300/x (with group commit, where only
+ * the 0.3 ms logic share of each exclusive op is paid per op). Points: the
+ * simulation's measured ceilings for the mixes that contain exclusive ops.
+ */
+import { ceiling } from "../../data/results";
+---
+<div data-ceil data-sim={JSON.stringify(ceiling)}>
+  <svg class="viz" viewBox="0 0 860 330" aria-label="Ceiling versus exclusive fraction">
+    <g class="grid"></g>
+    <path class="cC" fill="none" stroke="#58c4dd" stroke-width="2.4" />
+    <path class="cE" fill="none" stroke="#a48fd1" stroke-width="2" stroke-dasharray="6 5" />
+    <line class="cA" stroke="#c69c6d" stroke-width="1.6" stroke-dasharray="3 4" />
+    <g class="pts"></g>
+    <line class="cur" stroke="#e8c468" stroke-width="1.5" />
+    <circle class="curC" r="6" fill="#58c4dd" />
+    <circle class="curE" r="5" fill="#a48fd1" />
+    <g class="legend" transform="translate(80 18)">
+      <line x2="22" stroke="#58c4dd" stroke-width="2.4" /><text x="28" y="4" font-size="11.5">elastic: 1,000 ÷ x</text>
+      <line x1="170" x2="192" stroke="#a48fd1" stroke-width="2" stroke-dasharray="6 5" /><text x="198" y="4" font-size="11.5">with batching: 3,300 ÷ x</text>
+      <line x1="370" x2="392" stroke="#c69c6d" stroke-width="1.6" stroke-dasharray="3 4" /><text x="398" y="4" font-size="11.5">one DO ≈ 1k–4k</text>
+      <circle cx="530" r="4.5" fill="#0f1420" stroke="#58c4dd" stroke-width="2" /><circle cx="546" r="4.5" fill="#0f1420" stroke="#a48fd1" stroke-width="2" />
+      <text x="556" y="4" font-size="11.5">simulated ceilings</text>
+    </g>
+  </svg>
+  <div class="controls">
+    <label class="ctl">exclusive fraction x <b><span data-o="x">5</span>%</b>
+      <input type="range" min="0" max="100" step="1" value="35" data-x aria-label="Exclusive fraction" />
+    </label>
+  </div>
+  <div class="readout">
+    <div class="blue"><span>elastic ceiling</span><b data-o="c">20,000</b><i>ops/s (formula)</i></div>
+    <div><span>with batching</span><b data-o="e">66,000</b><i>ops/s (formula)</i></div>
+    <div class="tan"><span>nearest simulated mix</span><b data-o="sim">—</b><i data-o="simn"></i></div>
+    <div><span>copies needed at ~1k/s each</span><b data-o="n">19</b><i>for the non-exclusive part</i></div>
+  </div>
+</div>
+<script>
+  import { mount, svgEl, fmt } from "../../lib/viz";
+  mount("[data-ceil]", (root) => {
+    const sim = JSON.parse(root.dataset.sim!) as { mixes: string[]; x: number[]; A: number[]; C: number[]; E: number[] };
+    const $ = (s: string) => root.querySelector(s)!;
+    const W0 = 70, W1 = 840, H0 = 290, H1 = 40;
+    const lx = (x: number) => W0 + ((Math.log10(x) - Math.log10(0.01)) / (0 - Math.log10(0.01))) * (W1 - W0);
+    const ly = (y: number) => H0 - ((Math.log10(y) - Math.log10(300)) / (Math.log10(150000) - Math.log10(300))) * (H0 - H1);
+    const grid = $(".grid");
+    for (const v of [1000, 3000, 10000, 30000, 100000]) {
+      svgEl("line", { x1: W0, x2: W1, y1: ly(v), y2: ly(v), stroke: "#273145" }, grid);
+      svgEl("text", { x: W0 - 8, y: ly(v) + 4, "text-anchor": "end", "font-size": 11, class: "t-dim" }, grid).textContent = v >= 1000 ? `${v / 1000}k` : String(v);
+    }
+    for (const v of [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1]) {
+      svgEl("text", { x: lx(v), y: H0 + 18, "text-anchor": "middle", "font-size": 11, class: "t-dim" }, grid).textContent = `${v * 100}%`;
+    }
+    svgEl("text", { x: (W0 + W1) / 2, y: H0 + 38, "text-anchor": "middle", "font-size": 12 }, grid).textContent = "exclusive fraction x (log)";
+    svgEl("text", { transform: `translate(16 ${(H0 + H1) / 2}) rotate(-90)`, "text-anchor": "middle", "font-size": 12 }, grid).textContent = "max ops/s on one object (log)";
+    let dC = "", dE = "";
+    for (let i = 0; i <= 100; i++) {
+      const x = Math.pow(10, -2 + (2 * i) / 100);
+      if (1000 / x <= 150000) dC += `${dC ? "L" : "M"}${lx(x).toFixed(1)},${ly(1000 / x).toFixed(1)}`;
+      if (3300 / x <= 150000) dE += `${dE ? "L" : "M"}${lx(x).toFixed(1)},${ly(3300 / x).toFixed(1)}`;
+    }
+    $(".cC").setAttribute("d", dC); $(".cE").setAttribute("d", dE);
+    const cA = $(".cA"); cA.setAttribute("x1", String(W0)); cA.setAttribute("x2", String(W1)); cA.setAttribute("y1", String(ly(2000))); cA.setAttribute("y2", String(ly(2000)));
+    const pts = $(".pts");
+    sim.x.forEach((x, i) => {
+      if (!x) return;
+      for (const [k, col] of [["C", "#58c4dd"], ["E", "#a48fd1"], ["A", "#c69c6d"]] as const) {
+        const c = svgEl("circle", { cx: lx(x), cy: ly((sim as any)[k][i]), r: 4.5, fill: "#0f1420", stroke: col, "stroke-width": 2 }, pts);
+        svgEl("title", {}, c).textContent = `${sim.mixes[i]} · ${k === "C" ? "elastic" : k === "E" ? "elastic + batching" : "Durable Object"}: ${sim[k][i]!.toLocaleString("en-US")} ops/s (simulated)`;
+      }
+    });
+    const xin = root.querySelector<HTMLInputElement>("[data-x]")!;
+    const toX = (v: number) => Math.pow(10, -2 + (2 * v) / 100);
+    function update() {
+      const x = toX(Number(xin.value));
+      const C = 1000 / x, E = 3300 / x;
+      root.querySelector('[data-o="x"]')!.textContent = (x * 100).toFixed(x < 0.1 ? 1 : 0);
+      root.querySelector('[data-o="c"]')!.textContent = fmt(C);
+      root.querySelector('[data-o="e"]')!.textContent = fmt(E);
+      root.querySelector('[data-o="n"]')!.textContent = fmt(Math.ceil((C * (1 - x)) / 1000));
+      const cur = $(".cur"); cur.setAttribute("x1", String(lx(x))); cur.setAttribute("x2", String(lx(x))); cur.setAttribute("y1", String(H1)); cur.setAttribute("y2", String(H0));
+      $(".curC").setAttribute("cx", String(lx(x))); $(".curC").setAttribute("cy", String(ly(Math.min(150000, C))));
+      $(".curE").setAttribute("cx", String(lx(x))); $(".curE").setAttribute("cy", String(ly(Math.min(150000, E))));
+      let best = -1, bd = Infinity;
+      sim.x.forEach((sx, i) => { if (!sx) return; const d = Math.abs(Math.log10(sx) - Math.log10(x)); if (d < bd) { bd = d; best = i; } });
+      if (best >= 0 && bd < 0.15) {
+        root.querySelector('[data-o="sim"]')!.textContent = fmt(sim.C[best]!);
+        root.querySelector('[data-o="simn"]')!.textContent = `${sim.mixes[best]}: elastic ${fmt(sim.C[best]!)}, batched ${fmt(sim.E[best]!)}, DO ${fmt(sim.A[best]!)}`;
+      } else {
+        root.querySelector('[data-o="sim"]')!.textContent = "—";
+        root.querySelector('[data-o="simn"]')!.textContent = "simulated at x = 5, 10, 20, 50, 100%";
+      }
+    }
+    xin.addEventListener("input", update);
+    update();
+  });
+</script>

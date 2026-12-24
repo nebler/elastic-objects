@@ -1,0 +1,17 @@
+---
+/** The load generator's scenarios (demo/load/README.md, scale 1), drawn as offered rate over time. */
+import LineChart from "../chart/LineChart.astro";
+const ramp: [number, number][] = [[0, 200], [50, 4000], [70, 4000]];
+const spike: [number, number][] = [[0, 400], [10, 400], [10.01, 4000], [35, 4000], [35.01, 400], [70, 400]];
+const shift: [number, number][] = [[0, 2500], [60, 2500], [70, 2500]];
+---
+<LineChart
+  x={{ domain: [0, 70], ticks: [0, 10, 20, 30, 40, 50, 60, 70], label: "time (s)", format: (v) => `${v}` }}
+  y={{ domain: [0, 4400], ticks: [0, 1000, 2000, 3000, 4000], label: "offered ops/s per mode (scale 1)" }}
+  series={[
+    { name: "ramp: 200 → 4,000 over 50 s", color: "#58c4dd", points: ramp },
+    { name: "spike: 400, then 10× for 25 s", color: "#fc6255", points: spike },
+    { name: "shift: 2,500 while the crowd moves US → EU → Asia", color: "#c69c6d", points: shift, dash: "6 4" },
+  ]}
+  height={280}
+/>

@@ -1,0 +1,191 @@
+---
+title: Runtime API reference
+short: API reference
+description: The @elastic-objects/runtime package covers defining an object, hosting it on Workers and Durable Objects, calling it, and the configuration that drives its policy.
+order: 12
+part: Reference
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import NameDecoder from "../../components/viz/NameDecoder.astro";
+import ConfigTable from "../../components/viz/ConfigTable.astro";
+import CallLifecycle from "../../components/viz/CallLifecycle.astro";
+
+Drawn from `runtime/README.md` and `runtime/src`. The package is a research prototype, about 2,100 lines of
+TypeScript including the simulator. It runs locally with injected inter-region latency and has not been deployed.
+
+## Define an object: `defineElastic`
+
+```ts
+import { defineElastic, lattice } from "@elastic-objects/runtime";
+
+export const TicketSale = defineElastic<Sale, { tickets: number }>({
+  name: "TicketSale",
+  state: () => ({ total: 0, soldBy: {}, sales: {}, joined: {} }),   // bottom of the lattice
+  init: ({ tickets }) => ({ ...empty(), total: tickets }),            // first delta at reset
+  join(a, b) {                                                        // commutative, associative, idempotent
+    a.total = Math.max(a.total, b.total);
+    lattice.maxMap(a.soldBy, b.soldBy);
+    lattice.union(a.sales, b.sales);
+    lattice.maxMap(a.joined, b.joined);
+    return a;
+  },
+  read: { stock: (s, _, ctx) => ({ remaining: s.total - lattice.sum(s.soldBy), stalenessMs: ctx.stalenessMs }) },
+  merge: { join: (s, _, ctx) => ({ ...empty(), joined: { [ctx.replica]: (s.joined[ctx.replica] ?? 0) + 1 } }) },
+  escrow: {
+    total: ({ tickets }) => tickets,
+    ops: {
+      buy: {
+        take: 1,
+        apply: (s, { userId }, [ticket], ctx) => ({ result: { ticketId: ticket }, delta: /* record the sale */ }),
+        exhausted: () => ({ soldOut: true }),
+      },
+    },
+  },
+  exclusive: {
+    addTickets: (s, { n }, ctx) => { ctx.mint(n); return { result: { total: s.total + n }, delta: { ...empty(), total: s.total + n } }; },
+  },
+});
+```
+
+The full object is `runtime/examples/ticket-sale.ts`.
+
+### The spec
+
+| field | type | meaning |
+|---|---|---|
+| `name` | `string` | object name; prefixes every node name |
+| `state` | `() => S` | the bottom element of the lattice (empty state) |
+| `init?` | `(params: P) => S` | initial delta for a fresh object, from the reset parameters |
+| `join` | `(into: S, from: S) => S` | join `from` into `into`; may mutate `into`, must not keep references to mutable parts of `from` |
+| `read?` | `Record<string, (s, args, ctx: ReadCtx) => result>` | runs on the nearest copy |
+| `merge?` | `Record<string, (s, args, ctx) => S>` | returns a **delta**, joined locally and gossiped |
+| `exclusive?` | `Record<string, (s, args, ctx: ExclusiveCtx) => { result, delta? }>` | runs on the leader in a total order |
+| `escrow?` | `{ total(params), ops: Record<string, EscrowOp> }` | token-backed ops spent from a local share |
+| `summary?` | `(s: S) => Record<string, number>` | numbers for the stats endpoint |
+
+An `EscrowOp` has `take` (tokens consumed, a number or a function of the args, default 1), `apply(s, args, tokens,
+ctx) => { result, delta }` called with the granted token numbers, and `exhausted(args)` for when the whole object has
+none left. A method name may appear in only one class; `defineElastic` throws otherwise.
+
+### Contexts
+
+| field | on | meaning |
+|---|---|---|
+| `region` | all | region the op runs in |
+| `replica` | all | stable id of the copy running the op; use it as a G-counter slot |
+| `origin` | all | region the client request came from |
+| `now` | all | current time |
+| `stalenessMs` | read | how old the leader state behind this copy is (0 on the leader) |
+| `seq` | exclusive | position of this op in the leader's total order |
+| `mint(n)` | exclusive | add `n` new tokens to the escrow pool |
+
+### Lattice helpers
+
+`lattice.maxMap(into, from)` is the pointwise max of two counter maps (a G-counter join), `lattice.union(into, from)`
+the union of two grow-only maps whose values never conflict, and `lattice.sum(m)` sums a counter map.
+
+<Callout kind="key">
+  <p><strong>Rules for the author</strong> (runtime README):</p>
+  <ul>
+    <li>State is a <strong>join-semilattice</strong>: every field only grows, and <code>join</code> is a pointwise max or union.</li>
+    <li>A merge returns a <strong>delta, never an increment</strong>. For a counter, send this replica's new cumulative count, <code>{"{[ctx.replica]: n + 1}"}</code>, so a replayed delta cannot double count.</li>
+    <li>An exclusive op returns <code>{"{ result, delta }"}</code>. Its <em>decision</em> needs the leader's order; its state change is still a lattice delta.</li>
+    <li>The runtime cannot check commutativity. The property tests in <code>test/</code> are the check.</li>
+  </ul>
+</Callout>
+
+## Host it: `elasticObject` and `elasticClient`
+
+```ts
+// worker.ts
+import { elasticObject, elasticClient } from "@elastic-objects/runtime";
+export const TicketSaleDO = elasticObject(TicketSale, "ELASTIC", (env) => ({ latency: { scale: 1 } }));
+let client;
+export default {
+  async fetch(req, env) {
+    client ??= elasticClient(TicketSale, env.ELASTIC);           // one per isolate (topology cache)
+    const out = await client.call("eu", "buy", { userId: "u1" }); // { ok, value, stalenessMs?, served }
+    return Response.json(out);
+  },
+};
+```
+
+```jsonc
+// wrangler.jsonc
+"durable_objects": { "bindings": [{ "name": "ELASTIC", "class_name": "TicketSaleDO" }] },
+"migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketSaleDO"] }]
+```
+
+- `elasticObject(def, binding, options?)` returns the Durable Object class. Every node (directory, leader, copy) is an
+  instance of it. `options(env)` returns `{ config?, latency? }`.
+- `elasticClient(def, namespace, options?)` returns the router. Keep one per isolate so the topology cache (200 ms) is
+  shared; it never shares I/O between requests.
+
+## Call it: `ElasticClient`
+
+| method | does |
+|---|---|
+| `call(origin, op, args)` | routes by class: exclusive to the leader; read, merge and escrow to a copy in `origin`, or the nearest region with one (or the leader, if nearer). Returns an `Outcome`. |
+| `sequence(origin, steps)` | a list of `{ op, args }`; shipped to the leader in one round trip if at least two steps are leader-bound, otherwise run step by step |
+| `reset(params)` | start a new sale under a new epoch (serialized; `init` is idempotent) |
+| `stats()` | leader, epoch, copies and shares per region, pool, minted, demand, summary, recent events |
+| `audit()` | flush every copy, then return the authoritative state, pool, shares and minted |
+| `moveLeader(region)` | force a fenced handoff |
+| `topology(force?)` | the cached topology from the directory |
+
+```ts
+type Outcome =
+  | { ok: true; value: unknown; stalenessMs?: number; served: string }
+  | { ok: false; reason: "overloaded" | "retired" | "error"; detail?: string };
+```
+
+On `overloaded` the router retries one other copy.
+
+<Figure kind="illustrative" title="One call, end to end" source="runtime/src/core/client.ts, copy.ts">
+  <CallLifecycle />
+</Figure>
+
+## Node names
+
+<Figure kind="real" title="Decode a node name" source="runtime/src/core/node.ts (names)">
+  <NameDecoder />
+  <Fragment slot="caption">
+    The core never touches Cloudflare APIs; it talks through <code>Net</code> (messages), <code>Clock</code> and
+    <code>Rand</code>, which is why the same code runs in Durable Objects (<code>src/do.ts</code>) and in the
+    deterministic simulator (<code>src/core/sim.ts</code>).
+  </Fragment>
+</Figure>
+
+## Configuration
+
+Pass `config` (a deep partial) in the options. These are the defaults, read from the runtime source when this site
+was built:
+
+<ConfigTable />
+
+## Source map
+
+| piece | file | what it does |
+|---|---|---|
+| method classes | `core/define.ts` | `defineElastic`, lattice helpers |
+| copies | `core/copy.ts` | local reads, local merges, delta buffer, escrow share, adaptive gossip, bounded staleness |
+| leader | `core/leader.ts` | total order, delta log, escrow bank (borrow, reclaim), control loop, handoff |
+| directory | `core/directory.ts` | epoch and topology; accepts only newer (epoch, version) |
+| escrow | `core/escrow.ts` | token ranges `[lo, hi)`: `take`, `split` |
+| policy | `core/policy.ts` | pure `decide()`: spawn, retire, move leader |
+| virtual CPU | `core/cpu.ts` | capacity model and `overloaded` past `maxQueueMs` |
+| router | `core/client.ts` | `ElasticClient` |
+| regions | `core/regions.ts` | five regions, RTT matrix, `LOCATION_HINTS` for production |
+| timers | `core/clock.ts`, `do.ts` | one coalescing platform timer per DO |
+| simulator | `core/sim.ts` | virtual clock, seeded jitter, structured-clone messages |
+| Workers host | `do.ts` | `elasticObject`, `elasticClient`, `DoNet` |
+
+## Tests
+
+`npm test` in `runtime/` runs two Vitest projects: **sim** (Node, deterministic virtual time: exact sell-out, no
+oversell under concurrent buys on 10 seeds, non-colliding mints, concurrent resets mint once, merges converge,
+linearizable across 5 leader migrations, the leader follows exclusive ops, a randomized harness on 20 seeds with
+`SEEDS=150` also passing, and policy unit tests) and **workers** (`@cloudflare/vitest-plugin` on real workerd with real
+DOs, RPC and alarms: copies spawn, merges converge, nothing is oversold under 25 concurrent clients, and exclusive ops
+stay linearizable through 3 leader migrations).

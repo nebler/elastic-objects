@@ -1,0 +1,87 @@
+---
+/**
+ * CALM in one picture. Two copies receive the same five votes in different
+ * orders. A monotone question ("at least 3 yes?") can be answered as soon as
+ * it becomes true and never has to be taken back. A non-monotone one
+ * ("nobody voted no?") can flip, so a copy may only answer it once it knows
+ * it has seen everything: that knowledge is coordination.
+ */
+const A = ["y1", "y2", "y3", "n4", "y5"];
+const B = ["n4", "y5", "y1", "y2", "y3"];
+---
+<div data-calm data-a={JSON.stringify(A)} data-b={JSON.stringify(B)}>
+  <div class="grid">
+    {["A", "B"].map((name) => (
+      <div class="rep" data-rep={name}>
+        <div class="rh">copy {name}</div>
+        <div class="votes"></div>
+        <div class="q"><span>at least 3 yes? <em>(monotone)</em></span><span class="ans" data-q="mono"></span></div>
+        <div class="q"><span>nobody voted no? <em>(not monotone)</em></span><span class="ans" data-q="non"></span></div>
+        <div class="log" data-log></div>
+      </div>
+    ))}
+  </div>
+  <div class="controls">
+    <button class="btn primary" type="button" data-next>Deliver next vote</button>
+    <button class="btn" type="button" data-reset>Start over</button>
+    <span class="ctl" data-status>0 of 5 votes delivered to each copy</span>
+  </div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-calm]", (root) => {
+    const seqs: Record<string, string[]> = { A: JSON.parse(root.dataset.a!), B: JSON.parse(root.dataset.b!) };
+    let k = 0;
+    const said: Record<string, Record<string, boolean | null>> = { A: { mono: null, non: null }, B: { mono: null, non: null } };
+    function render() {
+      for (const name of ["A", "B"]) {
+        const rep = root.querySelector<HTMLElement>(`[data-rep="${name}"]`)!;
+        const got = seqs[name]!.slice(0, k);
+        rep.querySelector(".votes")!.innerHTML = seqs[name]!.map((v, i) =>
+          `<span class="v ${v[0] === "y" ? "yes" : "no"} ${i < k ? "in" : ""}">${v[0] === "y" ? "yes" : "no"}<sub>${v.slice(1)}</sub></span>`).join("");
+        const yes = got.filter((v) => v[0] === "y").length;
+        const anyNo = got.some((v) => v[0] === "n");
+        const mono = yes >= 3;
+        const non = !anyNo;
+        const log = rep.querySelector<HTMLElement>("[data-log]")!;
+        const set = (q: "mono" | "non", val: boolean) => {
+          const el = rep.querySelector<HTMLElement>(`[data-q="${q}"]`)!;
+          el.textContent = val ? "yes" : "not yet / no";
+          el.className = `ans ${val ? "t" : "f"}`;
+          const prev = said[name]![q];
+          if (prev === true && !val) log.innerHTML += `<div class="bad">after vote ${k}: had to take back “${q === "non" ? "nobody voted no" : "3 yes"}”</div>`;
+          if (prev !== true && val && k > 0) log.innerHTML += `<div class="good">after vote ${k}: “${q === "mono" ? "at least 3 yes" : "nobody voted no"}” is true</div>`;
+          said[name]![q] = val;
+        };
+        set("mono", mono);
+        set("non", non);
+      }
+      root.querySelector("[data-status]")!.textContent = k < 5 ? `${k} of 5 votes delivered to each copy` : "all votes delivered: both copies agree on both questions, but copy A had to retract";
+    }
+    root.querySelector("[data-next]")!.addEventListener("click", () => { if (k < 5) { k++; render(); } });
+    root.querySelector("[data-reset]")!.addEventListener("click", () => {
+      k = 0; said.A = { mono: null, non: null }; said.B = { mono: null, non: null };
+      root.querySelectorAll("[data-log]").forEach((l) => (l.innerHTML = ""));
+      render();
+    });
+    render();
+  });
+</script>
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; }
+  .rep { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 0.8em 1em; font-family: var(--sans); font-size: 0.8rem; }
+  .rh { color: var(--tan); letter-spacing: 0.1em; text-transform: uppercase; font-size: 0.66rem; margin-bottom: 0.6em; }
+  .votes { display: flex; gap: 0.4em; margin-bottom: 0.8em; }
+  .votes :global(.v) { padding: 0.2em 0.55em; border-radius: 6px; border: 1px dashed var(--line-2); color: var(--muted); transition: all 700ms var(--ease); }
+  .votes :global(.v.in.yes) { border: 1px solid var(--green); color: var(--green); background: rgba(131, 193, 103, 0.08); }
+  .votes :global(.v.in.no) { border: 1px solid var(--red); color: var(--red); background: rgba(252, 98, 85, 0.08); }
+  .q { display: flex; justify-content: space-between; gap: 0.6em; padding: 0.3em 0; border-top: 1px solid var(--line); color: var(--text-2); }
+  .q em { color: var(--muted); font-style: normal; }
+  .ans { font-weight: 600; }
+  .ans.t { color: var(--green); }
+  .ans.f { color: var(--dim); }
+  .log { margin-top: 0.5em; font-size: 0.72rem; min-height: 3em; }
+  .log :global(.bad) { color: var(--red); }
+  .log :global(.good) { color: var(--green); }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>

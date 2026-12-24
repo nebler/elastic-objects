@@ -1,0 +1,101 @@
+---
+/**
+ * Why elastic hurts the tail below capacity: before each exclusive op the
+ * leader waits for EVERY replica to reach its watermark, so it pays the
+ * slowest of N. Replica delays here are an assumed distribution (mostly
+ * microseconds, occasionally descheduled for ~1 ms), not measured ones.
+ */
+---
+<div data-fence>
+  <svg class="viz" viewBox="0 0 860 300" aria-label="Leader waiting for the slowest replica">
+    <g class="lanes" transform="translate(110 20)"></g>
+    <line class="wm" x1="0" x2="0" y1="14" y2="160" stroke="#e8c468" stroke-dasharray="3 3" />
+    <text class="wmt" x="0" y="12" font-size="10" fill="#e8c468">watermark</text>
+    <g transform="translate(110 190)">
+      <text x="0" y="0" class="t-dim" font-size="11">how long each exclusive op waited (log scale, µs)</text>
+      <g class="hist" transform="translate(0 10)"></g>
+    </g>
+  </svg>
+  <div class="controls">
+    <label class="ctl">replicas N <b data-o="n">8</b><input type="range" min="1" max="8" value="8" data-n aria-label="Replicas" /></label>
+    <label class="ctl">chance a replica is descheduled <b><span data-o="p">2</span>%</b><input type="range" min="0" max="10" step="0.5" value="2" data-p aria-label="Deschedule probability" /></label>
+  </div>
+  <div class="readout">
+    <div><span>median wait</span><b data-o="p50">0</b><i>µs</i></div>
+    <div class="bad"><span>p99 wait</span><b data-o="p99">0</b><i>µs</i></div>
+    <div class="tan"><span>chance some replica is slow</span><b data-o="any">0</b><i>= 1 − (1 − p)<sup>N</sup></i></div>
+  </div>
+</div>
+<script>
+  import { mount, loop, svgEl, rng, reduced, fmt } from "../../lib/viz";
+  mount("[data-fence]", (root) => {
+    const r = rng(5);
+    const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
+    const nIn = root.querySelector<HTMLInputElement>("[data-n]")!, pIn = root.querySelector<HTMLInputElement>("[data-p]")!;
+    const lanes = root.querySelector(".lanes")!, hist = root.querySelector(".hist")!;
+    const W = 700;
+    let N = 8, P = 0.02;
+    const sample = () => (r() < P ? 600 + r() * 1400 : 1 + r() * 4); // µs
+    const X = (us: number) => (Math.log10(Math.max(1, us)) / Math.log10(3000)) * W;
+    let bars: { rect: SVGRectElement; label: SVGTextElement }[] = [];
+    function build() {
+      lanes.innerHTML = "";
+      bars = Array.from({ length: N }, (_, i) => {
+        svgEl("text", { x: -10, y: i * 18 + 12, "text-anchor": "end", "font-size": 10, class: "t-dim" }, lanes).textContent = `replica ${i + 1}`;
+        svgEl("rect", { x: 0, y: i * 18 + 2, width: W, height: 12, rx: 2, fill: "#131a28" }, lanes);
+        const rect = svgEl("rect", { x: 0, y: i * 18 + 2, width: 0, height: 12, rx: 2, fill: "#58c4dd" }, lanes);
+        const label = svgEl("text", { x: 0, y: i * 18 + 12, "font-size": 9, fill: "#dfe3ea" }, lanes);
+        return { rect, label };
+      });
+    }
+    let round: number[] = [], t = 0, waits: number[] = [];
+    function newRound() { round = Array.from({ length: N }, sample); t = 0; }
+    function drawHist() {
+      hist.innerHTML = "";
+      const bins = new Array(28).fill(0);
+      for (const w of waits) bins[Math.min(27, Math.floor((Math.log10(Math.max(1, w)) / Math.log10(3000)) * 28))]++;
+      const max = Math.max(1, ...bins);
+      bins.forEach((b, i) => svgEl("rect", { x: i * 25, y: 80 - (b / max) * 76, width: 22, height: (b / max) * 76, rx: 2, fill: i > 18 ? "#fc6255" : "#58c4dd", "fill-opacity": 0.8 }, hist));
+      for (const v of [1, 10, 100, 1000]) svgEl("text", { x: X(v) * (700 / W), y: 96, "text-anchor": "middle", "font-size": 10, class: "t-dim" }, hist).textContent = v >= 1000 ? `${v / 1000} ms` : `${v} µs`;
+      const s = waits.slice().sort((a, b) => a - b);
+      if (s.length) {
+        $('[data-o="p50"]').textContent = fmt(s[Math.floor(s.length / 2)]!);
+        $('[data-o="p99"]').textContent = fmt(s[Math.floor(s.length * 0.99)]!);
+      }
+      $('[data-o="any"]').textContent = `${((1 - Math.pow(1 - P, N)) * 100).toFixed(1)}%`;
+    }
+    function refill() {
+      waits = [];
+      for (let i = 0; i < 3000; i++) { let m = 0; for (let k = 0; k < N; k++) m = Math.max(m, sample()); waits.push(m); }
+      drawHist();
+    }
+    const wm = root.querySelector(".wm")!, wmt = root.querySelector(".wmt")!;
+    function drawRound() {
+      const slowest = Math.max(...round);
+      bars.forEach((b, i) => {
+        const done = Math.min(round[i]!, t);
+        b.rect.setAttribute("width", String(X(done)));
+        b.rect.setAttribute("fill", round[i] === slowest && slowest > 100 ? "#fc6255" : "#58c4dd");
+        b.label.setAttribute("x", String(X(done) + 4));
+        b.label.textContent = t >= round[i]! ? `${fmt(round[i]!, round[i]! < 10 ? 1 : 0)} µs` : "";
+      });
+      const x = 110 + X(Math.min(t, slowest));
+      wm.setAttribute("x1", String(x)); wm.setAttribute("x2", String(x)); wm.setAttribute("y2", String(20 + N * 18));
+      wmt.setAttribute("x", String(x + 3));
+      wmt.textContent = t >= slowest ? `exclusive runs after ${fmt(slowest, slowest < 10 ? 1 : 0)} µs` : "leader waits…";
+    }
+    let pause = 0;
+    const L = loop(root, (dt) => {
+      if (pause > 0) { pause -= dt; if (pause <= 0) newRound(); drawRound(); return; }
+      // animated in log time so microseconds and milliseconds are both visible
+      const lt = Math.log10(Math.max(1, t)) + dt * 1.4;
+      t = Math.pow(10, lt);
+      if (t >= Math.max(...round)) { t = Math.max(...round); pause = 1.2; }
+      drawRound();
+    });
+    const upd = () => { N = Number(nIn.value); P = Number(pIn.value) / 100; $('[data-o="n"]').textContent = String(N); $('[data-o="p"]').textContent = String(Number(pIn.value)); build(); newRound(); refill(); drawRound(); };
+    nIn.addEventListener("input", upd); pIn.addEventListener("input", upd);
+    upd();
+    if (reduced()) { t = Math.max(...round); drawRound(); L.stop(); }
+  });
+</script>

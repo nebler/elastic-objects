@@ -1,0 +1,103 @@
+---
+title: Limits and open problems
+short: Limits
+description: Where the idea stops helping, where it makes things worse, and everything the prototypes have not tested. Read this chapter before believing any number on the other pages.
+order: 11
+part: In practice
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import FenceWait from "../../components/viz/FenceWait.astro";
+import HeavyChart from "../../components/viz/HeavyChart.astro";
+import Eviction from "../../components/viz/Eviction.astro";
+
+## 1. Exclusive-heavy keys: nothing helps
+
+The ceiling is about 1,000 ÷ <var>x</var>. When most operations are exclusive, that is barely better than one object,
+and the machinery has overhead. In the Rust prototype the gain fell to at most 1.15× at 80% exclusive, while plain
+splitting by key gave 1.75×.
+
+<Figure kind="measured" title="Where key-splitting wins" source="experiments/elastic-prototype/RESULTS.md (run 10)">
+  <HeavyChart />
+  <Fragment slot="caption">
+    Elastic's best result at any N, against splitting by key into 8 actors, and the Amdahl cap at N = 8. Key-split is
+    capped near 1.78× here because the hot key alone takes 50% of ops; with uniform keys it scaled almost linearly and
+    beat elastic on every mix. The simulation agrees: splitting by key beats elastic once exclusive ops reach about 30%.
+    The best runtime would probably combine both: split by key footprint, then replicate within a hot shard.
+  </Fragment>
+</Figure>
+
+Above about 1 ÷ (exclusive logic cost) on one key, the only way forward is to change the semantics: escrow or bounded
+counters, splitting the invariant, or reclassifying operations as merges.
+
+## 2. Tail latency below capacity
+
+When the object is *not* overloaded, elastic made the tail worse. In the prototype's open-loop test at 0.4× load,
+p99 went from **14 µs to 2.4 ms** (50/40/10 mix) and from **8.4 µs to 940 µs** (10/10/80). The cause is structural:
+before each exclusive op, the leader waits until every replica has applied the ops before it, so it pays the slowest
+of <var>N</var>. On a loaded machine one of <var>N</var> is often descheduled.
+
+<Figure kind="model" title="Waiting for the slowest of N" source="experiments/elastic-prototype/RESULTS.md, experiment 2b">
+  <FenceWait />
+  <Fragment slot="caption">
+    The mechanism, with an <em>assumed</em> delay distribution (most replicas catch up in a few µs; with probability
+    <var>p</var> one is descheduled for around a millisecond). The chance that at least one is slow grows as
+    1 − (1 − <var>p</var>)<sup><var>N</var></sup>, so more replicas mean a fatter tail. Across machines each wait would be a
+    network round trip, on the order of 100× worse than cross-thread.
+  </Fragment>
+</Figure>
+
+The simulation shows the same effect at WAN scale: with the elastic object, the p99 of a region equals one round trip
+to the leader, because of the 5% of ops that are exclusive. The TypeScript runtime uses a different contract (the
+leader decides on state that may lack recent merges, as in the simulation), which avoids the fence but means an
+exclusive op may not see the latest merges. Only for commutative merges is that harmless.
+
+## 3. Failures and partitions: untested
+
+<Callout kind="honest">
+  <p>None of the prototypes model or test crashes or partitions. The runtime's tests cover message reordering, latency,
+  concurrent operations and leader moves with ops in flight. They do not cover:</p>
+  <ul>
+    <li>a copy crashing (its unsent deltas and its escrow share are lost);</li>
+    <li>the leader crashing, especially mid-handoff (the fence does not survive a restart);</li>
+    <li>a network partition between a copy and the leader, or of the directory;</li>
+    <li>storage failure, overload of the directory, or clock skew across machines.</li>
+  </ul>
+  <p>The simulation's caveats add: merges acknowledged at a replica are not durable until gossiped (≤ 50 ms plus one-way
+  latency); a real system must accept that loss window or replicate the delta within the region first (about 2 ms).</p>
+</Callout>
+
+## 4. Memory-only state
+
+<Figure kind="illustrative" title="What an eviction costs today">
+  <Eviction />
+</Figure>
+
+## 5. Smaller open problems
+
+- **Staleness is best effort.** The bound is measured on one clock, which is exact locally. Across machines it needs a
+  frontier-based scheme (`research/implementation.md` §3), and read-your-writes needs a minimum version token.
+- **Gossip is a star** through the leader. Fine for a handful of copies, a bottleneck with many.
+- **Client retries are not deduplicated.** Merges are idempotent by construction, borrows carry ids, but a client
+  retrying a `buy` could buy twice.
+- **Closing a sale** must revoke every share and wait for every copy, including transfers in flight. Not built.
+- **Commutativity is unchecked.** A wrong `join` silently breaks convergence. Only property tests stand guard.
+- **Policy pitfalls.** Leader-move guards (25% gain, 5 s cooldown) were never stress-tested against oscillating load.
+  Replica spawn and retire churn cost 40× the cross-region bytes in the simulation when the threshold was too low.
+- **Replicas are not free.** The simulation charged replicas only their message CPU; memory and isolate residency
+  were not charged. Spawning assumed a warm Wasm start.
+- **Continuations are manual.** Blood has no resumable handlers; multi-step requests must be written as explicit steps.
+
+## 6. What the evidence is, and is not
+
+| claim | evidence | strength |
+|---|---|---|
+| ~7.8× on one machine at ≤ 10% exclusive, 0 mismatches | Rust prototype, threads, loaded machine | measured, one box |
+| ceiling ≈ 1,000 ÷ <var>x</var>, 12k vs 4k ops/s at 80/15/5 | Python discrete-event simulation | model with invented costs |
+| 2× plain's capacity with 0 errors, oversold 0 | TypeScript runtime on local workerd | measured, one thread, injected latency |
+| never oversells; linearizable across 5 moves | deterministic simulator + workerd tests, 20–150 seeds | tested, no failures injected |
+| works across real regions | — | **not done** |
+
+The next steps the project set itself: add `merge` / `exclusive` annotations and a `Lattice` trait to Blood and generate
+the classifier; add durability; and run on three real regions against the closest baselines from the
+[prior art](../prior-art/) chapter.

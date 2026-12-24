@@ -1,0 +1,49 @@
+---
+import Stepper from "../ui/Stepper.astro";
+const keys = Array.from({ length: 16 }, (_, i) => i);
+const steps = [
+  "Sixteen keys, one of them hot (red). The question every system answers differently: when one key is too hot for one machine, what do you split?",
+  "<strong>Split the keyspace.</strong> Flink key groups, Akka Cluster Sharding, CockroachDB, Spanner and Bigtable range splits move or split <em>ranges of keys</em>. Load spreads across shards, but the hot key is indivisible: its shard stays red.",
+  "<strong>Split one key, if its value merges.</strong> Anna replicates hot lattice keys; CRDTs, Doppel and Multi-Record Values split one contended value. This does spread the hot key, but only for data whose updates combine.",
+  "<strong>Split one identity by method.</strong> The proposal: one object whose reads go to copies, merges run anywhere, escrow spends local shares and only exclusive methods stay on one movable leader, with copies added and retired by demand. Akka already does two of these routes; the combination on one identity, with safe resizing, is what this project tests.",
+];
+---
+<Stepper steps={steps} label="Three ways to split">
+  <svg class="viz" viewBox="0 0 860 210" aria-hidden="true">
+    <g data-show="0">
+      {keys.map((k) => <rect x={130 + k * 38} y="80" width="30" height="30" rx="5" fill={k === 6 ? "#fc6255" : "#1a2233"} stroke={k === 6 ? "#fc6255" : "#34405a"} />)}
+      <text x="358" y="140" text-anchor="middle" font-size="11" fill="#fc6255">hot key</text>
+    </g>
+    <g data-show="1">
+      {[0, 1, 2, 3].map((s) => (
+        <g>
+          <rect x={60 + s * 200} y="56" width="180" height="80" rx="10" fill="#131a28" stroke="#34405a" />
+          <text x={150 + s * 200} y="50" text-anchor="middle" font-size="11" class="t-dim">shard {s + 1}</text>
+          {[0, 1, 2, 3].map((j) => {
+            const k = s * 4 + j;
+            return <rect x={74 + s * 200 + j * 40} y="80" width="30" height="30" rx="5" fill={k === 6 ? "#fc6255" : "#1a2233"} stroke={k === 6 ? "#fc6255" : "#34405a"} />;
+          })}
+        </g>
+      ))}
+      <rect x="260" y="56" width="180" height="80" rx="10" fill="none" stroke="#fc6255" stroke-width="1.5" />
+      <text x="350" y="160" text-anchor="middle" font-size="12" fill="#fc6255">this shard is still overloaded</text>
+    </g>
+    <g data-show="2">
+      {[0, 1, 2, 3, 4].map((r) => <rect x={250 + r * 76} y="70" width="56" height="56" rx="8" fill="rgba(252,98,85,0.18)" stroke="#fc6255" />)}
+      {[0, 1, 2, 3, 4].map((r) => <text x={278 + r * 76} y="102" text-anchor="middle" font-size="11" fill="#dfe3ea">⊔</text>)}
+      <text x="430" y="160" text-anchor="middle" font-size="12" fill="#83c167">copies of the hot key, combined by join</text>
+      <text x="430" y="180" text-anchor="middle" font-size="11" class="t-dim">works for counters and sets; not for “is there a ticket left?”</text>
+    </g>
+    <g data-show="3">
+      {[["read", "#58c4dd"], ["merge", "#83c167"], ["escrow", "#c69c6d"]].map(([n, c], i) => (
+        <g>
+          {[0, 1, 2, 3].map((r) => <circle cx={200 + r * 50} cy={50 + i * 50} r="14" fill="#1a2233" stroke={c} stroke-width="1.6" />)}
+          <text x="170" y={54 + i * 50} text-anchor="end" font-size="12" fill={c}>{n} → copies</text>
+        </g>
+      ))}
+      <rect x="560" y="85" width="30" height="30" transform="rotate(45 575 100)" fill="#1a2233" stroke="#fc6255" stroke-width="2" />
+      <text x="620" y="96" font-size="12" fill="#fc6255">exclusive → one leader</text>
+      <text x="620" y="114" font-size="11" class="t-dim">that moves toward its writers</text>
+    </g>
+  </svg>
+</Stepper>

@@ -1,0 +1,199 @@
+---
+/**
+ * The planet is big. Five regions (the runtime's defaults) on a slowly turning
+ * globe; pick where the one object lives and watch requests from every other
+ * region travel there and back. Pulses move at the runtime's injected RTTs
+ * (runtime/src/core/regions.ts), slowed down 12x so you can follow them.
+ */
+import { landPoints } from "../../lib/world";
+import { REGIONS, REGION_GEO, RTT } from "../../data/results";
+const pts = landPoints(2.6);
+---
+<div class="globe" data-globe data-pts={JSON.stringify(pts)} data-geo={JSON.stringify(REGION_GEO)} data-rtt={JSON.stringify(RTT)}>
+  <div class="wrap">
+    <canvas aria-label="Globe with five regions and request round trips"></canvas>
+    <div class="side">
+      <div class="h">Round trip to the object in <b data-o="home">us-east</b></div>
+      <ul>
+        {REGIONS.map((r) => (
+          <li data-r={r}><span class="name">{r}</span><span class="bar"><i></i></span><span class="ms num">0 ms</span></li>
+        ))}
+      </ul>
+      <p class="note">Same region: 2 ms. Every other client pays a full trip across the planet on <em>every</em> request, read or write.</p>
+    </div>
+  </div>
+  <div class="controls">
+    <span class="ctl">put the object in</span>
+    <div class="seg" role="group" aria-label="Home region">
+      {REGIONS.map((r, i) => <button type="button" data-home={r} aria-pressed={i === 0 ? "true" : "false"}>{r}</button>)}
+    </div>
+    <button class="btn" type="button" data-play>Pause</button>
+  </div>
+</div>
+
+<script>
+  import { mount, loop, reduced, REGION_COLORS } from "../../lib/viz";
+
+  type V3 = [number, number, number];
+  const rad = Math.PI / 180;
+  const vec = (lat: number, lon: number): V3 => [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)];
+  function slerp(a: V3, b: V3, t: number): V3 {
+    const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+    const om = Math.acos(d);
+    if (om < 1e-6) return a;
+    const s = Math.sin(om);
+    const ka = Math.sin((1 - t) * om) / s, kb = Math.sin(t * om) / s;
+    const v: V3 = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
+    // lift arcs a little off the surface
+    const lift = 1 + 0.05 * Math.sin(Math.PI * t) * Math.min(1, om);
+    return [v[0] * lift, v[1] * lift, v[2] * lift];
+  }
+
+  mount("[data-globe]", (root) => {
+    const pts: [number, number][] = JSON.parse(root.dataset.pts!);
+    const geo: Record<string, [number, number]> = JSON.parse(root.dataset.geo!);
+    const rttT: Record<string, number> = JSON.parse(root.dataset.rtt!);
+    const regions = Object.keys(geo);
+    const rtt = (a: string, b: string) => (a === b ? 2 : rttT[`${a}|${b}`] ?? rttT[`${b}|${a}`] ?? 150);
+    const land = pts.map(([lon, lat]) => vec(lat, lon));
+    const rv: Record<string, V3> = Object.fromEntries(regions.map((r) => [r, vec(geo[r]![0], geo[r]![1])]));
+    const canvas = root.querySelector("canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    let home = "us-east";
+    let lon0 = -45, lat0 = 18;
+    const SLOW = 12;
+    let t = 0;
+
+    function size() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    new ResizeObserver(() => { size(); draw(); }).observe(canvas);
+
+    function proj(v: V3, R: number, cx: number, cy: number): [number, number, number] {
+      // rotate so (lat0, lon0) faces the viewer
+      const cl = Math.cos(-lon0 * rad), sl = Math.sin(-lon0 * rad);
+      const x1 = v[0] * cl - v[1] * sl, y1 = v[0] * sl + v[1] * cl, z1 = v[2];
+      const cp = Math.cos(-lat0 * rad), sp = Math.sin(-lat0 * rad);
+      const x2 = x1 * cp - z1 * sp, z2 = x1 * sp + z1 * cp;
+      return [cx + R * y1, cy - R * z2, x2]; // x2 > 0: facing us
+    }
+
+    function draw() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w) return;
+      const R = Math.min(w, h) * 0.42, cx = w / 2, cy = h / 2;
+      ctx.clearRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R * 1.05);
+      g.addColorStop(0, "#18233a"); g.addColorStop(1, "#0f1626");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#273145"; ctx.lineWidth = 1; ctx.stroke();
+      // land
+      for (const v of land) {
+        const [x, y, z] = proj(v, R, cx, cy);
+        if (z <= 0) continue;
+        ctx.fillStyle = `rgba(136,145,165,${0.15 + 0.45 * z})`;
+        ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+      }
+      // arcs and pulses
+      const hv = rv[home]!;
+      for (const r of regions) {
+        if (r === home) continue;
+        const a = rv[r]!;
+        const ms = rtt(r, home);
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i <= 48; i++) {
+          const [x, y, z] = proj(slerp(a, hv, i / 48), R, cx, cy);
+          if (z < -0.05) { pen = false; continue; }
+          if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "rgba(88,196,221,0.28)"; ctx.lineWidth = 1.2; ctx.stroke();
+        if (!reduced()) {
+          const period = (ms * SLOW) / 1000; // seconds for a round trip
+          const ph = ((t + regions.indexOf(r) * 0.37) % (period + 0.6)) / period;
+          if (ph <= 1) {
+            const there = ph < 0.5;
+            const u = there ? ph * 2 : 2 - ph * 2;
+            const [x, y, z] = proj(slerp(a, hv, u), R, cx, cy);
+            if (z > -0.05) {
+              ctx.fillStyle = there ? REGION_COLORS[r]! : "#dfe3ea";
+              ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+      }
+      // markers
+      for (const r of regions) {
+        const [x, y, z] = proj(rv[r]!, R, cx, cy);
+        if (z <= 0) continue;
+        const isHome = r === home;
+        ctx.beginPath(); ctx.arc(x, y, isHome ? 7 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = isHome ? "#c69c6d" : "#0f1420"; ctx.fill();
+        ctx.strokeStyle = isHome ? "#c69c6d" : REGION_COLORS[r]!; ctx.lineWidth = 2; ctx.stroke();
+        if (isHome) {
+          const pr = 10 + 6 * ((t * 0.8) % 1);
+          ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(198,156,109,${0.6 * (1 - ((t * 0.8) % 1))})`; ctx.stroke();
+        }
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillStyle = isHome ? "#c69c6d" : "#b4bccb";
+        ctx.fillText(isHome ? `${r} (object)` : r, x + 10, y - 8);
+      }
+    }
+
+    function side() {
+      root.querySelector('[data-o="home"]')!.textContent = home;
+      root.querySelectorAll<HTMLElement>("li[data-r]").forEach((li) => {
+        const r = li.dataset.r!;
+        const ms = rtt(r, home);
+        li.querySelector<HTMLElement>(".ms")!.textContent = `${ms} ms`;
+        li.querySelector<HTMLElement>(".bar i")!.style.transform = `scaleX(${ms / 260})`;
+        li.classList.toggle("home", r === home);
+      });
+    }
+
+    root.querySelectorAll<HTMLButtonElement>("[data-home]").forEach((b) =>
+      b.addEventListener("click", () => {
+        home = b.dataset.home!;
+        root.querySelectorAll("[data-home]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        side();
+        if (reduced()) { lon0 = geo[home]![1]; lat0 = 15; draw(); }
+      }),
+    );
+    const L = loop(root, (dt) => { t += dt; lon0 += dt * 5; draw(); });
+    const play = root.querySelector<HTMLButtonElement>("[data-play]")!;
+    play.addEventListener("click", () => { if (L.running) { L.stop(); play.textContent = "Play"; } else { L.start(); play.textContent = "Pause"; } });
+    if (reduced()) play.textContent = "Play";
+    size(); side(); draw();
+  });
+</script>
+
+<style>
+  .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr);
+    gap: 1.2em;
+    align-items: center;
+  }
+  canvas {
+    width: 100%;
+    aspect-ratio: 1 / 0.82;
+    display: block;
+  }
+  .side { font-family: var(--sans); font-size: 0.78rem; }
+  .h { color: var(--dim); margin-bottom: 0.6em; }
+  .h b { color: var(--tan); font-weight: 600; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: grid; grid-template-columns: 64px 1fr 56px; gap: 0.6em; align-items: center; margin: 0.45em 0; color: var(--text-2); }
+  li.home { color: var(--tan); }
+  .bar { height: 6px; background: var(--bg-3); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--blue); transform-origin: 0 50%; transition: transform 900ms var(--ease); }
+  li.home .bar i { background: var(--tan); }
+  .ms { text-align: right; }
+  .note { color: var(--dim); margin-top: 1em; line-height: 1.5; }
+  @media (max-width: 700px) { .wrap { grid-template-columns: 1fr; } }
+</style>

@@ -1,0 +1,19 @@
+---
+import LineChart from "../chart/LineChart.astro";
+import { gossip } from "../../data/results";
+const p50 = gossip.G.map((g, i) => [g, gossip.p50[i]] as [number, number]);
+const p99 = gossip.G.map((g, i) => [g, gossip.p99[i]] as [number, number]);
+// p99 ≈ G + the largest one-way latency (us-east → ap is 150 ms RTT, 75 ms one way)
+const formula = [10, 25, 50, 100, 250, 1000].map((g) => [g, g + 75] as [number, number]);
+---
+<LineChart
+  x={{ log: true, domain: [8, 1200], ticks: [10, 25, 50, 100, 250, 1000], label: "gossip interval G (ms)", format: (v) => `${v}` }}
+  y={{ log: true, domain: [30, 1300], ticks: [50, 100, 200, 500, 1000], label: "read snapshot age (ms)", format: (v) => `${v}` }}
+  series={[
+    { name: "p50 (simulated)", color: "#58c4dd", points: p50, markers: true },
+    { name: "p99 (simulated)", color: "#c69c6d", points: p99, markers: true },
+    { name: "G + 75 ms (largest one-way latency)", color: "#8891a5", points: formula, dash: "4 5", width: 1.5 },
+  ]}
+  unit=" ms"
+  height={300}
+/>

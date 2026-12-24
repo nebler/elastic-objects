@@ -1,0 +1,19 @@
+{
+  "name": "elastic-objects-site",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && pagefind --site dist",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "8.2.1",
+    "astro": "7.5.3"
+  },
+  "devDependencies": {
+    "pagefind": "1.6.0",
+    "playwright-core": "1.66.1"
+  }
+}

@@ -1,0 +1,116 @@
+---
+/**
+ * Proof by picture: twelve ticket numbers, five bins. Every operation the
+ * runtime performs only moves numbers between bins (grant = split from the end
+ * of the pool's ranges, as Tokens.split does), so the total never changes.
+ */
+import Stepper from "../ui/Stepper.astro";
+const P = "pool", E = "eu", A = "asia", T = "transit", SE = "sold-eu", SA = "sold-asia";
+const r = (n: number, v: string) => Array(n).fill(v);
+// owner of tokens 0..11 at each step
+const states = [
+  r(12, P),
+  [...r(8, P), ...r(4, T)],
+  [...r(8, P), ...r(4, E)],
+  [...r(4, P), ...r(4, A), ...r(4, E)],
+  [...r(4, P), SA, ...r(3, A), SE, SE, E, E],
+  [...r(2, P), T, T, SA, SA, SA, SA, SE, SE, E, E],
+  [P, A, E, E, SA, SA, SA, SA, SE, SE, E, E],
+  [P, A, E, E, SA, SA, SA, SA, SE, SE, E, E],
+];
+const steps = [
+  "<code>reset(12)</code> mints twelve ticket numbers, 0 to 11. All of them sit in the leader's pool as one range, [0, 12).",
+  "Europe's copy borrows 4. The leader splits them off the end of its range, [8, 12). While the grant travels, those numbers are <em>in transit</em>: out of the pool, not yet in a share. Still counted.",
+  "The grant lands. Europe now owns [8, 12) and can sell them without asking anyone.",
+  "Asia asks for 6. The leader never gives more than half of what is left (here 4 of 8), so the last tickets get shared out. Asia owns [4, 8).",
+  "Sales are local: Europe sells #8 and #9, Asia sells #4. Selling moves a number from a share to <em>sold</em>. Nothing is created.",
+  "Asia keeps selling (#5, #6, #7) and runs dry. Meanwhile Europe borrows ahead of time, at low water: the leader splits [2, 4) off the pool. In transit again.",
+  "Europe gets [2, 4); Asia borrows once more and gets 1 of the 2 left (half rule): #1.",
+  "Look at any step: every number is in exactly <strong>one</strong> bin, so no number can be sold twice; and the bins always add up to 12, so sales can never exceed what was minted. That is the whole safety argument. <code>audit()</code> checks both, and <em>pool + shares + sold = minted</em>.",
+];
+---
+<Stepper steps={steps} label="Conservation of tickets">
+  <svg class="viz cons" viewBox="0 0 880 250" data-cons data-states={JSON.stringify(states)} aria-hidden="true">
+    {[
+      ["leader's pool", 20, "#c69c6d"],
+      ["eu share", 205, "#c69c6d"],
+      ["asia share", 365, "#83c167"],
+      ["in transit", 525, "#e8c468"],
+      ["sold", 685, "#8891a5"],
+    ].map(([n, x, c]) => (
+      <g>
+        <rect x={x} y="40" width={n === "leader's pool" ? 170 : 150} height="130" rx="10" fill="#131a28" stroke="#273145" />
+        <text x={Number(x) + 10} y="30" font-size="12" fill={c as string}>{n}</text>
+        <text class={`cnt t-serif cnt-${(n as string).split(" ")[0]?.replace("'s", "")}`} x={Number(x) + (n === "leader's pool" ? 160 : 140)} y="30" text-anchor="end" font-size="14" fill="#dfe3ea">0</text>
+      </g>
+    ))}
+    <g class="toks"></g>
+    <text class="eqn t-serif" x="440" y="215" text-anchor="middle" font-size="18" fill="#dfe3ea"></text>
+    <text x="440" y="238" text-anchor="middle" font-size="11" class="t-dim">pool + shares + in transit + sold = minted</text>
+  </svg>
+</Stepper>
+
+<script>
+  import { mount, svgEl, tween } from "../../lib/viz";
+  mount("[data-cons]", (svg) => {
+    const states = JSON.parse(svg.dataset.states!) as string[][];
+    const stepper = svg.closest("[data-stepper]")!;
+    const BIN: Record<string, [number, number]> = {
+      pool: [32, 52], eu: [217, 52], asia: [377, 52], transit: [537, 52], "sold-eu": [697, 52], "sold-asia": [697, 52],
+    };
+    const COL: Record<string, string> = { pool: "#c69c6d", eu: "#c69c6d", asia: "#83c167", transit: "#e8c468", "sold-eu": "#c69c6d", "sold-asia": "#83c167" };
+    const g = svg.querySelector(".toks")!;
+    const toks = Array.from({ length: 12 }, (_, i) => {
+      const gg = svgEl("g", {}, g);
+      const rect = svgEl("rect", { width: 30, height: 24, rx: 4 }, gg);
+      const t = svgEl("text", { x: 15, y: 16, "text-anchor": "middle", "font-size": 11 }, gg);
+      t.textContent = `#${i}`;
+      return { gg, rect, t, x: 0, y: 0 };
+    });
+    function slots(st: string[]) {
+      const counters: Record<string, number> = {};
+      return st.map((o) => {
+        const key = o.startsWith("sold") ? "sold" : o;
+        const k = (counters[key] = (counters[key] ?? -1) + 1);
+        const [bx, by] = BIN[o]!;
+        const cols = key === "pool" ? 4 : 4;
+        return [bx + (k % cols) * 35, by + Math.floor(k / cols) * 30] as [number, number];
+      });
+    }
+    let cur = 0;
+    async function go(s: number) {
+      const st = states[s]!;
+      const to = slots(st);
+      const from = toks.map((t) => [t.x, t.y]);
+      toks.forEach((t, i) => {
+        const o = st[i]!;
+        const sold = o.startsWith("sold");
+        t.rect.setAttribute("fill", sold ? "#1a2233" : o === "pool" ? "#131a28" : COL[o]!);
+        t.rect.setAttribute("fill-opacity", sold || o === "pool" ? "1" : "0.8");
+        t.rect.setAttribute("stroke", sold ? COL[o]! : o === "pool" ? "#c69c6d" : "none");
+        t.t.setAttribute("fill", sold ? COL[o]! : o === "pool" ? "#c69c6d" : "#0f1420");
+      });
+      const counts = { pool: 0, eu: 0, asia: 0, transit: 0, sold: 0 } as Record<string, number>;
+      st.forEach((o) => counts[o.startsWith("sold") ? "sold" : o]!++);
+      svg.querySelector(".cnt-leader")!.textContent = String(counts.pool);
+      svg.querySelector(".cnt-eu")!.textContent = String(counts.eu);
+      svg.querySelector(".cnt-asia")!.textContent = String(counts.asia);
+      svg.querySelector(".cnt-in")!.textContent = String(counts.transit);
+      svg.querySelector(".cnt-sold")!.textContent = String(counts.sold);
+      svg.querySelector(".eqn")!.textContent = `${counts.pool} + ${counts.eu + counts.asia} + ${counts.transit} + ${counts.sold} = 12`;
+      const first = cur === -1;
+      cur = s;
+      await tween(first ? 0 : 1100, (t) => {
+        toks.forEach((tk, i) => {
+          tk.x = from[i]![0]! + (to[i]![0] - from[i]![0]!) * t;
+          tk.y = from[i]![1]! + (to[i]![1] - from[i]![1]!) * t;
+          tk.gg.setAttribute("transform", `translate(${tk.x} ${tk.y})`);
+        });
+      });
+    }
+    // place without animation first
+    slots(states[0]!).forEach(([x, y], i) => { toks[i]!.x = x; toks[i]!.y = y; toks[i]!.gg.setAttribute("transform", `translate(${x} ${y})`); });
+    go(0);
+    stepper.addEventListener("step", (e) => go((e as CustomEvent).detail.step));
+  });
+</script>

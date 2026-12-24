@@ -1,0 +1,111 @@
+---
+/**
+ * Leader placement, exactly as runtime/src/core/policy.ts decides it: cost of
+ * a candidate region = Σ exclusive ops/s from each region × RTT to it. Move
+ * only if the best candidate saves at least 25% (leaderMoveGain) and the
+ * 5 s cooldown (leaderCooldownMs) has passed.
+ */
+import { REGIONS, RTT } from "../../data/results";
+const init: Record<string, number> = { "us-east": 30, "us-west": 10, eu: 25, asia: 10, sa: 5 };
+---
+<div data-centroid data-rtt={JSON.stringify(RTT)} data-regions={JSON.stringify(REGIONS)} data-init={JSON.stringify(init)}>
+  <div class="cols">
+    <div class="sliders">
+      <div class="h">exclusive ops/s from each region</div>
+      {REGIONS.map((r) => (
+        <label class="ctl">{r} <b><span data-v={r}>{init[r]}</span>/s</b>
+          <input type="range" min="0" max="100" value={init[r]} data-w={r} aria-label={`Exclusive demand from ${r}`} />
+        </label>
+      ))}
+      <div class="presets">
+        <button class="btn" type="button" data-preset="us">US-heavy</button>
+        <button class="btn" type="button" data-preset="eu">shift to EU</button>
+        <button class="btn" type="button" data-preset="flip">alternate (flapping test)</button>
+      </div>
+    </div>
+    <svg class="viz" viewBox="0 0 470 300" aria-label="Cost of placing the leader in each region">
+      <text x="0" y="14" class="t-dim" font-size="11">cost = Σ demand × RTT (lower is better)</text>
+      <g class="bars" transform="translate(0 30)"></g>
+      <text class="verdict" x="0" y="270" font-size="13"></text>
+      <text class="sub t-dim" x="0" y="290" font-size="11"></text>
+    </svg>
+  </div>
+</div>
+<script>
+  import { mount, svgEl, fmt } from "../../lib/viz";
+  mount("[data-centroid]", (root) => {
+    const RTT = JSON.parse(root.dataset.rtt!) as Record<string, number>;
+    const regions = JSON.parse(root.dataset.regions!) as string[];
+    const w: Record<string, number> = JSON.parse(root.dataset.init!);
+    const rtt = (a: string, b: string) => (a === b ? 2 : RTT[`${a}|${b}`] ?? RTT[`${b}|${a}`] ?? 150);
+    let leader = "us-east";
+    let lastMove = -Infinity;
+    const GAIN = 0.25, COOLDOWN = 5000, MIN = 2;
+    const g = root.querySelector(".bars")!;
+    const rows = regions.map((r, i) => {
+      const y = i * 44;
+      svgEl("text", { x: 0, y: y + 16, "font-size": 12, fill: "#b4bccb" }, g).textContent = r;
+      svgEl("rect", { x: 70, y: y + 4, width: 330, height: 16, rx: 3, fill: "#1a2233" }, g);
+      const bar = svgEl("rect", { x: 70, y: y + 4, width: 0, height: 16, rx: 3, fill: "#58c4dd" }, g);
+      const val = svgEl("text", { x: 408, y: y + 16, "font-size": 11, fill: "#8891a5" }, g);
+      const tag = svgEl("text", { x: 70, y: y + 36, "font-size": 10, fill: "#c69c6d" }, g);
+      return { r, bar, val, tag };
+    });
+    const verdict = root.querySelector(".verdict")!, sub = root.querySelector(".sub")!;
+    function cost(c: string) { return regions.reduce((s, r) => s + (w[r] ?? 0) * rtt(r, c), 0); }
+    function tick() {
+      const total = regions.reduce((s, r) => s + (w[r] ?? 0), 0);
+      const costs = regions.map(cost);
+      const max = Math.max(...costs, 1);
+      let best = leader;
+      for (const r of regions) if (cost(r) < cost(best)) best = r;
+      const cur = cost(leader);
+      const gain = cur > 0 ? (cur - cost(best)) / cur : 0;
+      const now = performance.now();
+      const cool = Math.max(0, COOLDOWN - (now - lastMove));
+      let msg = "", subm = "";
+      if (total < MIN) { msg = "too little exclusive demand to bother moving"; }
+      else if (best === leader) { msg = `leader stays in ${leader}: it is already the cheapest`; }
+      else if (gain < GAIN) { msg = `${best} is cheaper, but only by ${(gain * 100).toFixed(0)}%: stay (needs ≥ 25%)`; }
+      else if (cool > 0) { msg = `${best} saves ${(gain * 100).toFixed(0)}%, waiting for the cooldown`; subm = `next move allowed in ${(cool / 1000).toFixed(1)} s`; }
+      else { msg = `move: ${leader} → ${best} saves ${(gain * 100).toFixed(0)}% of weighted RTT`; leader = best; lastMove = now; }
+      if (!subm) subm = `weighted mean RTT to the leader: ${total ? fmt(cost(leader) / total) : 0} ms`;
+      rows.forEach((row, i) => {
+        row.bar.setAttribute("width", String((costs[i]! / max) * 330));
+        row.bar.setAttribute("fill", row.r === leader ? "#c69c6d" : row.r === best ? "#e8c468" : "#3a9ab3");
+        row.val.textContent = fmt(costs[i]!);
+        row.tag.textContent = row.r === leader ? "◆ leader" : "";
+      });
+      verdict.textContent = msg;
+      verdict.setAttribute("fill", msg.startsWith("move") ? "#e8c468" : "#dfe3ea");
+      sub.textContent = subm;
+    }
+    const sync = () => regions.forEach((r) => {
+      (root.querySelector(`[data-w="${r}"]`) as HTMLInputElement).value = String(w[r]);
+      root.querySelector(`[data-v="${r}"]`)!.textContent = String(w[r]);
+    });
+    root.querySelectorAll<HTMLInputElement>("[data-w]").forEach((inp) => inp.addEventListener("input", () => {
+      w[inp.dataset.w!] = Number(inp.value); sync(); tick();
+    }));
+    const presets: Record<string, Record<string, number>> = {
+      us: { "us-east": 60, "us-west": 30, eu: 10, asia: 5, sa: 10 },
+      eu: { "us-east": 10, "us-west": 5, eu: 70, asia: 10, sa: 5 },
+    };
+    let flip = false, flipTimer = 0;
+    root.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+      clearInterval(flipTimer);
+      if (b.dataset.preset === "flip") {
+        flipTimer = window.setInterval(() => { flip = !flip; Object.assign(w, flip ? presets.eu : presets.us); sync(); tick(); }, 1500);
+      } else { Object.assign(w, presets[b.dataset.preset!]); sync(); tick(); }
+    }));
+    setInterval(tick, 250); // the runtime's control loop runs every 250 ms
+    tick();
+  });
+</script>
+<style>
+  .cols { display: grid; grid-template-columns: 260px 1fr; gap: 2em; align-items: start; }
+  .sliders { display: grid; gap: 0.3em; }
+  .h { font-family: var(--sans); font-size: 0.74rem; color: var(--dim); margin-bottom: 0.3em; }
+  .presets { display: flex; flex-wrap: wrap; gap: 0.4em; margin-top: 0.6em; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+</style>

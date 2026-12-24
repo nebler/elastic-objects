@@ -1,0 +1,18 @@
+{
+  "name": "blood",
+  "scopeName": "source.blood",
+  "aliases": ["bl"],
+  "patterns": [
+    { "name": "comment.line.documentation.blood", "match": "///.*$" },
+    { "name": "comment.line.double-slash.blood", "match": "//.*$" },
+    { "name": "string.quoted.double.blood", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.blood", "match": "\\\\." }] },
+    { "name": "meta.attribute.blood", "match": "@[A-Za-z_][A-Za-z0-9_]*", "captures": { "0": { "name": "entity.name.function.decorator.blood" } } },
+    { "name": "keyword.other.elastic.blood", "match": "\\b(elastic|object|read|merge|exclusive|escrow|state)\\b(?=\\s+(fn|object|[A-Z(]|Sale))" },
+    { "name": "keyword.control.blood", "match": "\\b(if|else|for|in|while|return|match|try|catch|provide|needs|fails|scope)\\b" },
+    { "name": "storage.type.blood", "match": "\\b(fn|let|const|pub|struct|enum|namespace|service|layer|mut|move|view|impl|trait|use)\\b" },
+    { "name": "support.type.primitive.blood", "match": "\\b(u8|u16|u32|u64|i32|i64|bool|f64|Option|Sale)\\b" },
+    { "name": "constant.numeric.blood", "match": "\\b[0-9][0-9_]*(u32|u64|i64)?\\b" },
+    { "name": "constant.language.blood", "match": "\\b(true|false|None|Some)\\b" },
+    { "name": "entity.name.function.blood", "match": "\\b[a-z_][a-z0-9_]*(?=\\s*\\()" }
+  ]
+}

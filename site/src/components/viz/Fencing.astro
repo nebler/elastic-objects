@@ -1,0 +1,56 @@
+---
+/** Why a stale message cannot undo a handoff: the directory accepts only newer (epoch, version) topologies. */
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "The <strong>directory</strong> is a small Durable Object in the home region. It holds the current topology: which object is the leader, which copies exist, tagged with an <strong>(epoch, version)</strong> pair. Routers cache it for 200 ms.",
+  "A handoff to eu finishes. The new leader publishes topology <strong>(3, 8)</strong>. The directory compares: 8 is newer than 7, so it accepts.",
+  "A router still holds the old topology (3, 7) and sends an exclusive op to us-east. That leader is sealed, so it forwards to eu. One extra hop; the right answer.",
+  "A delayed publish from earlier, (3, 7), finally arrives. It is not newer than (3, 8), so the directory ignores it. Old news can never overwrite new news.",
+  "A <strong>reset</strong> starts a new sale under a new epoch, (4, 0). Every node of epoch 3 is retired, and anything still tagged epoch 3 is rejected. Resets are serialized, so two concurrent resets mint tickets once (a bug the demo benchmark found).",
+  "What this does <em>not</em> survive: a crash in the middle of a handoff. The fence lives inside the protocol (seal + forward + compare at the directory). The research notes say a crash-safe version must <strong>stall exclusive ops</strong> rather than guess, until the seal can be proven.",
+];
+---
+<Stepper steps={steps} label="Epoch and version fencing">
+  <svg class="viz" viewBox="0 0 860 250" aria-hidden="true">
+    <defs><marker id="fe-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker></defs>
+    <g transform="translate(330 30)">
+      <rect width="200" height="74" rx="10" fill="#1a2233" stroke="#e8c468" stroke-width="1.6" />
+      <text x="100" y="20" text-anchor="middle" font-size="11" class="t-dim">directory</text>
+      <text data-show="0" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(3, 7) us-east</text>
+      <text data-show="1-3" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(3, 8) eu</text>
+      <text data-show="4-5" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(4, 0) us-east</text>
+      <text x="100" y="66" text-anchor="middle" font-size="10" class="t-dim">accepts only newer (epoch, version)</text>
+    </g>
+    <g>
+      <rect x="100" y="150" width="24" height="24" transform="rotate(45 112 162)" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+      <text x="112" y="205" text-anchor="middle" font-size="11" fill="#c69c6d">us-east #1</text>
+      <text data-show="1-3" x="112" y="222" text-anchor="middle" font-size="10" class="t-dim">sealed → forwards</text>
+      <rect x="720" y="150" width="24" height="24" transform="rotate(45 732 162)" data-show="1+" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+      <text data-show="1+" x="732" y="205" text-anchor="middle" font-size="11" fill="#c69c6d">eu #2</text>
+    </g>
+    <g data-show="1">
+      <path d="M 712 150 C 640 90, 600 70, 534 68" fill="none" stroke="#83c167" stroke-width="1.6" marker-end="url(#fe-a)" />
+      <text x="610" y="110" font-size="11" fill="#83c167">publish (3, 8) ✓</text>
+    </g>
+    <g data-show="2">
+      <circle cx="300" cy="200" r="16" fill="#1a2233" stroke="#58c4dd" />
+      <text x="300" y="204" text-anchor="middle" font-size="9" fill="#58c4dd">router</text>
+      <text x="300" y="236" text-anchor="middle" font-size="10" class="t-dim">cached (3, 7)</text>
+      <path d="M 284 196 L 136 168" stroke="#fc6255" stroke-width="1.4" marker-end="url(#fe-a)" />
+      <path d="M 136 156 C 300 120, 560 120, 708 156" fill="none" stroke="#fc6255" stroke-dasharray="4 4" stroke-width="1.4" marker-end="url(#fe-a)" />
+      <text x="420" y="138" text-anchor="middle" font-size="11" fill="#fc6255">forwarded: one extra hop</text>
+    </g>
+    <g data-show="3">
+      <path d="M 130 140 C 200 80, 260 70, 326 68" fill="none" stroke="#8891a5" stroke-dasharray="3 4" stroke-width="1.4" marker-end="url(#fe-a)" />
+      <text x="170" y="96" font-size="11" fill="#fc6255">late publish (3, 7) ✗ ignored</text>
+    </g>
+    <g data-show="4">
+      <text x="430" y="170" text-anchor="middle" font-size="12" fill="#e8c468">reset → epoch 4; all epoch-3 nodes retire</text>
+      <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">names carry the epoch: TicketSale/4/leader/us-east/…</text>
+    </g>
+    <g data-show="5">
+      <text x="430" y="170" text-anchor="middle" font-size="12" fill="#fc6255">crash mid-handoff: not handled</text>
+      <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">needs durable phase records and a seal that survives restart</text>
+    </g>
+  </svg>
+</Stepper>

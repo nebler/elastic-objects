@@ -1,0 +1,131 @@
+---
+title: How Blood fits in
+short: Blood
+description: The idea started with the Blood language, whose typed effects and value semantics let a compiler see how a method touches state. This chapter separates what Blood proves today from what is proposed, and follows the real kernel from source to a running Worker.
+order: 8
+part: Context
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import BloodCode from "../../components/viz/BloodCode.astro";
+import BloodPipeline from "../../components/viz/BloodPipeline.astro";
+import KernelPlayground from "../../components/viz/KernelPlayground.astro";
+import ValueVsRef from "../../components/viz/ValueVsRef.astro";
+import EffectGate from "../../components/viz/EffectGate.astro";
+
+Everything so far rested on one assumption: that someone sorts each method into read, merge, escrow or exclusive.
+If the programmer does it by hand, a mistake silently breaks the object. The question that started this project
+was whether a compiler could do some of the sorting, and [Blood](https://github.com/anomalyco/blood) is the
+language that made it seem plausible.
+
+<Callout kind="honest">
+  Blood is an early pre-alpha language (this project used v0.0.21). Its own README says it will change a lot, that
+  the ownership checker has known gaps, and that there is no backward compatibility before 1.0. Nothing here is
+  a claim about Blood's production readiness.
+</Callout>
+
+## Two features that matter
+
+### 1. Effects as checked services
+
+In Blood a function declares which ambient services it may touch: `needs { std.sys.Fs }`, plus the errors it may
+raise, `fails { E }`. The program's root wires real implementations with `provide { Layer } { … }`, and the compiler
+resolves every service call at compile time. Missing, ambiguous or cyclic providers are compile errors.
+
+So the effect row is a **static, checked list of every authority a function can use**. A handler with an empty
+`needs {}` touches no clock, no randomness, no network and no storage: it is pure, and therefore deterministic and
+safe to replay anywhere. That is the property a runtime needs before it runs a method on a copy in another region.
+
+<Figure kind="illustrative" title="What the compiler can see about three methods">
+  <EffectGate />
+</Figure>
+
+What these effects are **not**: resumable algebraic-effect handlers with first-class continuations. Nothing in Blood
+lets you capture a suspended computation and ship it to another machine (prior-art §1). This matters, because
+shipping continuations to the leader (chapter 5) would be natural with resumable handlers. The prototype had to
+write its continuation out by hand as a state machine, `Cont { step, acc }`.
+
+### 2. Value semantics
+
+Blood checks ownership at compile time, with no garbage collector. Parameters are borrowed as read-only views unless
+marked `mut` or `move`. Values that cross threads must be `std.Portable`. The upshot for an elastic object is that its
+state is a self-contained tree of values with no hidden aliases, so a snapshot is a straight copy.
+
+<Figure kind="illustrative" title="Why value state is easy to copy">
+  <ValueVsRef />
+</Figure>
+
+## Proven today, declared, or proposed
+
+| property | in Blood today? | what it gives an elastic runtime |
+|---|---|---|
+| **read-only** (`view` vs `mut` parameter) | <span style="color:var(--green)">yes, checked</span> | a method that cannot change state can be served from any copy |
+| **purity** (empty `needs {}`) | <span style="color:var(--green)">yes, checked</span> | no hidden clock, randomness or I/O, so it is deterministic and replayable |
+| **plain-value state** (`@derive(Copy)`, `Portable`) | <span style="color:var(--green)">yes, checked</span> | snapshots are byte copies; state can cross threads and machines |
+| **deterministic tests** (`Tasks.Deterministic`, `SimClock`, seeded property tests) | <span style="color:var(--green)">yes, for tests</span> | FoundationDB-style simulation testing of kernels |
+| **commutativity** of a merge | <span style="color:var(--yellow)">no: must be declared</span> | a `join` must be a reviewed lattice plus property tests |
+| **resumable continuations** | <span style="color:var(--red)">no</span> | continuations must be written out as explicit state machines |
+| **`elastic object` with `read` / `merge` / `exclusive` / `escrow`** | <span style="color:var(--purple)">proposed</span> | the compiler would generate the method manifest and classifier |
+
+The honest summary from the prototype run: Blood's type system gives an elastic runtime purity, read-only
+classification and plain-value state. It does not give commutativity, which "has to be declared, through an
+annotation or CRDT library types. The compiler cannot infer it."
+
+## The real kernel
+
+This is the actual file, `blood/ticket_sale.blood`, read when this site was built. It compiles with today's Blood.
+The lines marked *PROPOSED* in its comments show the syntax this project would add. Click an annotation.
+
+<Figure kind="real" title="blood/ticket_sale.blood" source="blood/ticket_sale.blood">
+  <BloodCode />
+</Figure>
+
+## From source to a running Worker
+
+<Figure kind="real" title="The kernel → wasm → Worker path" source="blood/build.sh, demo/worker/src/blood.ts">
+  <BloodPipeline />
+</Figure>
+
+The module is small, has no imports and needs no WASI, so a Worker can instantiate it directly. The research
+notes found the same for a binary from the Blood repository itself (`research/implementation.md` §6): wasm is a
+documented Blood target, `PoolTasks` runs inline at width one on wasm32, and networking, SQLite, alarms and
+parallelism across objects stay in TypeScript.
+
+## Try the module
+
+The same file that the demo Worker loads is shipped with this site. These calls run it in your browser:
+
+<Figure kind="real" title="Calling ticket_sale.wasm from this page" source="blood/ticket_sale.wasm">
+  <KernelPlayground />
+</Figure>
+
+## What it would take
+
+The proposed path, in order (from `SYNTHESIS.md` and `research/implementation.md` §6):
+
+1. Add `merge` / `exclusive` annotations and a `Lattice` trait, and **generate the classifier**: a method manifest,
+   codecs and host wrappers, before touching the compiler itself.
+2. Infer `read` from view-only parameters and an empty or read-only service set; require a declared, reviewed
+   lattice for `merge`; **default to exclusive** whenever the obligations are unclear.
+3. Use Blood's deterministic engine to test kernels under simulation; the network and persistence model still
+   need to be written.
+
+<Callout kind="proposed">
+  <p>An illustrative declaration from the research notes, not valid Blood today:</p>
+  <pre style="margin:0.4em 0 0"><code>{`elastic object Tickets {
+    read fn peak(s: Sale) -> u64 { s.peak }
+    merge fn observe(n: u64) -> u64 { n }
+    exclusive fn reprice(mut s: Sale, cents: u64) needs { Coordinate } {
+        Coordinate.require_leader()
+        s.price = cents
+    }
+}`}</code></pre>
+  <p>Here <code>Coordinate</code> is an ordinary application service. A layer could check a host-supplied role, but
+  the host transaction must still fence the actual commit: the type system cannot do the fencing.</p>
+</Callout>
+
+<Callout kind="honest">
+  Most of this project is TypeScript. The Blood part is the kernel above: pure ticket decisions, compiled to wasm and
+  called from the demo's Durable Objects, plus a bulk-synchronous kernel in the Rust prototype's directory. The
+  elastic runtime, routing, gossip, escrow and handoff are all in <code>runtime/src</code>.
+</Callout>

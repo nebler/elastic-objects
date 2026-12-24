@@ -1,0 +1,15 @@
+---
+import BarChart from "../chart/BarChart.astro";
+import { speedup } from "../../data/results";
+---
+<BarChart
+  groups={speedup.rows.map((r) => `R/M/X ${r.mix}`)}
+  series={[
+    { name: "elastic, best N", color: "#58c4dd", values: speedup.rows.map((r) => Math.max(...r.elastic)) },
+    { name: "key-split, N = 8", color: "#c69c6d", values: speedup.rows.map((r) => r.split) },
+    { name: "Amdahl cap at N = 8", color: "#34405a", values: speedup.rows.map((r) => r.amdahl) },
+  ]}
+  y={{ domain: [0, 9.5], ticks: [0, 2, 4, 6, 8], label: "speedup over one thread", format: (v) => `${v}×` }}
+  unit="×"
+  height={300}
+/>

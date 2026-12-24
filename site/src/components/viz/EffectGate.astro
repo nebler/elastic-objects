@@ -1,0 +1,47 @@
+---
+import Stepper from "../ui/Stepper.astro";
+const cols = [
+  { x: 250, t: "parameters", s: "view or mut?", by: "compiler" },
+  { x: 430, t: "services", s: "needs { … } empty?", by: "compiler" },
+  { x: 610, t: "commutes?", s: "declared merge + tests", by: "programmer" },
+];
+const rows = [
+  { y: 70, sig: "fn stock(s: Sale) -> u64", r: ["view ✓", "none ✓", "—"], cls: "read", c: "#58c4dd" },
+  { y: 130, sig: "fn join_queue(s: Sale, slot) -> u64", r: ["view ✓", "none ✓", "declared"], cls: "merge", c: "#83c167" },
+  { y: 190, sig: "fn add_tickets(mut s: Sale, n)", r: ["mut ✗", "(Leader)", "—"], cls: "exclusive", c: "#fc6255" },
+];
+const steps = [
+  "Two questions the compiler answers today, and one it cannot. Columns one and two are <em>checked</em>; column three is a <em>declaration</em> the programmer makes and the tests check.",
+  "<code>stock</code> borrows the state as a view and needs no services. The compiler can prove it changes nothing and depends on nothing ambient: a <strong>read</strong>, servable by any copy.",
+  "<code>join_queue</code> is also view-only and pure, so the compiler knows it is safe to run anywhere. But only the programmer can promise that its result combines by <code>max</code> in any order: a declared <strong>merge</strong>.",
+  "<code>add_tickets</code> takes <code>mut s</code>: it changes the state, so it is not a read. With no merge declaration it falls to the safe default, <strong>exclusive</strong> (in the proposed syntax, <code>needs { Leader }</code>).",
+];
+---
+<Stepper steps={steps} label="What the compiler checks">
+  <svg class="viz" viewBox="0 0 860 230" aria-hidden="true">
+    {cols.map((c) => (
+      <g>
+        <text x={c.x + 70} y="20" text-anchor="middle" font-size="12" fill={c.by === "compiler" ? "#83c167" : "#e8c468"}>{c.t}</text>
+        <text x={c.x + 70} y="36" text-anchor="middle" font-size="10" class="t-dim">{c.s} · {c.by}</text>
+        <line x1={c.x + 70} x2={c.x + 70} y1="46" y2="214" stroke="#273145" stroke-dasharray="2 4" />
+      </g>
+    ))}
+    <text x="790" y="20" text-anchor="middle" font-size="12" fill="#dfe3ea">class</text>
+    {rows.map((r, i) => (
+      <g>
+        <text x="10" y={r.y + 4} font-size="11" class="t-mono" fill="#b4bccb">{r.sig}</text>
+        <g data-show={`${i + 1}+`}>
+          <line x1="236" x2="760" y1={r.y} y2={r.y} stroke={r.c} stroke-opacity="0.35" stroke-width="2" />
+          {r.r.map((v, k) => (
+            <g>
+              <rect x={cols[k].x + 30} y={r.y - 12} width="80" height="24" rx="12" fill="#1a2233" stroke={v.includes("✗") ? "#fc6255" : v === "declared" ? "#e8c468" : v === "—" ? "#34405a" : "#83c167"} />
+              <text x={cols[k].x + 70} y={r.y + 4} text-anchor="middle" font-size="10.5" fill="#dfe3ea">{v}</text>
+            </g>
+          ))}
+          <rect x="745" y={r.y - 13} width="90" height="26" rx="13" fill={r.c} fill-opacity="0.85" />
+          <text x="790" y={r.y + 4} text-anchor="middle" font-size="11.5" fill="#0f1420">{r.cls}</text>
+        </g>
+      </g>
+    ))}
+  </svg>
+</Stepper>

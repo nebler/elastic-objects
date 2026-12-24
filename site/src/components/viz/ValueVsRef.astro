@@ -1,0 +1,46 @@
+---
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "Two ways to hold state. On the left, a <strong>value</strong>: <code>Sale</code> is one block of bytes, a total and two fixed arrays. On the right, an ordinary object graph: fields that point at other objects, which may point back.",
+  "Copy the value: copy the bytes. The copy is complete and independent. Nothing in it refers to anything outside it, so it can go over the network, into another region, as is.",
+  "Copy the graph: you must follow every pointer, decide what to do with shared ones, and hope nothing else holds a reference into it. If some other code still holds a pointer, it can change the “copy” behind your back.",
+  "Blood's ownership rules forbid that hidden sharing: a value has one owner, borrows are explicit (<code>view</code> or <code>mut</code>), and only <code>Portable</code> values may cross threads. So the compiler knows that a <code>Sale</code> can be snapshotted, shipped and joined, and that a read borrowed as a view cannot change it.",
+];
+---
+<Stepper steps={steps} label="Value semantics versus references">
+  <svg class="viz" viewBox="0 0 860 230" aria-hidden="true">
+    <text x="40" y="24" font-size="12" fill="#c69c6d">value (Blood @derive(Copy))</text>
+    <g transform="translate(40 40)">
+      <rect width="56" height="34" fill="#1a2233" stroke="#c69c6d" /><text x="28" y="22" text-anchor="middle" font-size="11">total</text>
+      {Array.from({ length: 10 }).map((_, i) => <rect x={60 + i * 14} width="12" height="34" fill="#1a2233" stroke="#58c4dd" stroke-width="0.8" />)}
+      <text x="130" y="50" text-anchor="middle" font-size="10" class="t-dim">sold[64]</text>
+      {Array.from({ length: 8 }).map((_, i) => <rect x={204 + i * 14} width="12" height="34" fill="#1a2233" stroke="#83c167" stroke-width="0.8" />)}
+      <text x="260" y="50" text-anchor="middle" font-size="10" class="t-dim">joined[64]</text>
+    </g>
+    <g transform="translate(40 130)" data-show="1+">
+      <rect width="56" height="34" fill="#1a2233" stroke="#c69c6d" /><text x="28" y="22" text-anchor="middle" font-size="11">total</text>
+      {Array.from({ length: 10 }).map((_, i) => <rect x={60 + i * 14} width="12" height="34" fill="#1a2233" stroke="#58c4dd" stroke-width="0.8" />)}
+      {Array.from({ length: 8 }).map((_, i) => <rect x={204 + i * 14} width="12" height="34" fill="#1a2233" stroke="#83c167" stroke-width="0.8" />)}
+      <text x="0" y="56" font-size="11" fill="#83c167">copy = memcpy · complete · independent</text>
+    </g>
+    <path data-show="1+" d="M 180 92 L 180 124" stroke="#e8c468" stroke-width="1.6" marker-end="url(#vr-a)" />
+    <defs><marker id="vr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8c468" /></marker></defs>
+
+    <text x="520" y="24" font-size="12" fill="#a48fd1">reference graph</text>
+    <g>
+      <circle cx="560" cy="70" r="16" fill="#1a2233" stroke="#a48fd1" /><text x="560" y="74" text-anchor="middle" font-size="10">sale</text>
+      <circle cx="660" cy="50" r="16" fill="#1a2233" stroke="#a48fd1" /><text x="660" y="54" text-anchor="middle" font-size="10">map</text>
+      <circle cx="660" cy="110" r="16" fill="#1a2233" stroke="#a48fd1" /><text x="660" y="114" text-anchor="middle" font-size="10">user</text>
+      <circle cx="770" cy="80" r="16" fill="#1a2233" stroke="#a48fd1" /><text x="770" y="84" text-anchor="middle" font-size="10">cart</text>
+      <path d="M 576 66 L 644 52 M 576 76 L 644 106 M 676 54 L 754 76 M 676 108 L 754 86 M 756 92 C 720 140, 600 130, 568 86" fill="none" stroke="#a48fd1" stroke-width="1" />
+    </g>
+    <g data-show="2+">
+      <circle cx="820" cy="170" r="14" fill="none" stroke="#fc6255" stroke-dasharray="3 3" /><text x="820" y="174" text-anchor="middle" font-size="9" fill="#fc6255">other</text>
+      <path d="M 810 158 L 778 96" stroke="#fc6255" stroke-dasharray="3 3" />
+      <text x="520" y="190" font-size="11" fill="#fc6255">who else can change this? a deep copy must chase every edge</text>
+    </g>
+    <g data-show="3">
+      <text x="520" y="214" font-size="11" fill="#83c167">Blood: one owner, explicit borrows → no hidden aliases</text>
+    </g>
+  </svg>
+</Stepper>

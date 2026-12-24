@@ -1,0 +1,242 @@
+---
+/**
+ * A G-counter on five copies, gossiped through the leader the way the runtime
+ * does it (runtime/src/core/copy.ts: every `gossipMs` a copy sends its delta
+ * and the leader replies with what the copy has not seen). One-way delays are
+ * half the runtime's RTTs. The scrubber replays the last 30 s.
+ */
+import { gossip } from "../../data/results";
+---
+<div class="gc" data-gossip data-sim={JSON.stringify(gossip)}>
+  <svg class="viz" viewBox="0 0 860 300" aria-label="Five copies of a counter converging under gossip">
+    <g class="links"></g>
+    <g class="msgs"></g>
+    <g class="nodes"></g>
+  </svg>
+  <svg class="viz chart2" viewBox="0 0 860 150" aria-label="Each copy's count minus the true count">
+    <rect x="50" y="8" width="800" height="120" fill="#131a28" rx="4" />
+    <line class="zero" x1="50" x2="850" stroke="#8891a5" stroke-dasharray="3 4" />
+    <text class="zl t-dim" x="46" text-anchor="end" font-size="10">0</text>
+    <text x="54" y="22" class="t-dim" font-size="10">count − true count (negative: not heard yet; positive: double counted)</text>
+    <g class="lines"></g>
+    <line class="cursor" x1="850" x2="850" y1="8" y2="128" stroke="#e8c468" opacity="0" />
+    <text x="850" y="144" text-anchor="end" class="t-dim" font-size="10">now</text>
+    <text x="50" y="144" class="t-dim" font-size="10">−30 s</text>
+  </svg>
+  <div class="controls">
+    <label class="ctl">gossip interval G <b><span data-o="g">50</span> ms</b>
+      <input type="range" min="0" max="5" step="1" value="2" data-g aria-label="Gossip interval" />
+    </label>
+    <div class="seg" role="group" aria-label="What a gossip message carries">
+      <button type="button" data-mode="cum" aria-pressed="true">send cumulative counts</button>
+      <button type="button" data-mode="inc" aria-pressed="false">send “+n”</button>
+    </div>
+    <label class="tog"><input type="checkbox" data-retry /> retries (15% of messages delivered twice)</label>
+  </div>
+  <div class="controls">
+    <button class="btn" type="button" data-play>Pause</button>
+    <label class="ctl" style="flex:3">replay <b data-o="scrub">live</b>
+      <input type="range" min="0" max="749" value="749" data-scrub aria-label="Scrub through the last 30 seconds" />
+    </label>
+  </div>
+  <div class="readout">
+    <div><span>true count</span><b data-o="truth">0</b></div>
+    <div class="blue"><span>oldest copy</span><b data-o="stale">0</b><i>ms since it heard the leader</i></div>
+    <div class="tan"><span>simulation at this G</span><b data-o="sim">57 / 125</b><i>read staleness p50 / p99, ms</i></div>
+    <div class="bad"><span>double counted</span><b data-o="over">0</b><i>at the leader</i></div>
+  </div>
+</div>
+
+<script>
+  import { mount, loop, rng, expo, svgEl, reduced, REGION_COLORS, fmt } from "../../lib/viz";
+
+  const IDS = ["us-west", "us-east", "sa", "eu", "asia"];
+  const LEADER = 1;
+  const XY: [number, number][] = [[90, 120], [290, 110], [380, 245], [560, 80], [770, 150]];
+  const RTT: Record<string, number> = { "us-west": 65, sa: 120, eu: 80, asia: 150 }; // to us-east, runtime/src/core/regions.ts
+  const GS = [10, 25, 50, 100, 250, 1000];
+
+  type Msg = { from: number; to: number; up: boolean; sent: number; arrive: number; vec?: number[]; n?: number; at?: number };
+  type Snap = { t: number; truth: number; tot: number[]; stale: number[]; msgs: [number, number, boolean, number, number][]; over: number };
+
+  mount("[data-gossip]", (root) => {
+    const sim = JSON.parse(root.dataset.sim!) as { G: number[]; p50: number[]; p99: number[] };
+    const r = rng(42);
+    const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+    const out = (k: string) => $<HTMLElement>(`[data-o="${k}"]`);
+    let G = 50, mode: "cum" | "inc" = "cum", retry = false;
+    const SPEED = 0.3; // simulated seconds per real second
+    let now = 0;
+    let vec: number[][], tot: number[], unsent: number[], synced: number[], lastG: number[], truth: number, msgs: Msg[], hist: Snap[], next: number[];
+    const RATE = 5; // increments per simulated second per copy
+
+    function reset() {
+      vec = IDS.map(() => IDS.map(() => 0));
+      tot = IDS.map(() => 0);
+      unsent = IDS.map(() => 0);
+      synced = IDS.map(() => 0);
+      lastG = IDS.map((_, i) => -i * 7);
+      truth = 0; msgs = []; hist = [];
+      next = IDS.map(() => expo(r, RATE) * 1000);
+      now = 0;
+    }
+    const total = (i: number) => (mode === "cum" ? vec[i]!.reduce((a, b) => a + b, 0) : tot[i]!);
+    const oneWay = (i: number) => (RTT[IDS[i]!]! / 2) * (1 + r() * 0.1);
+
+    function send(m: Msg) {
+      msgs.push(m);
+      if (retry && r() < 0.15) msgs.push({ ...m, arrive: m.arrive + 2 * (m.arrive - m.sent) });
+    }
+
+    function deliver(m: Msg) {
+      if (m.up) {
+        if (mode === "cum") vec[LEADER] = vec[LEADER]!.map((v, k) => Math.max(v, m.vec![k]!));
+        else tot[LEADER]! += m.n!;
+        const d = oneWay(m.from);
+        send({ from: LEADER, to: m.from, up: false, sent: now, arrive: now + d, vec: vec[LEADER]!.slice(), n: tot[LEADER], at: now });
+      } else {
+        if (mode === "cum") vec[m.to] = vec[m.to]!.map((v, k) => Math.max(v, m.vec![k]!));
+        else tot[m.to] = m.n! + unsent[m.to]!;
+        synced[m.to] = Math.max(synced[m.to]!, m.at!);
+      }
+    }
+
+    function step(dms: number) {
+      const end = now + dms;
+      while (now < end) {
+        const h = Math.min(5, end - now);
+        now += h;
+        for (let i = 0; i < IDS.length; i++) {
+          while (next[i]! <= now) {
+            truth++;
+            if (mode === "cum") vec[i]![i]!++;
+            else { tot[i]!++; if (i !== LEADER) unsent[i]!++; }
+            next[i]! += expo(r, RATE) * 1000;
+          }
+          if (i !== LEADER && now - lastG[i]! >= G) {
+            lastG[i] = now;
+            const d = oneWay(i);
+            send({ from: i, to: LEADER, up: true, sent: now, arrive: now + d, vec: vec[i]!.slice(), n: unsent[i] });
+            unsent[i] = 0;
+          }
+        }
+        synced[LEADER] = now;
+        for (let k = msgs.length - 1; k >= 0; k--) if (msgs[k]!.arrive <= now) { const m = msgs[k]!; msgs.splice(k, 1); deliver(m); }
+        if (!hist.length || now - hist[hist.length - 1]!.t >= 40) {
+          hist.push({
+            t: now, truth, tot: IDS.map((_, i) => total(i)), stale: synced.map((s) => now - s),
+            msgs: msgs.map((m) => [m.from, m.to, m.up, m.sent, m.arrive]), over: Math.max(0, total(LEADER) - truth),
+          });
+          if (hist.length > 750) hist.shift();
+        }
+      }
+    }
+
+    // ---- drawing ----
+    const links = $(".links"), mg = $(".msgs"), ng = $(".nodes"), lines = $(".lines");
+    IDS.forEach((_, i) => { if (i !== LEADER) svgEl("line", { x1: XY[i]![0], y1: XY[i]![1], x2: XY[LEADER]![0], y2: XY[LEADER]![1], stroke: "#273145", "stroke-width": 1.2 }, links); });
+    const nodeEls = IDS.map((id, i) => {
+      const g = svgEl("g", { transform: `translate(${XY[i]![0]} ${XY[i]![1]})` }, ng);
+      if (i === LEADER) svgEl("rect", { x: -16, y: -16, width: 32, height: 32, transform: "rotate(45)", fill: "#1a2233", stroke: "#c69c6d", "stroke-width": 2 }, g);
+      else svgEl("circle", { r: 20, fill: "#1a2233", stroke: REGION_COLORS[id]!, "stroke-width": 2 }, g);
+      const n = svgEl("text", { y: 6, "text-anchor": "middle", "font-size": 15, class: "t-serif", fill: "#dfe3ea" }, g);
+      const l = svgEl("text", { y: -30, "text-anchor": "middle", "font-size": 11, fill: i === LEADER ? "#c69c6d" : REGION_COLORS[id]! }, g);
+      l.textContent = i === LEADER ? `${id} (leader)` : id;
+      const st = svgEl("text", { y: 38, "text-anchor": "middle", "font-size": 10, class: "t-dim" }, g);
+      const bar = svgEl("g", { transform: "translate(-30 46)" }, g);
+      const segs = IDS.map((sid) => svgEl("rect", { y: 0, height: 4, fill: REGION_COLORS[sid]!, x: 0, width: 0 }, bar));
+      return { n, st, segs };
+    });
+    const paths = IDS.map((id, i) => svgEl("path", { fill: "none", stroke: i === LEADER ? "#c69c6d" : REGION_COLORS[id]!, "stroke-width": 1.4 }, lines));
+    const dotPool: SVGCircleElement[] = [];
+
+    function render(s: Snap, liveVec: boolean) {
+      IDS.forEach((_, i) => {
+        const e = nodeEls[i]!;
+        e.n.textContent = fmt(s.tot[i]!);
+        e.st.textContent = i === LEADER ? "—" : `${fmt(s.stale[i]!)} ms`;
+        const v = liveVec && mode === "cum" ? vec[i]! : null;
+        const sum = v ? v.reduce((a, b) => a + b, 0) || 1 : 1;
+        let x = 0;
+        e.segs.forEach((seg, k) => {
+          const w = v ? (v[k]! / sum) * 60 : k === i ? 60 : 0;
+          seg.setAttribute("x", String(x)); seg.setAttribute("width", String(Math.max(0, w)));
+          x += w;
+        });
+      });
+      // messages
+      while (dotPool.length < s.msgs.length) dotPool.push(svgEl("circle", { r: 3.2 }, mg));
+      dotPool.forEach((d, k) => {
+        const m = s.msgs[k];
+        if (!m) { d.setAttribute("opacity", "0"); return; }
+        const [from, to, up, sent, arrive] = m;
+        const f = Math.max(0, Math.min(1, (s.t - sent) / (arrive - sent)));
+        const a = XY[from]!, b = XY[to]!;
+        d.setAttribute("cx", String(a[0] + (b[0] - a[0]) * f));
+        d.setAttribute("cy", String(a[1] + (b[1] - a[1]) * f));
+        d.setAttribute("fill", up ? REGION_COLORS[IDS[from]!]! : "#dfe3ea");
+        d.setAttribute("opacity", f > 1 ? "0" : "0.9");
+      });
+      // chart: deviation from truth over the window ending at s.t
+      const idx = hist.indexOf(s);
+      const win = hist.slice(0, idx + 1);
+      let lo = -10, hi = 10;
+      for (const h of hist) for (const t of h.tot) { lo = Math.min(lo, t - h.truth); hi = Math.max(hi, t - h.truth); }
+      const Y = (v: number) => 120 - ((v - lo) / (hi - lo)) * 104;
+      const X = (t: number) => 850 - ((s.t - t) / 30000) * 800;
+      paths.forEach((p, i) => {
+        let d = "";
+        win.forEach((h, k) => { const x = X(h.t); if (x < 50) return; d += `${d ? "L" : "M"}${x.toFixed(1)},${Y(h.tot[i]! - h.truth).toFixed(1)}`; void k; });
+        p.setAttribute("d", d);
+      });
+      $<SVGLineElement>(".zero").setAttribute("y1", String(Y(0)));
+      $<SVGLineElement>(".zero").setAttribute("y2", String(Y(0)));
+      $<SVGTextElement>(".zl").setAttribute("y", String(Y(0) + 3));
+      out("truth").textContent = fmt(s.truth);
+      out("stale").textContent = fmt(Math.max(...s.stale));
+      out("over").textContent = fmt(s.over);
+    }
+
+    let scrubbing = false;
+    const scrub = $<HTMLInputElement>("[data-scrub]");
+    const L = loop(root, (dt) => {
+      if (scrubbing) return;
+      step(dt * 1000 * SPEED);
+      const s = hist[hist.length - 1];
+      if (s) render(s, true);
+      scrub.value = scrub.max;
+    });
+    const play = $<HTMLButtonElement>("[data-play]");
+    const setPlay = (on: boolean) => { if (on) { scrubbing = false; out("scrub").textContent = "live"; L.start(); play.textContent = "Pause"; } else { L.stop(); play.textContent = "Play"; } };
+    play.addEventListener("click", () => setPlay(!L.running || scrubbing));
+    scrub.addEventListener("input", () => {
+      if (!hist.length) return;
+      scrubbing = true; L.stop(); play.textContent = "Play";
+      const k = Math.round((Number(scrub.value) / 749) * (hist.length - 1));
+      const s = hist[k]!;
+      out("scrub").textContent = `${((s.t - hist[hist.length - 1]!.t) / 1000).toFixed(1)} s`;
+      render(s, false);
+    });
+    const gIn = $<HTMLInputElement>("[data-g]");
+    const showSim = () => {
+      const k = sim.G.indexOf(G);
+      out("sim").textContent = k >= 0 ? `${sim.p50[k]} / ${sim.p99[k]}` : "—";
+    };
+    gIn.addEventListener("input", () => { G = GS[Number(gIn.value)]!; out("g").textContent = String(G); showSim(); });
+    root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+      mode = b.dataset.mode as "cum" | "inc";
+      root.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      reset();
+      if (!L.running) { step(8000); render(hist[hist.length - 1]!, true); }
+    }));
+    $<HTMLInputElement>("[data-retry]").addEventListener("change", (e) => { retry = (e.target as HTMLInputElement).checked; });
+    reset(); showSim();
+    step(1500);
+    render(hist[hist.length - 1]!, true);
+    if (reduced()) { step(8000); render(hist[hist.length - 1]!, true); play.textContent = "Play"; }
+  });
+</script>
+
+<style>
+  .chart2 { margin-top: 0.4em; }
+</style>

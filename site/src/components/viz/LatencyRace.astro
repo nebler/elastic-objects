@@ -1,0 +1,54 @@
+---
+/**
+ * One client in Asia making requests back to back. Top lane: a copy in its own
+ * region (2 ms round trip, the runtime's intra-region RTT). Bottom lane: the
+ * object in us-east (150 ms). Time is slowed 25x.
+ */
+---
+<div data-race>
+  <svg class="viz" viewBox="0 0 860 200" aria-label="Local versus remote round trips">
+    <text x="20" y="40" font-size="12" fill="#83c167">asia → copy in asia</text>
+    <text x="20" y="56" class="t-dim" font-size="11">2 ms round trip</text>
+    <line x1="220" x2="300" y1="46" y2="46" stroke="#34405a" />
+    <circle cx="220" cy="46" r="6" fill="none" stroke="#83c167" stroke-width="1.6" />
+    <circle cx="300" cy="46" r="8" fill="#1a2233" stroke="#83c167" stroke-width="1.6" />
+    <circle class="p1" cx="220" cy="46" r="3.5" fill="#83c167" />
+    <text class="n1 t-serif" x="840" y="54" text-anchor="end" font-size="26" fill="#83c167">0</text>
+
+    <text x="20" y="130" font-size="12" fill="#58c4dd">asia → object in us-east</text>
+    <text x="20" y="146" class="t-dim" font-size="11">150 ms round trip</text>
+    <line x1="220" x2="720" y1="136" y2="136" stroke="#34405a" />
+    <circle cx="220" cy="136" r="6" fill="none" stroke="#58c4dd" stroke-width="1.6" />
+    <circle cx="720" cy="136" r="8" fill="#1a2233" stroke="#c69c6d" stroke-width="1.6" />
+    <circle class="p2" cx="220" cy="136" r="3.5" fill="#58c4dd" />
+    <text class="n2 t-serif" x="840" y="144" text-anchor="end" font-size="26" fill="#58c4dd">0</text>
+    <text x="840" y="186" text-anchor="end" class="t-dim" font-size="11">requests completed (time slowed 25×)</text>
+    <text class="clock t-dim" x="220" y="186" font-size="11">t = 0 ms</text>
+  </svg>
+  <div class="controls"><button class="btn" type="button" data-reset>Restart</button></div>
+</div>
+<script>
+  import { mount, loop, reduced } from "../../lib/viz";
+  mount("[data-race]", (root) => {
+    const SLOW = 25;
+    let ms = 0;
+    const p1 = root.querySelector(".p1")!, p2 = root.querySelector(".p2")!;
+    const n1 = root.querySelector(".n1")!, n2 = root.querySelector(".n2")!;
+    const clock = root.querySelector(".clock")!;
+    const pos = (rtt: number, x0: number, x1: number) => {
+      const ph = (ms % rtt) / rtt;
+      return x0 + (x1 - x0) * (ph < 0.5 ? ph * 2 : 2 - ph * 2);
+    };
+    function draw() {
+      p1.setAttribute("cx", pos(2, 220, 300).toFixed(1));
+      p2.setAttribute("cx", pos(150, 220, 720).toFixed(1));
+      n1.textContent = Math.floor(ms / 2).toLocaleString("en-US");
+      n2.textContent = String(Math.floor(ms / 150));
+      clock.textContent = `t = ${Math.floor(ms)} ms`;
+    }
+    const L = loop(root, (dt) => { ms += (dt * 1000) / SLOW; if (ms > 1500) ms = 0; draw(); });
+    root.querySelector("[data-reset]")!.addEventListener("click", () => { ms = 0; draw(); if (reduced()) { ms = 150; draw(); } });
+    if (reduced()) { ms = 150; L.stop(); }
+    draw();
+  });
+</script>

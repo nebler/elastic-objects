@@ -1,0 +1,16 @@
+---
+import LineChart from "../chart/LineChart.astro";
+import { migrate } from "../../data/results";
+const pts = (a: number[]) => migrate.bytes.map((b, i) => [b, a[i]] as [number, number]);
+const KiB = 1024, MiB = 1024 ** 2;
+---
+<LineChart
+  x={{ log: true, domain: [6 * KiB, 340 * MiB], ticks: [8 * KiB, MiB, 8 * MiB, 32 * MiB, 256 * MiB], label: "object state size", format: (v) => (v < MiB ? `${v / KiB} KiB` : `${v / MiB} MiB`) }}
+  y={{ log: true, domain: [0.1, 400], ticks: [0.1, 1, 10, 100], label: "pause (ms)", format: (v) => `${v}` }}
+  series={[
+    { name: "stop-and-copy + 10 Gbps estimate", color: "#fc6255", points: pts(migrate.stopCopyNet), markers: true, dash: "5 4", width: 1.6 },
+    { name: "stop-and-copy (in-process)", color: "#c69c6d", points: pts(migrate.stopCopy), markers: true },
+    { name: "pre-copy (dirty keys + queue only)", color: "#58c4dd", points: pts(migrate.preCopy), markers: true },
+  ]}
+  unit=" ms"
+/>

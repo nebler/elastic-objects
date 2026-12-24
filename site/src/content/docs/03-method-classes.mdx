@@ -1,0 +1,97 @@
+---
+title: The kinds of method
+short: Read, merge, exclusive
+description: The core idea is to sort every method by how it touches state. Reads can be served from a copy, merges can run anywhere and be combined later, and only exclusive methods need one place. Escrow turns some exclusive methods into local ones.
+order: 3
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import ClassifyGame from "../../components/viz/ClassifyGame.astro";
+import RoutingMap from "../../components/viz/RoutingMap.astro";
+import MixBar from "../../components/viz/MixBar.astro";
+
+The single idea that everything else hangs on: **an object's methods are not all alike**, and the platform
+can do much more with an object if it knows which is which.
+
+## Three questions about a method
+
+Ask three questions of any method, in order.
+
+1. **Does it change the state?** If not, it is a **read**. A read can be answered by any copy that holds a
+   recent snapshot. The only price is staleness, and the runtime reports exactly how stale each answer is.
+2. **If it changes state, does its change commute with every other change, and is it safe to apply twice?**
+   Then it is a **merge**. Any copy can apply it immediately and tell the others later; the order the copies
+   hear about it does not matter. Counting likes, adding to a set and remembering a maximum are merges.
+3. **If not, is it spending from a bounded quantity?** Selling tickets, debiting a balance and consuming
+   quota are all "take one from a pile that must not go negative". Those can be made local with **escrow**:
+   each copy gets its own slice of the pile to spend. Everything else is **exclusive**: it runs on one
+   **leader**, in one total order, like an ordinary Durable Object.
+
+The original design had three classes (read, merge, exclusive). The runtime added escrow as a fourth because it
+turns the most important exclusive method of a flash sale, `buy`, into a local one. The [Escrow](../escrow/)
+chapter explains how.
+
+Try it. Sort each method; the tree lights up the path for each answer.
+
+<Figure kind="illustrative" title="Sort the methods">
+  <ClassifyGame />
+</Figure>
+
+## Where each kind runs
+
+An elastic object is one *logical* object made of several *physical* pieces, each a Durable Object of the same
+class: one leader and any number of copies, spread over regions. A Worker in front routes each call by its class.
+In the runtime that rule is a few lines long: exclusive calls go to the leader; everything else goes to a copy in
+the caller's region, or to the nearest region that has one.
+
+<Figure kind="illustrative" title="One call of each class">
+  <RoutingMap />
+</Figure>
+
+| class | runs on | consistency | example |
+|---|---|---|---|
+| `read` | nearest copy | bounded staleness (`stalenessMs` is reported) | `stock` |
+| `merge` | nearest copy, gossiped to the rest | converges (state is a lattice) | `join` the queue |
+| `exclusive` | the one leader | linearizable | `addTickets` |
+| `escrow` | nearest copy, against its share of tokens | never oversells | `buy` |
+
+<small>Table from `runtime/README.md`.</small>
+
+## The op mix decides everything
+
+Once methods are sorted, an object's behaviour under load is set by its **op mix**: what fraction of calls are
+reads, merges and exclusive. Reads and merges spread over as many copies as there are regions and demand.
+Exclusive calls do not: they all go to one leader, which can do roughly 1,000 per second. The simulation's default
+flash-sale mix is 80% reads, 15% merges and 5% exclusive.
+
+<Figure kind="model" title="Where a mix's work goes">
+  <MixBar />
+  <Fragment slot="caption">
+    Drag the split. Everything blue and green can be spread across copies; only the red part must squeeze
+    through the leader. If the leader does 1,000 exclusive ops per second, the whole object tops out near
+    1,000 ÷ (exclusive fraction). The <a href="../scaling/">Scaling</a> chapter checks that formula against the
+    simulation.
+  </Fragment>
+</Figure>
+
+## Who decides the class?
+
+Ideally the compiler would. In practice it can decide some of it and not the rest, and this is where the
+[Blood](../blood/) language comes in:
+
+- **Read-only** is checkable. If a method borrows the state as a read-only view and cannot reach any service that
+  writes, it cannot change anything. Blood's `view` versus `mut` parameters make this visible today.
+- **Commutes** is not checkable in general. Whether two arbitrary updates give the same result in either order is
+  a property of their meaning, not their syntax. So `merge` must be *declared*, and checked by property tests.
+- **Bounded quantity** is a design choice: the programmer says "these are tokens", and the runtime does the rest.
+
+<Callout kind="honest">
+  In the TypeScript runtime that exists today, the programmer declares every class by putting the method in the
+  <code>read</code>, <code>merge</code>, <code>exclusive</code> or <code>escrow</code> section of
+  <code>defineElastic</code>. Nothing is inferred. The runtime README says it plainly: “The runtime cannot check
+  commutativity (neither can the Blood compiler).”
+</Callout>
+
+When in doubt, a method should be exclusive. That is always correct, only slower: it is exactly what a Durable
+Object does today. The classes are permissions, and the safe default is to grant none.

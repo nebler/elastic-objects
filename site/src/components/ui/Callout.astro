@@ -1,0 +1,35 @@
+---
+interface Props {
+  kind?: "note" | "honest" | "key" | "proposed";
+  title?: string;
+}
+const { kind = "note", title } = Astro.props;
+const defaults = { note: "Note", honest: "Being honest", key: "The key idea", proposed: "Proposed, not built" };
+---
+<aside class={`callout ${kind}`}>
+  <div class="ct">{title ?? defaults[kind]}</div>
+  <div class="cb"><slot /></div>
+</aside>
+<style>
+  .callout {
+    margin: 1.8em 0;
+    padding: 0.9em 1.2em 0.3em;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--c);
+    background: color-mix(in srgb, var(--c) 6%, transparent);
+    --c: var(--blue);
+  }
+  .callout.honest { --c: var(--yellow); }
+  .callout.key { --c: var(--tan); }
+  .callout.proposed { --c: var(--purple); }
+  .ct {
+    font-family: var(--sans);
+    font-size: 0.66rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--c);
+    margin-bottom: 0.4em;
+  }
+  .cb { font-size: 0.97rem; }
+</style>

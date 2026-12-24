@@ -1,0 +1,49 @@
+---
+/** The real path from Blood source to a running Worker, with facts read from the repo at build time. */
+import Stepper from "../ui/Stepper.astro";
+import fs from "node:fs";
+import path from "node:path";
+const wasmPath = path.resolve(process.cwd(), "../blood/ticket_sale.wasm");
+const bytes = fs.readFileSync(wasmPath);
+const mod = new WebAssembly.Module(bytes);
+const exps = WebAssembly.Module.exports(mod).filter((e) => e.kind === "function" && e.name.startsWith("ts_")).map((e) => e.name);
+const imps = WebAssembly.Module.imports(mod).length;
+const srcLines = fs.readFileSync(path.resolve(process.cwd(), "../blood/ticket_sale.blood"), "utf8").split("\n").length;
+const boxes = [
+  { x: 20, t: "ticket_sale.blood", s: `${srcLines} lines, Blood v0.0.21` },
+  { x: 190, t: "blood check .", s: "types, ownership, services" },
+  { x: 360, t: "blood build … wasm32", s: "--emit cdylib --release" },
+  { x: 530, t: "ticket_sale.wasm", s: `${bytes.length.toLocaleString("en-US")} bytes · ${imps} imports` },
+  { x: 700, t: "Worker isolate", s: "new WebAssembly.Instance" },
+];
+const steps = [
+  `The source: <code>blood/ticket_sale.blood</code>, ${srcLines} lines of real Blood (v0.0.21). The lattice state, <code>join</code>, the read, the merge, the escrow rules and the exports.`,
+  "<code>blood check .</code> type-checks it: ownership, <code>view</code> versus <code>mut</code> borrows, and service wiring (<code>needs</code> / <code>provide</code>). This is where “cannot change the state” and “touches no services” are proved.",
+  "<code>blood build demo.tickets.root --release --target wasm32-unknown-unknown --emit cdylib</code> compiles it with a wasm-capable Clang and <code>wasm-ld</code> (see <code>blood/build.sh</code>).",
+  `The result is a ${bytes.length.toLocaleString("en-US")}-byte module with <strong>${imps} imports</strong>: it needs nothing from its host. It exports <code>${exps.join("</code>, <code>")}</code>. <code>build.sh</code> runs <code>ts_selftest()</code> before accepting it.`,
+  "Wrangler bundles the file into the Worker (<code>import wasm from \"../../../blood/ticket_sale.wasm\"</code>), and <code>demo/worker/src/blood.ts</code> instantiates it once per isolate.",
+  "Per request, the Durable Objects call into it: <code>ts_stock(total, sold)</code> answers stock reads in both modes, and <code>ts_can_spend(share, want)</code> makes the plain DO's buy decision. <code>u64</code> crosses as a JavaScript <code>BigInt</code>. <code>GET /api/blood</code> runs the self-test.",
+];
+---
+<Stepper steps={steps} label="From Blood source to a Worker">
+  <svg class="viz" viewBox="0 0 860 200" aria-hidden="true">
+    <defs><marker id="bp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker></defs>
+    {boxes.map((b, i) => (
+      <g data-show={`${i === 4 ? 4 : i}+`}>
+        <rect x={b.x} y="50" width="146" height="64" rx="10" fill="#1a2233" stroke={i === 3 ? "#e8c468" : i === 4 ? "#58c4dd" : "#c69c6d"} stroke-width="1.6" />
+        <text x={b.x + 73} y="78" text-anchor="middle" font-size="12" class="t-mono" fill="#dfe3ea">{b.t}</text>
+        <text x={b.x + 73} y="98" text-anchor="middle" font-size="10.5" class="t-dim">{b.s}</text>
+        {i < 4 && <line x1={b.x + 148} x2={b.x + 168} y1="82" y2="82" stroke="#8891a5" stroke-width="1.4" marker-end="url(#bp-a)" data-show={`${i + 1}+`} />}
+      </g>
+    ))}
+    <g data-show="3+">
+      {exps.map((e, i) => <text x={603} y={134 + i * 11} text-anchor="middle" font-size="9.5" class="t-mono" fill="#e8c468">{e}</text>)}
+    </g>
+    <g data-show="5">
+      <rect x="700" y="146" width="146" height="44" rx="8" fill="#131a28" stroke="#58c4dd" stroke-dasharray="3 3" />
+      <text x="773" y="164" text-anchor="middle" font-size="10" fill="#58c4dd">DO: blood.stock(total, sold)</text>
+      <text x="773" y="179" text-anchor="middle" font-size="10" fill="#58c4dd">plain buy: blood.canSpend(…)</text>
+      <circle r="4" fill="#e8c468"><animateMotion dur="2.2s" repeatCount="indefinite" path="M 603 82 L 773 82 L 773 146" /></circle>
+    </g>
+  </svg>
+</Stepper>

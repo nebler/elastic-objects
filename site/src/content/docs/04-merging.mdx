@@ -1,0 +1,162 @@
+---
+title: Merging without coordination
+short: Merging
+description: Why some writes can happen on any copy at once and still agree. We build up commutativity, idempotence, lattices, CRDTs and the CALM theorem one step at a time, ending with a live counter on five copies.
+order: 4
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Eq from "../../components/ui/Eq.astro";
+import CommuteSquare from "../../components/viz/CommuteSquare.astro";
+import Hasse from "../../components/viz/Hasse.astro";
+import GossipCounter from "../../components/viz/GossipCounter.astro";
+import StalenessChart from "../../components/viz/StalenessChart.astro";
+import CalmVotes from "../../components/viz/CalmVotes.astro";
+
+The lost update happened because two copies did the same thing to the same number without talking. This
+chapter asks the opposite question: for which changes does it not matter that they did not talk?
+
+## Step 1: order should not matter
+
+Suppose two copies each receive one change, apply it locally, and later tell each other. Copy one ends up having
+applied *a then b*; copy two, *b then a*. They agree if and only if the two orders give the same state. That
+property has a name.
+
+<Eq>
+  <var>a</var>(<var>b</var>(<var>s</var>)) = <var>b</var>(<var>a</var>(<var>s</var>))
+  <span class="k">&nbsp;&nbsp;for every state s</span>
+</Eq>
+
+Operations that satisfy this **commute**. Pick a pair and watch both paths.
+
+<Figure kind="illustrative" title="Two orders, one answer?">
+  <CommuteSquare />
+</Figure>
+
+Adding commutes. "Set to 5" and "double" do not. And `max` commutes too, with a bonus you can see in the bottom
+row: applying it twice does nothing extra.
+
+## Step 2: replays should not matter either
+
+Networks retry. A message that seemed lost is sent again and arrives twice. If the change is "+1", the copy that
+gets it twice now counts one sale too many, and no amount of later agreement can tell which +1 was the duplicate.
+So we want a second property, **idempotence**: applying a change twice is the same as applying it once.
+
+<Eq><var>a</var>(<var>a</var>(<var>s</var>)) = <var>a</var>(<var>s</var>)</Eq>
+
+"+1" is not idempotent. `max` is. The trick that makes counters work is to stop sending "+1" and send
+*cumulative* counts instead: each copy keeps its own tally and sends "my tally is now 17". Combining two such
+messages is a `max` per copy, and `max` does not care about order or duplicates. The runtime README makes this a
+rule for object authors: "A merge returns a delta, never an increment."
+
+## Step 3: lattices
+
+Put the two properties together, add associativity (grouping does not matter), and you have a **join**: an
+operation ⊔ that is commutative, associative and idempotent. A set of states with such a join is a
+**join-semilattice**, or just a lattice for short. The join of two states is the *least upper bound*: the
+smallest state that contains everything either one knows.
+
+The picture that makes this intuitive is a diagram of the states ordered by "knows at least as much as". For
+sets, join is union and the order is inclusion. Click two sets to see their join, or let three copies gossip.
+
+<Figure kind="model" title="The lattice of subsets of {a, b, c}">
+  <Hasse />
+  <Fragment slot="caption">
+    Each copy can only move <em>up</em>, because joining never forgets anything. Every pair of points has
+    exactly one lowest common point above it. So no matter which copy talks to which, in which order, how many
+    times, they all end at the top.
+  </Fragment>
+</Figure>
+
+That is the whole safety argument for merges in one sentence: **if the state is a lattice and every change is a
+join, copies that have heard the same set of changes are in the same state.** Nobody has to agree on an order.
+
+## Step 4: CRDTs
+
+A **CRDT** (conflict-free replicated data type) is a data structure built to be a lattice. Two of them carry the
+whole ticket-sale demo:
+
+- A **G-counter** (grow-only counter) is a map from copy to that copy's own count. Join is pointwise `max`; the
+  value is the sum. Each copy only ever increments its own slot.
+- A **grow-only set or map** only adds. Join is union.
+
+The demo's `TicketSale` state is just these, side by side: `total` (a max), `soldBy` and `joined` (G-counters)
+and `sales` (a grow-only map from sale id to ticket number). Its `join` is four lines.
+
+```ts
+// runtime/README.md, the TicketSale join
+join(a, b) {                                   // commutative, associative, idempotent
+  a.total = Math.max(a.total, b.total);
+  lattice.maxMap(a.soldBy, b.soldBy);
+  lattice.union(a.sales, b.sales);
+  lattice.maxMap(a.joined, b.joined);
+  return a;
+},
+```
+
+## Step 5: gossip, live
+
+Now run it. Five copies of a G-counter, each incrementing its own slot at random, gossiping through the leader the
+way the runtime does: every <var>G</var> milliseconds a copy sends what it has, and the leader replies with what the
+copy has not seen. Messages travel at half the runtime's round-trip times. The little bar under each copy shows
+which slots it has heard from.
+
+<Figure kind="model" title="A G-counter converging under gossip" source="runtime/src/core/copy.ts (gossip), runtime/src/core/regions.ts (RTTs)">
+  <GossipCounter />
+  <Fragment slot="caption">
+    The lower chart is each copy's count minus the true count: below zero means "has not heard yet". Raise
+    <var>G</var> and the copies lag further behind. Then switch to <em>send “+n”</em> and turn on retries: the
+    leader starts counting duplicates, rises above the truth, and never comes back down. Switch back to cumulative
+    counts and the same retries are harmless. Drag the replay slider to scrub through the last 30 seconds.
+  </Fragment>
+</Figure>
+
+## How stale is a copy?
+
+A copy's snapshot is as old as the last thing it heard from the leader. With gossip every <var>G</var> ms, the
+worst case is roughly one gossip interval plus the one-way trip from the leader. The simulation measured exactly
+that shape:
+
+<Figure kind="simulated" title="Read staleness versus gossip interval (hot key)" source="experiments/simulation/RESULTS.md §7">
+  <StalenessChart />
+  <Fragment slot="caption">
+    p99 snapshot age ≈ <var>G</var> + the largest one-way latency (us-east → ap, 75 ms). Gossip is cheap: even
+    <var>G</var> = 10 ms added only about 2% CPU (0.566 vs 0.554 CPU-ms per request), because a counter's delta is
+    tiny. That would not hold for large deltas.
+  </Fragment>
+</Figure>
+
+The runtime adds two refinements: gossip is **adaptive** (every 50 ms while busy, one heartbeat per second when
+idle, because empty RPCs dominate the bill), and staleness is **bounded**: a read older than `maxStalenessMs`
+(default 1,000 ms) first triggers a sync, waiting at most a quarter of the bound, and always reports its age.
+
+## Step 6: the CALM theorem
+
+Why does this work for counters and sets but not for "is there a ticket left?" The general answer is the
+**CALM theorem** (Consistency As Logical Monotonicity; Hellerstein and Alvaro): a program has a consistent,
+coordination-free implementation *exactly when* it is **monotone**, meaning that learning more facts can only
+add conclusions, never retract them.
+
+Two copies, the same five votes, different arrival orders. Deliver them one at a time and watch the two
+questions.
+
+<Figure kind="illustrative" title="Monotone and non-monotone questions">
+  <CalmVotes />
+  <Fragment slot="caption">
+    “At least 3 yes” is monotone: once true it stays true, so each copy can say so the moment it sees the third
+    yes. “Nobody voted no” is not: copy A said yes after three votes and had to take it back. To answer a
+    non-monotone question safely you must know you have seen <em>everything</em>, and knowing that is
+    coordination.
+  </Fragment>
+</Figure>
+
+“Is there a ticket left?” is non-monotone in exactly this way: selling one more ticket can turn yes into no. So
+`buy` cannot be a merge. It is either exclusive, or it needs a different trick that turns the non-monotone
+question into many small monotone ones. That trick is escrow, and it gets its own chapter after the leader.
+
+<Callout kind="honest">
+  Nothing in the runtime or the Blood compiler checks that a <code>join</code> is really commutative,
+  associative and idempotent. The runtime's property tests check it for the demo object (“merges converge on every
+  copy after quiescence”, across random seeds). A wrong join would silently break convergence.
+</Callout>

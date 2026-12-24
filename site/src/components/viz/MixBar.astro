@@ -1,0 +1,95 @@
+---
+/** Where a mix's work goes: reads and merges fan out to copies, exclusive ops squeeze through one leader. */
+---
+<div data-mixbar>
+  <svg class="viz" viewBox="0 0 860 230" aria-label="Operation mix flowing to copies and the leader">
+    <text x="20" y="20" class="t-dim" font-size="11" letter-spacing="1.5">CALLS</text>
+    <path d="M 60 115 C 260 115, 300 50, 520 50" stroke="#273145" stroke-width="40" fill="none" opacity="0.5" />
+    <path d="M 60 115 C 260 115, 300 180, 520 180" stroke="#273145" stroke-width="6" fill="none" opacity="0.7" />
+    {[0, 1, 2, 3, 4].map((i) => <circle cx={560 + i * 52} cy="50" r="15" fill="#1a2233" stroke="#58c4dd" stroke-width="1.6" />)}
+    <text x="664" y="90" text-anchor="middle" class="t-dim" font-size="11">copies in every busy region: reads + merges</text>
+    <rect x="555" y="166" width="28" height="28" transform="rotate(45 569 180)" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+    <text x="600" y="184" font-size="11" class="t-dim">one leader: every exclusive op, about 1,000/s</text>
+    <g class="dots"></g>
+  </svg>
+  <div class="bar" aria-hidden="true"><i class="r"></i><i class="m"></i><i class="x"></i></div>
+  <div class="controls">
+    <label class="ctl">reads <b><span data-o="r">80</span>%</b><input type="range" min="0" max="100" value="80" data-r aria-label="Read share" /></label>
+    <label class="ctl">merges <b><span data-o="m">15</span>%</b><input type="range" min="0" max="100" value="15" data-m aria-label="Merge share" /></label>
+    <span class="ctl">exclusive <b><span data-o="x">5</span>%</b></span>
+  </div>
+  <div class="readout">
+    <div class="tan"><span>ceiling ≈ 1,000 ÷ x</span><b data-o="ceil">20,000</b><i>ops/s on one object</i></div>
+    <div class="blue"><span>of which on copies</span><b data-o="copies">19,000</b><i>ops/s, spread over regions</i></div>
+    <div><span>vs one Durable Object</span><b data-o="x2">20×</b><i>its ~1,000 ops/s</i></div>
+  </div>
+</div>
+<script>
+  import { mount, loop, svgEl, rng, reduced, fmt } from "../../lib/viz";
+  mount("[data-mixbar]", (root) => {
+    const rIn = root.querySelector<HTMLInputElement>("[data-r]")!;
+    const mIn = root.querySelector<HTMLInputElement>("[data-m]")!;
+    const out = (k: string) => root.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    const g = root.querySelector(".dots")!;
+    const bar = root.querySelector<HTMLElement>(".bar")!;
+    let r = 80, m = 15, x = 5;
+    const rand = rng(3);
+    function update(src?: "r" | "m") {
+      r = Number(rIn.value); m = Number(mIn.value);
+      if (r + m > 100) { if (src === "r") { m = 100 - r; mIn.value = String(m); } else { r = 100 - m; rIn.value = String(r); } }
+      x = 100 - r - m;
+      out("r").textContent = String(r); out("m").textContent = String(m); out("x").textContent = String(x);
+      (bar.querySelector(".r") as HTMLElement).style.flexGrow = String(r);
+      (bar.querySelector(".m") as HTMLElement).style.flexGrow = String(m);
+      (bar.querySelector(".x") as HTMLElement).style.flexGrow = String(x);
+      const ceil = x > 0 ? 1000 / (x / 100) : Infinity;
+      out("ceil").textContent = isFinite(ceil) ? fmt(ceil) : "no leader limit";
+      out("copies").textContent = isFinite(ceil) ? fmt(ceil * (1 - x / 100)) : "all of it";
+      out("x2").textContent = isFinite(ceil) ? `${fmt(ceil / 1000, ceil < 2000 ? 1 : 0)}×` : "∞";
+    }
+    rIn.addEventListener("input", () => update("r"));
+    mIn.addEventListener("input", () => update("m"));
+    update();
+    type D = { el: SVGCircleElement; t: number; kind: number; lane: number };
+    const ds: D[] = [];
+    let acc = 0;
+    const top = (t: number, lane: number) => {
+      // bezier M60,115 C260,115 300,50 520,50 then to copy lane
+      const u = Math.min(1, t / 0.8);
+      const bx = (1 - u) ** 3 * 60 + 3 * (1 - u) ** 2 * u * 260 + 3 * (1 - u) * u * u * 300 + u ** 3 * 520;
+      const by = (1 - u) ** 3 * 115 + 3 * (1 - u) ** 2 * u * 115 + 3 * (1 - u) * u * u * (50 + lane) + u ** 3 * (50 + lane);
+      if (t <= 0.8) return [bx, by];
+      const v = (t - 0.8) / 0.2;
+      return [520 + v * (40 + (Math.abs(lane) % 5) * 52), 50];
+    };
+    const bot = (t: number) => {
+      const u = t;
+      return [(1 - u) ** 3 * 60 + 3 * (1 - u) ** 2 * u * 260 + 3 * (1 - u) * u * u * 300 + u ** 3 * 560,
+        (1 - u) ** 3 * 115 + 3 * (1 - u) ** 2 * u * 115 + 3 * (1 - u) * u * u * 180 + u ** 3 * 180];
+    };
+    const L = loop(root, (dt) => {
+      acc += dt * 26;
+      while (acc > 1) {
+        acc--;
+        const p = rand() * 100;
+        const kind = p < r ? 0 : p < r + m ? 1 : 2;
+        ds.push({ el: svgEl("circle", { r: 3, fill: ["#58c4dd", "#83c167", "#fc6255"][kind]! }, g), t: 0, kind, lane: Math.floor(rand() * 5) });
+      }
+      for (let i = ds.length - 1; i >= 0; i--) {
+        const d = ds[i]!;
+        d.t += dt / (d.kind === 2 ? 2.2 : 1.6);
+        if (d.t >= 1) { d.el.remove(); ds.splice(i, 1); continue; }
+        const [px, py] = d.kind === 2 ? bot(d.t) : top(d.t, d.lane);
+        d.el.setAttribute("cx", px!.toFixed(1)); d.el.setAttribute("cy", py!.toFixed(1));
+      }
+    });
+    if (reduced()) L.stop();
+  });
+</script>
+<style>
+  .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 0.4em; }
+  .bar i { display: block; transition: flex-grow 600ms var(--ease); }
+  .bar .r { background: var(--blue); }
+  .bar .m { background: var(--green); }
+  .bar .x { background: var(--red); }
+</style>

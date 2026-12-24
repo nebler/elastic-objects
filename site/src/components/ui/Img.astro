@@ -1,0 +1,6 @@
+---
+interface Props { src: string; alt: string }
+const { src, alt } = Astro.props;
+const url = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/${src.replace(/^\//, "")}`;
+---
+<img src={url} alt={alt} loading="lazy" decoding="async" style="border-radius:8px;border:1px solid var(--line);display:block" />

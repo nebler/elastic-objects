@@ -1,0 +1,53 @@
+---
+/** One call, end to end: client.call("eu", "buy", …) through router, copy and leader (runtime/src/core/client.ts, copy.ts). */
+import Stepper from "../ui/Stepper.astro";
+const lanes = [["Worker · ElasticClient", 110], ["directory", 250], ["copy eu/0", 400], ["leader us-east", 560]] as const;
+const steps = [
+  "<code>client.call(\"eu\", \"buy\", { userId })</code> runs in the stateless Worker. First it needs the topology: who is the leader, which copies exist where.",
+  "The topology is cached for <code>topologyTtlMs</code> (200 ms). If the cache is stale, whichever request notices fetches it from the directory.",
+  "<code>classOf(\"buy\")</code> is <code>escrow</code>, so the router picks a copy in the caller's region (eu), or the nearest region with one, or the leader if that is nearer.",
+  "The copy checks its virtual CPU (over <code>maxQueueMs</code> of queued work → <code>overloaded</code>, and the router retries one other copy), takes a token from its share and runs <code>apply</code> with it.",
+  "It answers at once: <code>{ ok: true, value: { ticketId }, served: \"TicketSale/3/copy/eu/0\" }</code>. The sale's delta is buffered. If the share fell below low water, a borrow goes out in the background.",
+  "Within <code>gossipMs</code> (50 ms) the copy gossips the delta to the leader and gets back what it has not seen. Exclusive calls skip all this and go straight to the leader.",
+];
+---
+<Stepper steps={steps} label="Lifecycle of one call">
+  <svg class="viz" viewBox="0 0 860 260" aria-hidden="true">
+    <defs><marker id="cl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker></defs>
+    {lanes.map(([n, x]) => (
+      <g>
+        <rect x={x - 70} y="10" width="140" height="28" rx="8" fill="#1a2233" stroke="#34405a" />
+        <text x={x} y="29" text-anchor="middle" font-size="11">{n}</text>
+        <line x1={x} x2={x} y1="40" y2="250" stroke="#273145" stroke-dasharray="3 4" />
+      </g>
+    ))}
+    <g data-show="0+"><circle cx="110" cy="60" r="5" fill="#58c4dd" /><text x="40" y="64" font-size="10" fill="#58c4dd" text-anchor="end">call</text></g>
+    <g data-show="1+">
+      <line x1="114" x2="246" y1="78" y2="78" stroke="#e8c468" marker-end="url(#cl-a)" />
+      <line x1="246" x2="114" y1="96" y2="96" stroke="#e8c468" stroke-dasharray="3 3" marker-end="url(#cl-a)" />
+      <text x="180" y="72" text-anchor="middle" font-size="10" fill="#e8c468">topology? (if stale)</text>
+      <text x="180" y="110" text-anchor="middle" font-size="10" class="t-dim">epoch, leader, copies</text>
+    </g>
+    <g data-show="2+">
+      <rect x="40" y="120" width="140" height="22" rx="5" fill="#131a28" stroke="#c69c6d" />
+      <text x="110" y="135" text-anchor="middle" font-size="10" fill="#c69c6d">classOf(buy) = escrow</text>
+    </g>
+    <g data-show="3+">
+      <line x1="114" x2="396" y1="154" y2="154" stroke="#c69c6d" marker-end="url(#cl-a)" />
+      <text x="255" y="148" text-anchor="middle" font-size="10" fill="#c69c6d">op · origin eu</text>
+      <rect x="406" y="146" width="128" height="34" rx="5" fill="#131a28" stroke="#c69c6d" />
+      <text x="470" y="160" text-anchor="middle" font-size="10" fill="#dfe3ea">cpu ok · take #917</text>
+      <text x="470" y="174" text-anchor="middle" font-size="10" fill="#dfe3ea">apply → result, delta</text>
+    </g>
+    <g data-show="4+">
+      <line x1="396" x2="114" y1="196" y2="196" stroke="#83c167" marker-end="url(#cl-a)" />
+      <text x="255" y="190" text-anchor="middle" font-size="10" fill="#83c167">{"{ ok, value: { ticketId: 917 }, served }"}</text>
+    </g>
+    <g data-show="5">
+      <line x1="404" x2="556" y1="214" y2="214" stroke="#83c167" stroke-dasharray="4 3" marker-end="url(#cl-a)" />
+      <line x1="556" x2="404" y1="232" y2="232" stroke="#83c167" stroke-dasharray="4 3" marker-end="url(#cl-a)" />
+      <text x="480" y="208" text-anchor="middle" font-size="10" fill="#83c167">gossip: delta</text>
+      <text x="480" y="246" text-anchor="middle" font-size="10" class="t-dim">reply: deltas since sinceVer</text>
+    </g>
+  </svg>
+</Stepper>

@@ -1,0 +1,103 @@
+---
+/**
+ * A figure with a provenance tag. `kind` says where the numbers come from:
+ *  - measured:     measured on real code (prototype or local demo)
+ *  - simulated:    from the discrete-event simulation (a cost model)
+ *  - model:        a live re-implementation of the mechanism in your browser
+ *  - illustrative: a picture of the idea, no numbers
+ */
+interface Props {
+  kind?: "measured" | "simulated" | "model" | "illustrative" | "real";
+  source?: string;
+  wide?: boolean;
+  title?: string;
+}
+const { kind, source, wide = true, title } = Astro.props;
+const labels = {
+  measured: "measured",
+  simulated: "simulated",
+  model: "live model",
+  illustrative: "illustration",
+  real: "real code",
+};
+---
+<figure class:list={["fig", { wide }]}>
+  {(title || kind) && (
+    <div class="fig-head">
+      {title && <span class="fig-title">{title}</span>}
+      {kind && <span class={`tag tag-${kind}`}>{labels[kind]}</span>}
+    </div>
+  )}
+  <div class="fig-body"><slot /></div>
+  {(Astro.slots.has("caption") || source) && (
+    <figcaption>
+      <slot name="caption" />
+      {source && <span class="src">Source: <code>{source}</code></span>}
+    </figcaption>
+  )}
+</figure>
+
+<style>
+  .fig {
+    margin: 2.2em 0 2.4em;
+    background: linear-gradient(180deg, rgba(26, 34, 51, 0.55), rgba(19, 26, 40, 0.55));
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 1.1em 1.3em 1em;
+  }
+  .fig.wide {
+    margin-left: min(0px, calc((var(--measure) - var(--figw, 860px)) / 2));
+    margin-right: min(0px, calc((var(--measure) - var(--figw, 860px)) / 2));
+  }
+  @media (max-width: 1340px) {
+    .fig.wide {
+      margin-left: 0;
+      margin-right: 0;
+    }
+  }
+  .fig-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1em;
+    margin-bottom: 0.6em;
+    font-family: var(--sans);
+  }
+  .fig-title {
+    font-size: 0.78rem;
+    color: var(--text-2);
+    letter-spacing: 0.03em;
+  }
+  .tag {
+    font-family: var(--sans);
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    padding: 0.2em 0.7em;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+    margin-left: auto;
+  }
+  .tag-measured { color: var(--green); }
+  .tag-simulated { color: var(--tan); }
+  .tag-model { color: var(--blue); }
+  .tag-illustrative { color: var(--dim); }
+  .tag-real { color: var(--yellow); }
+  figcaption {
+    font-family: var(--sans);
+    font-size: 0.76rem;
+    line-height: 1.55;
+    color: var(--dim);
+    margin-top: 0.8em;
+    border-top: 1px solid var(--line);
+    padding-top: 0.7em;
+  }
+  figcaption :global(p) { margin: 0 0 0.4em; }
+  .src {
+    display: block;
+    margin-top: 0.3em;
+    color: var(--muted);
+  }
+  .src code { font-size: 0.95em; }
+</style>

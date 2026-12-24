@@ -1,0 +1,80 @@
+---
+/**
+ * Why one key gets hot: 1,000 keys with Zipf-skewed popularity, 15k req/s in
+ * total (the simulation's default workload). The share of key k is
+ * k^-s / H(1000, s); at s = 1.1 the hottest key takes 17.9 %.
+ */
+---
+<div data-zipf>
+  <svg class="viz" viewBox="0 0 860 260" aria-label="Requests per key under Zipf skew">
+    <g class="bars" transform="translate(60 20)"></g>
+    <line class="lim" x1="60" x2="840" stroke="#fc6255" stroke-dasharray="5 5" />
+    <text class="limt" x="836" text-anchor="end" font-size="11" fill="#fc6255">one object's soft limit, ~1,000 req/s</text>
+    <text x="60" y="250" class="t-dim" font-size="11">the 40 most popular of 1,000 keys, most popular first (rest not shown)</text>
+    <g class="yax" transform="translate(52 20)"></g>
+  </svg>
+  <div class="controls">
+    <label class="ctl">skew (Zipf exponent s) <b data-o="s">1.10</b>
+      <input type="range" min="0.6" max="1.4" step="0.05" value="1.1" data-s aria-label="Zipf exponent" />
+    </label>
+  </div>
+  <div class="readout">
+    <div class="tan"><span>hottest key's share</span><b data-o="share">17.9%</b></div>
+    <div class="tan"><span>hottest key's load</span><b data-o="hot">2,692</b><i>req/s of 15,000</i></div>
+    <div class="bad"><span>keys above ~1k req/s</span><b data-o="over">1</b></div>
+  </div>
+</div>
+
+<script>
+  import { mount, svgEl, fmt, tween } from "../../lib/viz";
+  mount("[data-zipf]", (root) => {
+    const N = 1000, TOTAL = 15000, SHOW = 40, H = 200, W = 780;
+    const g = root.querySelector(".bars")!;
+    const yax = root.querySelector(".yax")!;
+    const lim = root.querySelector<SVGLineElement>(".lim")!;
+    const limt = root.querySelector<SVGTextElement>(".limt")!;
+    const sIn = root.querySelector<HTMLInputElement>("[data-s]")!;
+    const out = (k: string) => root.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    const YMAX = 5500;
+    const y = (v: number) => H - (Math.min(v, YMAX) / YMAX) * H;
+    [0, 1000, 2000, 3000, 4000, 5000].forEach((v) => {
+      svgEl("text", { x: 0, y: y(v) + 4, "text-anchor": "end", "font-size": 10, class: "t-dim" }, yax).textContent = v ? `${v / 1000}k` : "0";
+    });
+    const bars = Array.from({ length: SHOW }, (_, i) =>
+      svgEl("rect", { x: i * (W / SHOW) + 2, width: W / SHOW - 4, y: H, height: 0, rx: 2, fill: "#58c4dd" }, g),
+    );
+    lim.setAttribute("y1", String(20 + y(1000))); lim.setAttribute("y2", String(20 + y(1000)));
+    limt.setAttribute("y", String(20 + y(1000) - 6));
+    let cur = new Array(SHOW).fill(0);
+    function loads(s: number) {
+      let h = 0;
+      for (let k = 1; k <= N; k++) h += Math.pow(k, -s);
+      return Array.from({ length: SHOW }, (_, i) => (TOTAL * Math.pow(i + 1, -s)) / h);
+    }
+    function render(target: number[]) {
+      const from = cur.slice();
+      tween(700, (t) => {
+        cur = from.map((f, i) => f + (target[i]! - f) * t);
+        bars.forEach((b, i) => {
+          const v = Math.max(0, cur[i]!);
+          b.setAttribute("y", String(y(v)));
+          b.setAttribute("height", String(Math.max(0, H - y(v))));
+          b.setAttribute("fill", v > 1000 ? "#fc6255" : v > 500 ? "#c69c6d" : "#58c4dd");
+        });
+      });
+    }
+    function update() {
+      const s = Number(sIn.value);
+      const L = loads(s);
+      out("s").textContent = s.toFixed(2);
+      out("share").textContent = `${((L[0]! / TOTAL) * 100).toFixed(1)}%`;
+      out("hot").textContent = fmt(L[0]!);
+      let h = 0; for (let k = 1; k <= N; k++) h += Math.pow(k, -s);
+      let over = 0; for (let k = 1; k <= N; k++) if ((TOTAL * Math.pow(k, -s)) / h > 1000) over++;
+      out("over").textContent = String(over);
+      render(L);
+    }
+    sIn.addEventListener("input", update);
+    update();
+  });
+</script>

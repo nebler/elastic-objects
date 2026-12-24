@@ -1,0 +1,51 @@
+---
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "One ticket left. Copies in Europe and Asia both have an up-to-date snapshot: <code>stock() → 1</code>.",
+  "A buyer arrives at each copy at the same moment. If <code>buy</code> were a merge, each copy would check its snapshot (“1 left, fine”), sell, and gossip “sold 1” later.",
+  "When the gossip meets, the counters merge perfectly: sold = 2. Of 1 ticket. The merge did its job; the <em>decision</em> was wrong, because “is there a ticket left?” is not monotone.",
+  "Escrow changes what a copy owns. Instead of a view of the count, each copy holds specific ticket <strong>numbers</strong>. Europe holds #999; Asia holds none.",
+  "Europe sells #999 locally, no messages needed. Asia has nothing to spend, so it asks the leader to borrow. The leader's pool is empty and nobody can give it more: Asia answers <code>sold_out</code>.",
+  "Total sold: 1 of 1. Not because the copies talked before selling, but because they never had the same ticket to sell. Safety comes from <em>disjointness</em>, not from coordination at sale time.",
+];
+---
+<Stepper steps={steps} label="Why merging buys oversells, and how escrow prevents it">
+  <svg class="viz" viewBox="0 0 860 250" aria-hidden="true">
+    {[["eu", 220, "#c69c6d"], ["asia", 640, "#83c167"]].map(([name, x, col]) => (
+      <g transform={`translate(${x} 110)`}>
+        <circle r="40" fill="#1a2233" stroke={col as string} stroke-width="2" />
+        <text y="-52" text-anchor="middle" font-size="12" fill={col as string}>copy in {name}</text>
+        <text data-show="0-2" y="6" text-anchor="middle" font-size="13" fill="#dfe3ea">stock 1</text>
+      </g>
+    ))}
+    <g data-show="1-2">
+      <circle cx="120" cy="200" r="7" fill="#dfe3ea" /><path d="M 128 194 L 186 140" stroke="#dfe3ea" stroke-width="1.2" />
+      <circle cx="740" cy="200" r="7" fill="#dfe3ea" /><path d="M 732 194 L 674 140" stroke="#dfe3ea" stroke-width="1.2" />
+      <text x="220" y="180" text-anchor="middle" font-size="12" fill="#83c167">sold ✓</text>
+      <text x="640" y="180" text-anchor="middle" font-size="12" fill="#83c167">sold ✓</text>
+    </g>
+    <g data-show="2">
+      <path d="M 262 110 C 380 60, 500 60, 598 110" fill="none" stroke="#8891a5" stroke-dasharray="3 4" />
+      <text x="430" y="54" text-anchor="middle" font-size="13" fill="#dfe3ea">merge: sold = 1 + 1 = 2</text>
+      <text x="430" y="125" text-anchor="middle" font-size="20" class="t-serif" fill="#fc6255">oversold by 1</text>
+    </g>
+    <g data-show="3+">
+      <rect x="196" y="98" width="48" height="24" rx="4" fill="#c69c6d" fill-opacity="0.75" />
+      <text x="220" y="115" text-anchor="middle" font-size="12" fill="#0f1420">#999</text>
+      <text x="640" y="115" text-anchor="middle" font-size="12" class="t-dim">share: none</text>
+      <rect x="406" y="20" width="48" height="24" rx="4" transform="rotate(45 430 32)" fill="#1a2233" stroke="#c69c6d" />
+      <text x="430" y="76" text-anchor="middle" font-size="11" fill="#c69c6d">leader · pool: empty</text>
+    </g>
+    <g data-show="4+">
+      <circle cx="120" cy="200" r="7" fill="#dfe3ea" /><path d="M 128 194 L 186 140" stroke="#dfe3ea" stroke-width="1.2" />
+      <text x="220" y="180" text-anchor="middle" font-size="12" fill="#83c167">sold #999 ✓ (local)</text>
+      <circle cx="740" cy="200" r="7" fill="#dfe3ea" /><path d="M 732 194 L 674 140" stroke="#dfe3ea" stroke-width="1.2" />
+      <path d="M 600 92 C 560 50, 500 40, 462 40" fill="none" stroke="#83c167" stroke-dasharray="3 4" />
+      <text x="560" y="44" font-size="11" fill="#83c167">borrow?</text>
+      <text x="640" y="180" text-anchor="middle" font-size="12" fill="#e8c468">sold_out</text>
+    </g>
+    <g data-show="5">
+      <text x="430" y="232" text-anchor="middle" font-size="16" class="t-serif" fill="#83c167">sold 1 of 1 · oversold 0</text>
+    </g>
+  </svg>
+</Stepper>

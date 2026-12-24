@@ -1,0 +1,67 @@
+---
+import Stepper from "../ui/Stepper.astro";
+const clients = Array.from({ length: 7 }, (_, i) => 40 + i * 36);
+const workers = [
+  [250, 70], [320, 70], [390, 70],
+  [250, 140], [320, 140], [390, 140],
+  [250, 210], [320, 210], [390, 210],
+  [460, 70], [460, 140], [460, 210],
+];
+const route = [0, 3, 6, 1, 4, 7, 2];
+const steps = [
+  "Requests arrive from everywhere. A <strong>Worker</strong> is stateless: any isolate, anywhere, can serve any request, because it remembers nothing between them.",
+  "So Workers scale by simply running more copies. Twice the traffic, twice the isolates. Nothing has to agree with anything.",
+  "But some facts must live in exactly one place: how many tickets are left. A <strong>Durable Object</strong> is that place: one object per ID, with its own storage, reachable from every Worker.",
+  "Every request about this one sale now funnels into one object. It handles <em>one request at a time</em>, which is what makes it correct, and also what caps it near <strong>1,000 requests per second</strong>.",
+  "That is the wall. The Workers in front scale without limit; the single object behind them does not. This site is about removing that wall without giving up correctness.",
+];
+---
+<Stepper steps={steps} label="Workers and Durable Objects">
+  <svg class="viz" viewBox="0 0 860 290" aria-hidden="true">
+    <defs>
+      {clients.map((y, i) => <path id={`wd-c${i}`} d={`M 52 ${y} C 150 ${y}, 160 ${workers[route[i]][1]}, ${workers[route[i]][0] - 16} ${workers[route[i]][1]}`} />)}
+      {workers.map(([x, y], i) => <path id={`wd-w${i}`} d={`M ${x + 16} ${y} C ${x + 160} ${y}, 560 145, 676 145`} />)}
+    </defs>
+    <text x="40" y="20" class="t-dim" font-size="11" letter-spacing="1.5">CLIENTS</text>
+    {clients.map((y) => <circle cx="40" cy={y} r="6" fill="none" stroke="#8891a5" stroke-width="1.4" />)}
+    {clients.map((_, i) => <use href={`#wd-c${i}`} fill="none" stroke="#273145" stroke-width="1" />)}
+    <text x="250" y="20" class="t-dim" font-size="11" letter-spacing="1.5">WORKERS (stateless)</text>
+    {workers.map(([x, y], i) => (
+      <g data-show={i < 9 ? "0+" : "1+"}>
+        <rect x={x - 16} y={y - 16} width="32" height="32" rx="7" fill="#1a2233" stroke="#58c4dd" stroke-width="1.4" />
+        <path d={`M ${x - 6} ${y} h 12`} stroke="#58c4dd" stroke-width="1.2" opacity="0.6" />
+      </g>
+    ))}
+    {clients.map((_, i) => (
+      <circle r="3" fill="#58c4dd">
+        <animateMotion dur={`${2.4 + (i % 3) * 0.4}s`} begin={`${i * 0.37}s`} repeatCount="indefinite"><mpath href={`#wd-c${i}`} /></animateMotion>
+      </circle>
+    ))}
+    <g data-show="2+">
+      {workers.map((_, i) => <use href={`#wd-w${i}`} fill="none" stroke="#34405a" stroke-width="1" />)}
+      {workers.map((_, i) => (
+        <circle r="3" fill="#c69c6d">
+          <animateMotion dur="2.8s" begin={`${i * 0.31}s`} repeatCount="indefinite"><mpath href={`#wd-w${i}`} /></animateMotion>
+        </circle>
+      ))}
+      <circle cx="710" cy="145" r="34" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+      <text x="710" y="141" text-anchor="middle" font-size="12" fill="#dfe3ea">Durable</text>
+      <text x="710" y="156" text-anchor="middle" font-size="12" fill="#dfe3ea">Object</text>
+      <text x="710" y="200" text-anchor="middle" class="t-dim" font-size="11">tickets left: 1,000</text>
+    </g>
+    <g data-show="3+">
+      <rect x="560" y="133" width="0" height="24" rx="3" fill="rgba(232,196,104,0.18)" stroke="#e8c468" stroke-width="1">
+        <animate attributeName="width" from="0" to="104" dur="6s" fill="freeze" repeatCount="indefinite" />
+        <animate attributeName="x" from="664" to="560" dur="6s" fill="freeze" repeatCount="indefinite" />
+      </rect>
+      <text x="612" y="122" text-anchor="middle" font-size="11" fill="#e8c468">queue grows</text>
+      <text x="710" y="250" text-anchor="middle" font-size="12" fill="#c69c6d">one request at a time · ~1k req/s</text>
+    </g>
+    <g data-show="4+">
+      <line x1="768" x2="768" y1="60" y2="230" stroke="#fc6255" stroke-width="2" stroke-dasharray="5 5" />
+      <text x="778" y="140" font-size="12" fill="#fc6255">the</text>
+      <text x="778" y="156" font-size="12" fill="#fc6255">wall</text>
+      <text x="612" y="185" text-anchor="middle" font-size="11" fill="#fc6255">overloaded →</text>
+    </g>
+  </svg>
+</Stepper>

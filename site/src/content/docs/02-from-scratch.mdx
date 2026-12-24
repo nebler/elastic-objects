@@ -1,0 +1,95 @@
+---
+title: From scratch, state, actors and distance
+short: From scratch
+description: Four ideas carry everything else on this site, namely state, the actor that owns it, the single thread that keeps it correct, and the speed of light that makes one location expensive.
+order: 2
+part: Foundations
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import LostUpdate from "../../components/viz/LostUpdate.astro";
+import Globe from "../../components/viz/Globe.astro";
+import LatencyRace from "../../components/viz/LatencyRace.astro";
+import RttMatrix from "../../components/viz/RttMatrix.astro";
+
+If you already know what an actor is and why a request from Tokyo to Virginia takes 150 ms, skim this chapter
+for the pictures and move on. If not, this is the ground floor.
+
+## State
+
+**State** is whatever a program remembers between requests: a balance, a list of messages, the number of tickets
+sold. A function without state can run anywhere, any number of times, because every run starts from nothing. The
+moment two requests must see each other's effects, they need somewhere shared to put them, and that shared
+place is where all the difficulty lives.
+
+The classic failure is the *lost update*. Step through it:
+
+<Figure kind="illustrative" title="Two writers, one number">
+  <LostUpdate />
+</Figure>
+
+## Actors and the single thread
+
+An **actor** is a small object that owns some state and is the only thing allowed to touch it. Other code talks
+to it by sending messages, and it handles them one at a time. That rule, *one at a time*, is the entire
+concurrency story: there is never a second thread to race with, so there is nothing to lock.
+
+A Durable Object is an actor with an ID and a durable home. It is a wonderful abstraction because it makes
+correctness boring. The cost is the one you saw in the last chapter: all requests for that ID wait in one line.
+
+<Callout kind="key">
+  Single-threadedness is not an implementation detail to optimize away. It is the reason the object is
+  correct. Any scheme that runs an object in several places at once has to explain, method by method, why that
+  is still correct. That explanation is what the rest of this site builds.
+</Callout>
+
+## Distance
+
+The second cost of one object is that it lives in one *place*. Light in fiber covers roughly 200 km per
+millisecond, and real routes are longer than great circles. So every client that is not near the object pays a
+round trip across the planet on every request, even a request that only reads.
+
+The runtime in this repository injects the latencies below between its five regions. Pick where the object
+lives and watch how far everyone else's requests travel.
+
+<Figure kind="model" title="One object, five regions" source="runtime/src/core/regions.ts (DEFAULT_RTT_MS)">
+  <Globe />
+  <Fragment slot="caption">
+    Pulses travel at the injected round-trip times, slowed 12×. These are the numbers the runtime and the demo
+    use; the simulation's table differs slightly (for example us-east ↔ eu is 75 ms there, 80 ms here).
+  </Fragment>
+</Figure>
+
+Here is the whole matrix. No placement is good for everyone: asia ↔ sa is 260 ms, and any single home leaves
+somebody at least 150 ms away.
+
+<Figure kind="real" title="Round-trip times between the five regions (ms)" source="runtime/src/core/regions.ts">
+  <RttMatrix />
+</Figure>
+
+### What a round trip costs in practice
+
+The real cost of distance is not one slow request; it is how few requests fit in a second. A client that makes
+requests one after another, waiting for each answer, can do 500 per second against a copy in its own region and
+fewer than 7 against an object 150 ms away.
+
+<Figure kind="model" title="The same client, near and far">
+  <LatencyRace />
+  <Fragment slot="caption">
+    In the time one request from Asia reaches us-east and comes back, 75 requests to a local copy have
+    finished. This is why the simulation finds that serving reads from a regional copy cuts their latency from
+    70–160 ms to about 3 ms.
+  </Fragment>
+</Figure>
+
+## Putting it together
+
+So one object has two independent problems:
+
+1. **Throughput.** It does one thing at a time, so it tops out near 1,000 operations per second.
+2. **Latency.** It lives in one place, so most of the planet pays a long round trip for every call.
+
+Copying the object fixes both, *if* the copies can stay correct. The obvious objection is the lost update from
+the top of this page: two copies that both accept writes will disagree. The way out is to notice that not all
+writes are alike. Some can be applied in any order and still agree. Some cannot, but can be made safe with a
+budget. A few really do need a single place. The next chapter sorts them.

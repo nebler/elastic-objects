@@ -1,0 +1,99 @@
+---
+/**
+ * The real blood/ticket_sale.blood, read at build time, with annotations that
+ * say what is real today, what is claimed and checked only by tests, and what
+ * is proposed. Annotations find their lines by searching the source, so they
+ * follow the file if it changes.
+ */
+import { Code } from "astro:components";
+import fs from "node:fs";
+import path from "node:path";
+import grammar from "../../lib/blood.tmLanguage.json";
+
+const file = path.resolve(process.cwd(), "../blood/ticket_sale.blood");
+const src = fs.readFileSync(file, "utf8");
+const lines = src.split("\n");
+const find = (needle: string) =>
+  needle.startsWith("^") ? lines.findIndex((l) => l.trimStart().startsWith(needle.slice(1))) : lines.findIndex((l) => l.includes(needle));
+const span = (start: string, endNeedle?: string) => {
+  const a = find(start);
+  if (a < 0) return null;
+  let b = a;
+  if (endNeedle) {
+    const rel = lines.slice(a).findIndex((l) => l.includes(endNeedle));
+    b = rel < 0 ? a : a + rel;
+  } else {
+    // to the closing brace of a block starting at `a`
+    let depth = 0;
+    for (let i = a; i < lines.length; i++) {
+      depth += (lines[i].match(/\{/g) ?? []).length - (lines[i].match(/\}/g) ?? []).length;
+      if (depth <= 0 && lines[i].includes("}")) { b = i; break; }
+      if (i > a && depth <= 0) { b = i; break; }
+    }
+  }
+  return [a, b] as [number, number];
+};
+const notes = [
+  { tag: "proposed", title: "The object declaration", at: span("elastic object TicketSale", "///   }"), body: "The comment at the top shows the syntax this project would add: an <code>elastic object</code> with <code>read</code>, <code>merge</code>, <code>escrow</code> and <code>exclusive</code> modifiers that the compiler checks. None of this exists in Blood today; the TypeScript runtime plays that role." },
+  { tag: "real", title: "State is a plain value", at: span("^@derive(Copy)", "pub joined"), body: "<code>Sale</code> is a fixed-size value: a total and two arrays of 64 counters. <code>@derive(Copy)</code> means it has no pointers, so a snapshot of it is a byte copy. This is what makes copying state to another region cheap and safe." },
+  { tag: "claim", title: "join: the lattice", at: span("^pub fn join("), body: "Pointwise max. The comment says it plainly: commutative, associative and idempotent is <em>our claim and the tests' job</em>. The compiler cannot prove it. <code>ts_selftest</code> checks the laws on two sample states." },
+  { tag: "real", title: "stock: provably read-only", at: span("^pub fn stock("), body: "<code>s</code> is borrowed as a view (no <code>mut</code>), so this function cannot change the state, and it has no <code>needs</code>, so it touches no ambient service. That is exactly the evidence a runtime needs to serve it from any copy." },
+  { tag: "proposed", title: "join_queue: a merge", at: span("pub fn join_queue("), body: "Returns this copy's new <em>cumulative</em> count, never “+1”, so a replayed delta cannot double count. That it commutes must be declared (<code>merge</code>, proposed); the compiler can only see that it is pure." },
+  { tag: "real", title: "Escrow decisions as pure functions", at: span("pub fn spend(", "pub fn borrow_size("), body: "<code>spend</code>, <code>grant</code> and <code>borrow_size</code> are the escrow rules with no <code>needs</code> at all: pure, deterministic, replayable. <code>grant</code> is the “never more than half of what is left” rule the leader uses." },
+  { tag: "real", title: "add_tickets: not a read", at: span("pub fn add_tickets("), body: "A <code>mut</code> parameter is exactly what makes it <em>not</em> a read; the compiler knows that today. Ordering it is the host's job (the leader DO). The proposed form adds <code>exclusive … needs { Leader }</code>." },
+  { tag: "real", title: "Exports for the Worker", at: span('@export("ts_stock")', 'pub fn ts_can_spend('), body: "C-ABI exports with scalars only. A <code>u64</code> arrives in JavaScript as a <code>BigInt</code>. The demo Worker calls <code>ts_stock</code> for stock reads in both modes and <code>ts_can_spend</code> for the plain DO's buy decision." },
+  { tag: "real", title: "A self-test inside the module", at: span("pub fn ts_selftest("), body: "Builds two states, joins them both ways and with itself, and checks the results. <code>blood/build.sh</code> runs it after every build; <code>GET /api/blood</code> runs it in the Worker." },
+].filter((n) => n.at);
+---
+<div class="bc" data-bloodcode data-notes={JSON.stringify(notes.map((n) => n.at))}>
+  <div class="code"><Code code={src} lang={grammar as any} theme="github-dark-dimmed" /></div>
+  <ol class="notes">
+    {notes.map((n, i) => (
+      <li data-note={i} tabindex="0">
+        <div class="nh"><span class={`tg ${n.tag}`}>{n.tag === "claim" ? "claimed, tested" : n.tag}</span><span class="nt">{n.title}</span><span class="ln num">L{n.at![0] + 1}–{n.at![1] + 1}</span></div>
+        <p set:html={n.body} />
+      </li>
+    ))}
+  </ol>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-bloodcode]", (root) => {
+    const spans = JSON.parse(root.dataset.notes!) as [number, number][];
+    const codeBox = root.querySelector<HTMLElement>(".code")!;
+    const lines = [...root.querySelectorAll<HTMLElement>(".code .line")];
+    const items = [...root.querySelectorAll<HTMLElement>("[data-note]")];
+    function pick(i: number) {
+      const [a, b] = spans[i]!;
+      lines.forEach((l, k) => l.classList.toggle("hl", k >= a && k <= b));
+      items.forEach((it, k) => it.classList.toggle("on", k === i));
+      const first = lines[a];
+      if (first) codeBox.scrollTo({ top: first.offsetTop - 40, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+    items.forEach((it, i) => {
+      it.addEventListener("click", () => pick(i));
+      it.addEventListener("keydown", (e) => { if (e.key === "Enter") pick(i); });
+    });
+    pick(1);
+  });
+</script>
+<style>
+  .bc { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1em; }
+  .code { max-height: 560px; overflow: auto; border-radius: 8px; border: 1px solid var(--line); position: relative; }
+  .code :global(pre) { margin: 0; border: 0; border-radius: 0; font-size: 0.68rem; padding: 0.8em 0; }
+  .code :global(.line) { display: inline-block; width: 100%; padding: 0 1em; transition: background 600ms var(--ease), opacity 600ms var(--ease); opacity: 0.55; }
+  .code :global(.line.hl) { background: rgba(232, 196, 104, 0.09); opacity: 1; box-shadow: inset 2px 0 0 var(--yellow); }
+  .notes { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; display: grid; gap: 0.5em; align-content: start; }
+  .notes li { margin: 0; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.55em 0.8em; cursor: pointer; transition: border-color 500ms var(--ease); }
+  .notes li.on { border-color: var(--yellow); }
+  .nh { display: flex; gap: 0.6em; align-items: baseline; font-family: var(--sans); }
+  .nt { font-size: 0.78rem; color: var(--text); flex: 1; }
+  .ln { font-size: 0.64rem; color: var(--muted); }
+  .tg { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.1em; padding: 0.1em 0.5em; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .tg.real { color: var(--green); }
+  .tg.proposed { color: var(--purple); }
+  .tg.claim { color: var(--yellow); }
+  .notes p { margin: 0; max-height: 0; overflow: hidden; font-size: 0.8rem; line-height: 1.5; color: var(--text-2); transition: max-height 700ms var(--ease), margin 700ms var(--ease); }
+  .notes li.on p { max-height: 12em; margin-top: 0.4em; }
+  @media (max-width: 860px) { .bc { grid-template-columns: 1fr; } .code { max-height: 380px; } }
+</style>

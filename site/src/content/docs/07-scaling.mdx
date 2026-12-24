@@ -1,0 +1,168 @@
+---
+title: How far does it scale?
+short: Scaling
+description: One formula, 1,000 divided by the exclusive fraction, predicts most of what the simulation and the prototype found. This chapter derives it, checks it against both, and shows where it stops helping.
+order: 7
+part: Evidence
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Eq from "../../components/ui/Eq.astro";
+import CeilingExplorer from "../../components/viz/CeilingExplorer.astro";
+import CeilingBars from "../../components/viz/CeilingBars.astro";
+import SpeedupChart from "../../components/viz/SpeedupChart.astro";
+import SimSeriesCharts from "../../components/viz/SimSeriesCharts.astro";
+
+There are three sources of numbers in this project, and they answer different questions. Every chart on this page
+says which one it comes from.
+
+| source | what it is | trust it for |
+|---|---|---|
+| **simulation** (`experiments/simulation`) | a discrete-event cost model in Python, five regions, invented but plausible CPU costs | the *shape* of trade-offs and rough crossover points, not absolute numbers |
+| **prototype** (`experiments/elastic-prototype`) | Rust, one machine, threads in one process, no network | relative speedups and correctness under real concurrency |
+| **demo** (`demo/`) | the TypeScript runtime on real `workerd`, one thread, injected latency | that the protocol works end to end on Workers and Durable Objects |
+
+## The formula
+
+Every exclusive op runs on the leader, one at a time. If one costs 1 ms, the leader can do at most 1,000 per second.
+If a fraction <var>x</var> of all calls are exclusive, the whole object can therefore do at most
+
+<Eq label="elastic ceiling"><var>λ</var><sub>max</sub> ≈ <span class="k">1,000</span> ÷ <var>x</var> ops/s</Eq>
+
+as long as there are enough copies to absorb the rest. That is Amdahl's law with the leader as the serial part.
+A Durable Object, by contrast, pays for *every* call, so its ceiling is about 1 ÷ (average cost per call), and does
+not improve as <var>x</var> shrinks.
+
+If the leader batches its queue (group commit), it pays the fixed per-op overhead once per batch. In the simulation
+an exclusive op is 0.3 ms of logic plus 0.7 ms of amortizable overhead, so batching lifts the ceiling to about
+3,300 ÷ <var>x</var>.
+
+<Figure kind="model" title="The ceiling formula, checked against the simulation" source="experiments/simulation/RESULTS.md §1">
+  <CeilingExplorer />
+  <Fragment slot="caption">
+    Curves are the formulas; circles are the simulation's measured ceilings (hover for the mix). The simulated
+    elastic ceilings sit at or under 1,000 ÷ <var>x</var> because ceilings were found on a grid with steps of
+    ×1.33–1.5 and include a p99 ≤ 400 ms criterion. The last readout uses the Durable Object soft limit: at 5%
+    exclusive and 20,000 ops/s, the other 19,000 ops/s need about 19 copies' worth of capacity, which five regions
+    alone do not supply (<code>research/implementation.md</code> §3).
+  </Fragment>
+</Figure>
+
+<Callout kind="key">
+  At the default flash-sale mix (80% reads, 15% merges, 5% exclusive) the simulation found <strong>12,000
+  ops/s</strong> for the elastic object and <strong>48,000</strong> with batching, against <strong>4,000</strong>
+  for a Durable Object. The gain is 3× at 20% exclusive and more than 16× at 10% or less.
+</Callout>
+
+## Every strategy, every mix
+
+The simulation compared five strategies on the same workload stream. A is a plain Durable Object. B pre-splits the
+top keys into 8 shards by hand. C is the elastic object. D ships continuations to the object. E is C plus D plus
+group commit at the leader.
+
+<Figure kind="simulated" title="Throughput ceiling per logical object" source="experiments/simulation/RESULTS.md §1 (charts/ceiling.png)">
+  <CeilingBars />
+  <Fragment slot="caption">
+    “+” means the sweep's cap of 64,000 ops/s was reached, not true unboundedness. Static shards (B) help only for
+    commutative-only traffic (8× at C100) and are <em>worse</em> than a single object once exclusive ops reach 5%,
+    because a global-invariant op must lock every shard, and reads fan out to all of them.
+  </Fragment>
+</Figure>
+
+The batching gain is exactly the share of per-op cost that is amortizable overhead. When an exclusive op is mostly
+real logic, nothing in this design helps a single key:
+
+| fixed / logic share of a 1 ms exclusive op | 0.9 / 0.1 | 0.7 / 0.3 | 0.4 / 0.6 | 0.1 / 0.9 |
+|---|---|---|---|---|
+| A ceiling (ops/s, X100) | 1,000 | 1,000 | 1,000 | 1,000 |
+| E ceiling (ops/s, X100) | 8,000 | 3,000 | 1,500 | 1,000 |
+
+<small>Simulated; `experiments/simulation/RESULTS.md` §1, `xcost`.</small>
+
+## On real threads
+
+The Rust prototype ran the same idea on one machine: N replica threads that apply reads and merges without
+blocking, and a leader thread that, before each exclusive op, waits until every replica has applied exactly the ops
+that preceded it. It checked every result against a sequential reference.
+
+<Figure kind="measured" title="Speedup on one machine, by op mix (hot key takes 50% of ops)" source="experiments/elastic-prototype/RESULTS.md, experiments 1+2 (run 10)">
+  <SpeedupChart />
+  <Fragment slot="caption">
+    CPU-normalized medians on a heavily loaded 12-core M4 Pro (load average 22–43), so treat small differences as
+    noise. At ≤10% exclusive: <strong>7.75–7.88× at N = 8</strong>, close to linear. At 30% the best was 2.6–2.7× at N = 2,
+    and more replicas made it worse because each exclusive op waits on more of them. At 80% elastic gains ≤1.15×, and
+    plain key-splitting (1.75×, grey line) wins. Correctness: 0 mismatches in every run.
+  </Fragment>
+</Figure>
+
+## Skew: the hotter the key, the bigger the gap
+
+<Figure kind="simulated" title="Hottest key's p99 as skew grows" source="experiments/simulation/RESULTS.md §3 (results/skew.json)">
+  <SimSeriesCharts which="skew" />
+  <Fragment slot="caption">
+    A Durable Object degrades once the hot key passes about 3k req/s and collapses near 5k (at s = 1.4 only 69% of
+    its requests succeeded). The elastic object stays flat at about 83 ms, which is one round trip to the leader for
+    the 5% of ops that are exclusive.
+  </Fragment>
+</Figure>
+
+## A spike nobody predicted
+
+Key #300 is cold, so nobody pre-split it. Between t = 8 s and 18 s it jumps from almost nothing to 8,000 req/s.
+
+<Figure kind="simulated" title="Hot-key spike: success rate" source="experiments/simulation/RESULTS.md §4 (results/spike.json)">
+  <SimSeriesCharts which="spike-ok" />
+  <Fragment slot="caption">C and E both stay at 100% and lie on top of each other.</Fragment>
+</Figure>
+
+<Figure kind="simulated" title="Hot-key spike: median latency of the spiking key" source="experiments/simulation/RESULTS.md §4">
+  <SimSeriesCharts which="spike-p50" />
+  <Fragment slot="caption">
+    A Durable Object (and B and D, which are identical here) served 54% during the spike, with a p50 of 1,068 ms
+    because its shedding queue was full. The elastic object had a replica in every region within 500 ms and served
+    100%, p50 2.6 ms. Its p99 was 390 ms in the first 2 s and 294 ms over the spike (245 ms with batching).
+  </Fragment>
+</Figure>
+
+## Load that moves
+
+<Figure kind="simulated" title="Region shift, US → EU (mix 60/20/20, 8k req/s)" source="experiments/simulation/RESULTS.md §5 (results/shift.json)">
+  <SimSeriesCharts which="shift" />
+  <Fragment slot="caption">
+    The share of load from EU went from 30% to 65% between t = 10 and 15 s. The leader migrated once, at
+    t = 16.0 s, in a 41 ms window, and EU's exclusive ops dropped from 80 ms to 3 ms. The plain object cannot move.
+  </Fragment>
+</Figure>
+
+## Continuations
+
+When a request makes <var>k</var> dependent calls to a far object, each pays a round trip. Shipping the request's
+continuation to the object pays one.
+
+<Figure kind="simulated" title="Dependent calls per request" source="experiments/simulation/RESULTS.md §6 (results/contsweep.json)">
+  <SimSeriesCharts which="cont" />
+  <Fragment slot="caption">
+    Rule of thumb: latency ≈ 1 RTT + <var>k</var> × (intra-region RTT + service) instead of <var>k</var> × RTT. At
+    <var>k</var> = 1 shipping is slightly worse (+2 ms). Even a 1 MB continuation wins from <var>k</var> = 2. With
+    two objects in different regions, <var>k</var> = 4 each: A 888 ms, D 218 ms, E 95 ms.
+  </Fragment>
+</Figure>
+
+## When a plain Durable Object is fine
+
+The simulation is just as clear about where elastic objects buy nothing:
+
+- **Clients near the object:** A, C and E are identical (p50 2.5 ms, p99 3.3 ms, same CPU). An elastic object
+  simply *is* a Durable Object until it gets hot, and cold keys never cross the spawn threshold.
+- **Low global rates:** at 200 req/s total no region reaches the spawn threshold (50 ops/s in the simulation,
+  10 ops/s in the runtime). Lowering it to 2 ops/s gives every region 3 ms reads but costs 40× the cross-region
+  bytes, from snapshot churn. Replicating a 64 KB object pays off at roughly ≥ 10 reads/s per region.
+- **Exclusive-heavy keys:** once exclusive ops pass about 30%, splitting by key beats elastic, and above
+  1 ÷ (exclusive logic cost) on one key nothing helps without changing the semantics.
+
+<Callout kind="honest">
+  The simulation's CPU costs are invented. Real Durable Objects already coalesce storage writes behind their output
+  gate, so the 1 ms exclusive cost may be pessimistic, which would shrink batching's advantage. It models no failures,
+  no partitions, no congestion and fixed RTTs, with one seed per configuration. Its own caveats say to treat p99
+  differences under about 10% as noise.
+</Callout>

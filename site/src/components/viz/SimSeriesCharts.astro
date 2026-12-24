@@ -1,0 +1,66 @@
+---
+/** The simulation's time series and sweeps, redrawn from results/*.json (see scripts/extract-sim.py). */
+import LineChart from "../chart/LineChart.astro";
+import data from "../../data/sim-series.json";
+interface Props { which: "spike-ok" | "spike-p50" | "shift" | "skew" | "cont" }
+const { which } = Astro.props;
+const COL: Record<string, string> = { A: "#c69c6d", B: "#5f6880", C: "#58c4dd", D: "#83c167", E: "#a48fd1" };
+const NAME: Record<string, string> = { A: "A · Durable Object", B: "B · static shards", C: "C · elastic", D: "D · continuation shipping", E: "E · elastic + cont. + batching" };
+const spike = data.spike as Record<string, [number, number | null, number | null, number | null][]>;
+const shift = data.shift as Record<string, { eu_p99: [number, number | null][]; moves: [number, string, string][] }>;
+const skew = data.skew as Record<string, [number, number, number][]>;
+const cont = data.cont as Record<string, [number, number][]>;
+---
+{which === "spike-ok" && (
+  <LineChart
+    x={{ domain: [0, 30], ticks: [0, 5, 10, 15, 20, 25, 30], label: "time (s)", format: (v) => `${v}` }}
+    y={{ domain: [0, 1.05], ticks: [0, 0.25, 0.5, 0.75, 1], label: "share of requests that succeed", format: (v) => `${Math.round(v * 100)}%` }}
+    series={["A", "C", "E"].map((s) => ({ name: NAME[s], color: COL[s], points: spike[s].map((p) => [p[0], p[3]] as [number, number | null]) }))}
+    bands={[{ x0: 8, x1: 18, label: "key #300 spikes 0 → 8k req/s" }]}
+    height={280}
+  />
+)}
+{which === "spike-p50" && (
+  <LineChart
+    x={{ domain: [0, 30], ticks: [0, 5, 10, 15, 20, 25, 30], label: "time (s)", format: (v) => `${v}` }}
+    y={{ log: true, domain: [1.5, 2000], ticks: [2, 10, 100, 1000], label: "spiking key's p50 latency (ms)", format: (v) => `${v}` }}
+    series={["A", "C", "E"].map((s) => ({ name: NAME[s], color: COL[s], points: spike[s].map((p) => [p[0], p[1]] as [number, number | null]) }))}
+    bands={[{ x0: 8, x1: 18 }]}
+    height={280}
+    unit=" ms"
+  />
+)}
+{which === "shift" && (
+  <LineChart
+    x={{ domain: [0, 30], ticks: [0, 5, 10, 15, 20, 25, 30], label: "time (s)", format: (v) => `${v}` }}
+    y={{ log: true, domain: [1.5, 400], ticks: [2, 10, 50, 100, 300], label: "hot-key p99, EU clients (ms)", format: (v) => `${v}` }}
+    series={["A", "C"].map((s) => ({ name: NAME[s], color: COL[s], points: shift[s].eu_p99 }))}
+    bands={[{ x0: 10, x1: 15, label: "load shifts US → EU" }]}
+    vlines={shift.C.moves.map(([t, a, b]) => ({ x: t, label: `leader moves ${a} → ${b}`, color: "#e8c468" }))}
+    height={280}
+    unit=" ms"
+  />
+)}
+{which === "skew" && (
+  <LineChart
+    x={{ domain: [0.55, 1.45], ticks: [0.6, 0.8, 1.0, 1.1, 1.2, 1.4], label: "Zipf exponent s (1,000 keys, 15k req/s, bursty)", format: (v) => v.toFixed(1) }}
+    y={{ log: true, domain: [60, 1500], ticks: [100, 200, 500, 1000], label: "hottest key's p99 (ms)", format: (v) => `${v}` }}
+    series={["A", "B", "C", "E"].map((s) => ({ name: NAME[s], color: COL[s], points: skew[s].map((p) => [p[0], p[1]] as [number, number]), markers: true }))}
+    height={300}
+    unit=" ms"
+  />
+)}
+{which === "cont" && (
+  <LineChart
+    x={{ log: true, domain: [0.85, 9.5], ticks: [1, 2, 4, 8], label: "dependent calls to the object per request (k)", format: (v) => `${v}` }}
+    y={{ domain: [0, 700], ticks: [0, 100, 200, 300, 400, 500, 600, 700], label: "p50, exclusive requests (ms)", format: (v) => `${v}` }}
+    series={[
+      { name: "A · one RPC per call", color: COL.A, points: cont.A, markers: true },
+      { name: "D · ship 1 KB continuation", color: COL.D, points: cont.D1KB, markers: true },
+      { name: "D · ship 1 MB continuation", color: COL.D, points: cont.D1MB, markers: true, dash: "4 4" },
+      { name: "E · elastic + 1 KB", color: COL.E, points: cont.E, markers: true },
+    ]}
+    height={300}
+    unit=" ms"
+  />
+)}

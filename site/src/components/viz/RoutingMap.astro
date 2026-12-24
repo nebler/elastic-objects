@@ -1,0 +1,108 @@
+---
+/**
+ * Where each class of method runs, on the dashboard's world map. The leader
+ * starts in us-east (the runtime's default home); copies sit in the other
+ * regions. Messages loop so you can watch the path at your own pace.
+ */
+import Stepper from "../ui/Stepper.astro";
+import { landDotsPath, project, W, H } from "../../lib/world";
+const land = landDotsPath(3, 1.1);
+const P = (lon: number, lat: number) => project([lon, lat]);
+const R = {
+  "us-east": P(-77.4, 38.9),
+  "us-west": P(-122, 37.4),
+  eu: P(8.7, 50.1),
+  asia: P(139.7, 35.7),
+  sa: P(-46.6, -23.5),
+};
+const off = (p: number[], dx: number, dy: number) => [p[0] + dx, p[1] + dy];
+const arc = (a: number[], b: number[], bend = -60) => {
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 + bend;
+  return `M ${a[0]} ${a[1]} Q ${mx} ${my} ${b[0]} ${b[1]}`;
+};
+const clientAsia = off(R.asia, 30, 40);
+const clientEu = off(R.eu, -40, 40);
+const clientSa = off(R.sa, 40, 30);
+const steps = [
+  "One logical object, several physical pieces. The <strong>leader</strong> (brown) lives in us-east. <strong>Copies</strong> (blue rings) live wherever there is demand. Every piece holds the same kind of state.",
+  "<strong>read</strong>: a client in Asia asks <code>stock()</code>. The copy in Asia answers from its snapshot in about 2 ms. The answer may be slightly old, and says how old.",
+  "<strong>merge</strong>: a client in Europe calls <code>join()</code>. The EU copy applies it locally and answers at once. Every 50 ms it gossips its delta to the leader, which passes it on to the other copies.",
+  "<strong>escrow</strong>: a buyer in São Paulo calls <code>buy()</code>. The SA copy spends a ticket from its own share. It only talks to the leader when its share runs low, and then it borrows ahead of time.",
+  "<strong>exclusive</strong>: <code>addTickets(500)</code> from Asia must go to the leader, 150 ms round trip, where it gets the next number in a single total order.",
+  "If most exclusive work comes from Europe, the leader <strong>moves</strong> there: a fenced handoff to a new object in eu. The old leader only forwards from then on.",
+];
+---
+<Stepper steps={steps} label="Routing per method class">
+  <svg class="viz" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+    <path d={land} fill="#2a3448" />
+    <defs>
+      <path id="rm-read" d={`M ${clientAsia[0]} ${clientAsia[1]} L ${R.asia[0]} ${R.asia[1]}`} />
+      <path id="rm-merge" d={`M ${clientEu[0]} ${clientEu[1]} L ${R.eu[0]} ${R.eu[1]}`} />
+      <path id="rm-gossip" d={arc(R.eu, R["us-east"], -50)} />
+      <path id="rm-fan1" d={arc(R["us-east"], R.asia, -110)} />
+      <path id="rm-fan2" d={arc(R["us-east"], R.sa, 20)} />
+      <path id="rm-fan3" d={arc(R["us-east"], R["us-west"], -30)} />
+      <path id="rm-buy" d={`M ${clientSa[0]} ${clientSa[1]} L ${R.sa[0]} ${R.sa[1]}`} />
+      <path id="rm-borrow" d={arc(R.sa, R["us-east"], 0)} />
+      <path id="rm-ex" d={`${arc(clientAsia, R["us-east"], -120)}`} />
+      <path id="rm-hand" d={arc(R["us-east"], R.eu, -50)} />
+    </defs>
+
+    {Object.entries(R).map(([name, [x, y]]) => (
+      <g>
+        {name !== "us-east" && <circle cx={x} cy={y} r="9" fill="#0f1420" stroke="#58c4dd" stroke-width="2" />}
+        <text x={x + 13} y={y + 22} font-size="13" class="t-dim">{name}</text>
+      </g>
+    ))}
+    <g data-show="0-4">
+      <rect x={R["us-east"][0] - 9} y={R["us-east"][1] - 9} width="18" height="18" transform={`rotate(45 ${R["us-east"][0]} ${R["us-east"][1]})`} fill="#c69c6d" />
+      <text x={R["us-east"][0] - 20} y={R["us-east"][1] - 16} font-size="12" fill="#c69c6d">leader</text>
+    </g>
+
+    <g data-show="1">
+      <circle cx={clientAsia[0]} cy={clientAsia[1]} r="5" fill="#dfe3ea" />
+      <use href="#rm-read" stroke="#58c4dd" stroke-dasharray="3 3" fill="none" />
+      <circle r="4" fill="#58c4dd"><animateMotion dur="1.4s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#rm-read" /></animateMotion></circle>
+      <text x={R.asia[0] - 150} y={R.asia[1] + 70} font-size="13" fill="#58c4dd">stock() → 812 · 2 ms · 40 ms stale</text>
+    </g>
+
+    <g data-show="2">
+      <circle cx={clientEu[0]} cy={clientEu[1]} r="5" fill="#dfe3ea" />
+      <use href="#rm-merge" stroke="#83c167" stroke-dasharray="3 3" fill="none" />
+      <circle r="4" fill="#83c167"><animateMotion dur="1.2s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#rm-merge" /></animateMotion></circle>
+      {["rm-gossip", "rm-fan1", "rm-fan2", "rm-fan3"].map((id, i) => (
+        <g>
+          <use href={`#${id}`} stroke="#83c167" stroke-opacity="0.35" fill="none" stroke-dasharray="2 5" />
+          <circle r="3" fill="#83c167"><animateMotion dur="2.6s" begin={`${i === 0 ? 0 : 1.3}s`} repeatCount="indefinite"><mpath href={`#${id}`} /></animateMotion></circle>
+        </g>
+      ))}
+      <text x={R.eu[0] - 30} y={R.eu[1] - 40} font-size="13" fill="#83c167">join() applied locally, gossiped later</text>
+    </g>
+
+    <g data-show="3">
+      <circle cx={clientSa[0]} cy={clientSa[1]} r="5" fill="#dfe3ea" />
+      <use href="#rm-buy" stroke="#c69c6d" stroke-dasharray="3 3" fill="none" />
+      <circle r="4" fill="#c69c6d"><animateMotion dur="1.2s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#rm-buy" /></animateMotion></circle>
+      <use href="#rm-borrow" stroke="#c69c6d" stroke-opacity="0.35" fill="none" stroke-dasharray="2 5" />
+      <circle r="3" fill="#c69c6d" opacity="0.7"><animateMotion dur="3.6s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#rm-borrow" /></animateMotion></circle>
+      <text x={R.sa[0] + 20} y={R.sa[1] + 70} font-size="13" fill="#c69c6d">buy() spends ticket #917 from SA's share</text>
+      <text x={R.sa[0] - 150} y={R.sa[1] - 60} font-size="12" class="t-dim">borrow when low</text>
+    </g>
+
+    <g data-show="4">
+      <circle cx={clientAsia[0]} cy={clientAsia[1]} r="5" fill="#dfe3ea" />
+      <use href="#rm-ex" stroke="#fc6255" stroke-opacity="0.5" fill="none" stroke-dasharray="3 4" />
+      <circle r="4" fill="#fc6255"><animateMotion dur="3s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#rm-ex" /></animateMotion></circle>
+      <text x="340" y="70" font-size="13" fill="#fc6255">addTickets(500) → leader · seq #4,812 · 150 ms</text>
+    </g>
+
+    <g data-show="5">
+      <use href="#rm-hand" stroke="#e8c468" stroke-opacity="0.6" fill="none" stroke-dasharray="4 4" />
+      <circle r="5" fill="#e8c468"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#rm-hand" /></animateMotion></circle>
+      <rect x={R.eu[0] - 9} y={R.eu[1] - 9} width="18" height="18" transform={`rotate(45 ${R.eu[0]} ${R.eu[1]})`} fill="#c69c6d" />
+      <text x={R.eu[0] - 20} y={R.eu[1] - 16} font-size="12" fill="#c69c6d">leader</text>
+      <rect x={R["us-east"][0] - 8} y={R["us-east"][1] - 8} width="16" height="16" transform={`rotate(45 ${R["us-east"][0]} ${R["us-east"][1]})`} fill="none" stroke="#8891a5" stroke-dasharray="2 2" />
+      <text x={R["us-east"][0] - 40} y={R["us-east"][1] - 16} font-size="12" class="t-dim">sealed, forwards</text>
+    </g>
+  </svg>
+</Stepper>

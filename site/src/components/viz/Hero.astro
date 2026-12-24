@@ -1,0 +1,105 @@
+---
+/** Landing animation: one object, overloaded from everywhere, copies itself toward its users. */
+import { landDotsPath, project, W, H } from "../../lib/world";
+const land = landDotsPath(3, 1.05);
+const P = (lon: number, lat: number) => project([lon, lat]);
+const R = { "us-east": P(-77.4, 38.9), "us-west": P(-122, 37.4), eu: P(8.7, 50.1), asia: P(139.7, 35.7), sa: P(-46.6, -23.5) };
+---
+<div class="hero-viz" data-hero data-r={JSON.stringify(R)}>
+  <svg class="viz" viewBox={`0 0 ${W} ${H}`} aria-label="An object in us-east copying itself to four other regions">
+    <path d={land} fill="#222b3e" />
+    <g class="links"></g>
+    <g class="dots"></g>
+    <g class="nodes"></g>
+  </svg>
+  <div class="phase" aria-live="off"></div>
+</div>
+<script>
+  import { mount, loop, svgEl, reduced, ease, rng, REGION_COLORS } from "../../lib/viz";
+  mount("[data-hero]", (root) => {
+    const R = JSON.parse(root.dataset.r!) as Record<string, [number, number]>;
+    const L0 = R["us-east"]!;
+    const others = ["us-west", "eu", "asia", "sa"];
+    const linkG = root.querySelector(".links")!, dotG = root.querySelector(".dots")!, nodeG = root.querySelector(".nodes")!;
+    const phase = root.querySelector<HTMLElement>(".phase")!;
+    const r = rng(9);
+    const links = others.map((o) => svgEl("path", { d: arc(R[o]!, L0), fill: "none", stroke: "#34405a", "stroke-width": 1.2, "stroke-dasharray": "2 5", opacity: 0 }, linkG));
+    const copies = others.map((o) => {
+      const g = svgEl("g", {}, nodeG);
+      svgEl("circle", { r: 13, fill: "#0f1420", stroke: REGION_COLORS[o]!, "stroke-width": 2.2 }, g);
+      const halo = svgEl("circle", { r: 13, fill: "none", stroke: REGION_COLORS[o]!, "stroke-width": 1, opacity: 0 }, g);
+      return { o, g, halo };
+    });
+    const lead = svgEl("g", { transform: `translate(${L0[0]} ${L0[1]})` }, nodeG);
+    const leadHalo = svgEl("circle", { r: 18, fill: "none", stroke: "#c69c6d", "stroke-width": 1.5, opacity: 0.5 }, lead);
+    svgEl("rect", { x: -11, y: -11, width: 22, height: 22, transform: "rotate(45)", fill: "#c69c6d" }, lead);
+    const lbl = svgEl("text", { x: 22, y: -16, "font-size": 15, fill: "#c69c6d" }, lead);
+    lbl.textContent = "TicketSale";
+    Object.entries(R).forEach(([n, [x, y]]) => {
+      const t = svgEl("text", { x: x + 16, y: y + 26, "font-size": 13, fill: "#8891a5" }, nodeG);
+      t.textContent = n;
+    });
+    function arc(a: [number, number], b: [number, number]) {
+      const mx = (a[0] + b[0]) / 2, my = Math.min(a[1], b[1]) - 60;
+      return `M ${a[0]} ${a[1]} Q ${mx} ${my} ${b[0]} ${b[1]}`;
+    }
+    function qpt(a: [number, number], b: [number, number], t: number): [number, number] {
+      const mx = (a[0] + b[0]) / 2, my = Math.min(a[1], b[1]) - 60;
+      return [(1 - t) ** 2 * a[0] + 2 * (1 - t) * t * mx + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * my + t * t * b[1]];
+    }
+    type Dot = { from: string; to: string; t: number; el: SVGCircleElement; speed: number };
+    const dots: Dot[] = [];
+    const CYCLE = 16;
+    let acc = 0;
+    function frame(dt: number, T: number) {
+      const t = T % CYCLE;
+      // 0–4 s: one object; 4–7 s: copies fly out; 7–14 s: local service + gossip; 14–16 s: hold
+      const spread = t < 4 ? 0 : t < 7 ? ease.inOut((t - 4) / 3) : t < 15 ? 1 : 1 - ease.inOut((t - 15) / 1);
+      phase.textContent = t < 4 ? "one object: every request crosses the planet" : t < 7 ? "it gets hot, so it copies itself toward its users" : "reads, merges and escrow are served locally; deltas gossip to the leader";
+      copies.forEach((c, i) => {
+        const [x, y] = qpt(L0, R[c.o]!, spread);
+        c.g.setAttribute("transform", `translate(${x} ${y}) scale(${0.3 + 0.7 * spread})`);
+        c.g.setAttribute("opacity", String(spread));
+        links[i]!.setAttribute("opacity", String(spread * 0.9));
+        c.halo.setAttribute("r", String(13 + ((T * 0.7 + i * 0.3) % 1) * 14));
+        c.halo.setAttribute("opacity", String(spread * 0.5 * (1 - ((T * 0.7 + i * 0.3) % 1))));
+      });
+      leadHalo.setAttribute("r", String(18 + ((T * (spread > 0.5 ? 0.6 : 1.6)) % 1) * (spread > 0.5 ? 12 : 22)));
+      leadHalo.setAttribute("stroke", spread > 0.5 ? "#c69c6d" : "#fc6255");
+      // spawn requests
+      acc += dt * 14;
+      while (acc > 1) {
+        acc--;
+        const from = ["us-east", ...others][Math.floor(r() * 5)]!;
+        const local = spread > 0.95 && r() < 0.92;
+        const to = local ? from : "us-east";
+        const el = svgEl("circle", { r: 2.6, fill: REGION_COLORS[from]! }, dotG);
+        dots.push({ from, to, t: 0, el, speed: local ? 2.5 : 0.7 });
+      }
+      if (spread > 0.95 && r() < dt * 3) {
+        const o = others[Math.floor(r() * 4)]!;
+        const el = svgEl("circle", { r: 2, fill: "#83c167" }, dotG);
+        dots.push({ from: o, to: "gossip", t: 0, el, speed: 0.8 });
+      }
+      for (let i = dots.length - 1; i >= 0; i--) {
+        const d = dots[i]!;
+        d.t += dt * d.speed;
+        if (d.t >= 1) { d.el.remove(); dots.splice(i, 1); continue; }
+        let p: [number, number];
+        if (d.to === "gossip") p = qpt(R[d.from]!, L0, d.t);
+        else if (d.from === d.to) {
+          const [x, y] = R[d.from]!;
+          const a = (d.t * 6 + i) % (Math.PI * 2);
+          p = [x + Math.cos(a) * 30 * (1 - d.t), y + Math.sin(a) * 30 * (1 - d.t)];
+        } else p = qpt(R[d.from]!, R[d.to]!, d.t);
+        d.el.setAttribute("cx", p[0].toFixed(1)); d.el.setAttribute("cy", p[1].toFixed(1));
+      }
+    }
+    const L = loop(root, frame);
+    if (reduced()) { frame(0, 10); L.stop(); }
+  });
+</script>
+<style>
+  .hero-viz { position: relative; }
+  .phase { font-family: var(--sans); font-size: 0.78rem; color: var(--dim); text-align: center; min-height: 1.4em; margin-top: 0.4em; letter-spacing: 0.02em; }
+</style>

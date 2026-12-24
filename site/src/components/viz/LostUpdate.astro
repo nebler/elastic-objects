@@ -1,0 +1,68 @@
+---
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "Start with the smallest possible piece of <strong>state</strong>: one number, the tickets sold so far. It is 5.",
+  "Two buyers arrive at the same moment, each handled by a different thread. Both <em>read</em> the number. Both see 5.",
+  "Both compute 5 + 1 = 6, and both <em>write</em> 6 back.",
+  "Two tickets were sold, but the number says 6. One update vanished. This is a <strong>lost update</strong>, the race that every system with shared state must prevent.",
+  "An <strong>actor</strong> prevents it differently from a lock. It owns the state outright, and requests become messages in its <em>mailbox</em>.",
+  "It takes one message, runs it to completion (5 → 6), then takes the next (6 → 7). Nothing else can touch the number in between, so no locks are needed. A Durable Object is an actor.",
+  "The price: every request that touches this state waits in one line, at one place. That place sits somewhere on the planet, and that is the next problem.",
+];
+---
+<Stepper steps={steps} label="Lost update versus an actor">
+  <svg class="viz" viewBox="0 0 860 250" aria-hidden="true">
+    <g transform="translate(430 120)">
+      <rect x="-70" y="-46" width="140" height="92" rx="12" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+      <text x="0" y="-58" text-anchor="middle" class="t-dim" font-size="11" letter-spacing="1.5">TICKETS SOLD</text>
+      <text data-show="0-2,4" x="0" y="16" text-anchor="middle" font-size="44" class="t-serif" fill="#dfe3ea">5</text>
+      <text data-show="3" x="0" y="16" text-anchor="middle" font-size="44" class="t-serif" fill="#fc6255">6</text>
+      <text data-show="3" x="0" y="72" text-anchor="middle" font-size="12" fill="#fc6255">should be 7</text>
+      <text data-show="5-6" x="0" y="16" text-anchor="middle" font-size="44" class="t-serif" fill="#83c167">7</text>
+    </g>
+    <g data-show="1-3">
+      <circle cx="120" cy="70" r="22" fill="none" stroke="#58c4dd" stroke-width="1.6" />
+      <text x="120" y="75" text-anchor="middle" font-size="13" fill="#58c4dd">A</text>
+      <circle cx="120" cy="175" r="22" fill="none" stroke="#a48fd1" stroke-width="1.6" />
+      <text x="120" y="180" text-anchor="middle" font-size="13" fill="#a48fd1">B</text>
+    </g>
+    <g data-show="1">
+      <path d="M 358 100 L 146 72" stroke="#58c4dd" stroke-width="1.4" marker-end="url(#lu-a)" />
+      <path d="M 358 140 L 146 172" stroke="#a48fd1" stroke-width="1.4" marker-end="url(#lu-a)" />
+      <text x="250" y="72" font-size="12" fill="#58c4dd">read → 5</text>
+      <text x="250" y="182" font-size="12" fill="#a48fd1">read → 5</text>
+    </g>
+    <g data-show="2-3">
+      <path d="M 146 72 L 358 100" stroke="#58c4dd" stroke-width="1.4" marker-end="url(#lu-a)" />
+      <path d="M 146 172 L 358 140" stroke="#a48fd1" stroke-width="1.4" marker-end="url(#lu-a)" />
+      <text x="230" y="72" font-size="12" fill="#58c4dd">write 6</text>
+      <text x="230" y="182" font-size="12" fill="#a48fd1">write 6</text>
+    </g>
+    <g data-show="4-6">
+      <text x="120" y="60" class="t-dim" font-size="11" letter-spacing="1.5">MAILBOX</text>
+      <rect x="60" y="96" width="260" height="48" rx="8" fill="#131a28" stroke="#34405a" />
+      <path d="M 324 120 L 356 120" stroke="#34405a" stroke-width="1.4" marker-end="url(#lu-a)" />
+    </g>
+    <g data-show="4">
+      <rect x="230" y="104" width="80" height="32" rx="6" fill="#1a2233" stroke="#58c4dd" />
+      <text x="270" y="125" text-anchor="middle" font-size="12" fill="#58c4dd">A: +1</text>
+      <rect x="140" y="104" width="80" height="32" rx="6" fill="#1a2233" stroke="#a48fd1" />
+      <text x="180" y="125" text-anchor="middle" font-size="12" fill="#a48fd1">B: +1</text>
+    </g>
+    <g data-show="5-6">
+      <rect x="540" y="104" width="80" height="32" rx="6" fill="#1a2233" stroke="#58c4dd" opacity="0.6" />
+      <text x="580" y="125" text-anchor="middle" font-size="12" fill="#58c4dd" opacity="0.6">A ✓ 5→6</text>
+      <rect x="640" y="104" width="80" height="32" rx="6" fill="#1a2233" stroke="#a48fd1" opacity="0.6" />
+      <text x="680" y="125" text-anchor="middle" font-size="12" fill="#a48fd1" opacity="0.6">B ✓ 6→7</text>
+      <text x="630" y="165" text-anchor="middle" class="t-dim" font-size="11">done, in order</text>
+    </g>
+    <g data-show="6">
+      <text x="430" y="232" text-anchor="middle" font-size="12" fill="#e8c468">one line · one place · one thread</text>
+    </g>
+    <defs>
+      <marker id="lu-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#8891a5" />
+      </marker>
+    </defs>
+  </svg>
+</Stepper>

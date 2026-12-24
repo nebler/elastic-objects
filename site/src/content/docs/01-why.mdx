@@ -1,0 +1,106 @@
+---
+title: Why a third primitive?
+short: Why
+description: Serverless platforms give you two building blocks, stateless functions and single stateful objects. This chapter shows the wall that the second one hits, and why it is worth removing.
+order: 1
+part: Foundations
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import WorkersAndDO from "../../components/viz/WorkersAndDO.astro";
+import QueuePile from "../../components/viz/QueuePile.astro";
+import ZipfHot from "../../components/viz/ZipfHot.astro";
+
+A serverless platform like Cloudflare's gives you two kinds of building block. This site proposes a third,
+explains how it works from first principles, and reports honestly on how far a prototype got. Start here if
+you have never heard of any of this; every later chapter builds on the pictures in this one.
+
+## Two building blocks
+
+A **Worker** is a function that runs when a request arrives and forgets everything when it returns. Because it
+remembers nothing, the platform can run as many copies as it likes, anywhere on Earth, and route each request
+to whichever copy is closest. Scaling is free in the sense that nothing has to agree with anything.
+
+A **Durable Object** (DO) is the opposite. It is one object, with one ID, that keeps state in memory and in its
+own storage. Every request for that ID, from anywhere, reaches the *same* object. It runs one request at a
+time. That makes it easy to reason about: if the object says 812 tickets are left, then 812 tickets are left.
+
+Step through the picture. Use the buttons, or focus it and press the arrow keys.
+
+<Figure kind="illustrative" title="Workers scale out; one object does not">
+  <WorkersAndDO />
+</Figure>
+
+## The wall
+
+Running one request at a time is what makes a Durable Object correct. It is also what limits it. Cloudflare
+documents a *soft* limit of roughly **1,000 requests per second** per object
+([`research/prior-art.md`](https://github.com/nebler/elastic-objects/blob/main/research/prior-art.md) §2). Past
+that, requests queue, the queue grows, and the object starts answering `overloaded`.
+
+The live model below is exactly that mechanism: one object that spends 1 ms per request (the cost the
+simulation uses for an exclusive operation, which matches the 1k req/s folklore) and refuses new work once more
+than one second of work is already queued (the simulation's shedding rule). Drag the load past 1,000 req/s and
+watch what a queue does when arrivals outpace service: it does not degrade gently, it piles up.
+
+<Figure kind="model" title="One object, one queue" source="experiments/simulation/sim.py (1 ms exclusive cost, 1 s shedding)">
+  <QueuePile />
+  <Fragment slot="caption">
+    Arrivals are Poisson. Below 1,000 req/s the queue stays short but jittery. Near 1,000 it wanders far
+    (queueing theory: wait grows like 1 / (1 − utilization)). Above it, the queue climbs to one second and the
+    object sheds the excess. Turn on bursts to see the simulation's 2.5× traffic surges.
+  </Fragment>
+</Figure>
+
+<Callout kind="key">
+  The limit is per <em>object</em>, not per application. A million independent chat rooms are a million
+  objects, and each is fine. The problem is the one object that everybody wants at the same time.
+</Callout>
+
+## Why one key gets hot
+
+Real traffic is skewed. A few things are wildly popular and most are not. The simulation models 1,000 keys whose
+popularity follows a Zipf distribution: the k-th most popular key gets traffic proportional to
+<em>k</em><sup>−s</sup>. At the default skew, s = 1.1, the hottest key takes **17.9%** of all traffic. At
+15,000 req/s in total that one key sees about **2,700 req/s**, well past what one object can do.
+
+<Figure kind="model" title="Zipf skew concentrates load on one key" source="experiments/simulation/RESULTS.md (Keys: 1,000 keys, Zipf s=1.1)">
+  <ZipfHot />
+  <Fragment slot="caption">
+    The bars are computed live from the Zipf formula with the simulation's parameters (1,000 keys, 15k req/s).
+    The simulation's skew sweep used the same exponents: the hot key's share was 2.7%, 6.5%, 13%, 18%, 23% and
+    34% for s = 0.6 … 1.4.
+  </Fragment>
+</Figure>
+
+A flash sale is the purest case. Ten thousand fans, one concert, one counter of tickets. Every buyer, every
+"how many are left?" refresh and every "join the queue" click is about the *same* object.
+
+## What people do today
+
+When an object gets too hot, developers split it by hand:
+
+- **Shard the key** into several objects and add the pieces up on read. This works for counters that only
+  grow, and fails as soon as an operation needs the whole value ("is there a ticket left?").
+- **Cache reads** in front of the object. That helps refreshes but not purchases, and the cache can be stale in
+  ways the application has to reason about.
+- **Put a queue in front** (a waiting room). This protects the object by turning people away.
+
+Each fix is manual, application-specific, and has to be designed in advance for the keys you *predicted* would
+be hot. The simulation's spike test makes the last point vivid: a cold key that suddenly takes 8,000 req/s
+gets no help from static sharding, because nobody pre-split it ([Scaling](../scaling/)).
+
+## The proposal in one paragraph
+
+An **elastic object** looks like one Durable Object to your code. You write one class. But you sort its methods
+into a few kinds according to how they touch state, and that sorting tells the platform what it may do when the
+object gets hot: serve some methods from nearby copies, apply others on any copy and merge the results later,
+and send only the remainder to a single leader that moves toward where that work comes from. The next chapter
+starts from zero and builds the vocabulary to make that precise.
+
+<Callout kind="honest">
+  This is a research prototype. There is a TypeScript runtime that runs on Workers and Durable Objects
+  locally, a multi-region simulation, a single-machine Rust prototype and a small Blood kernel compiled to
+  WebAssembly. Nothing has been deployed to real regions, and failures and partitions are untested. The
+  <a href="../limits/">Limits</a> chapter lists everything that is missing.
+</Callout>

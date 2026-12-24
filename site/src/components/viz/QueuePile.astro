@@ -1,0 +1,146 @@
+---
+/**
+ * One single-threaded object under Poisson load. Service time is 1 ms per op
+ * (the simulation's exclusive cost, matching the ~1k req/s folklore), and the
+ * object sheds requests once more than 1 s of work is queued (sim.py's rule).
+ */
+---
+<div class="qp" data-queuepile>
+  <svg class="viz" viewBox="0 0 860 250" aria-label="Queue in front of one object">
+    <text x="20" y="24" class="t-dim" font-size="11" letter-spacing="1.5">ARRIVALS</text>
+    <text x="300" y="24" class="t-dim" font-size="11" letter-spacing="1.5">QUEUED WORK (sheds at 1 s)</text>
+    <rect x="300" y="88" width="420" height="34" rx="6" fill="#131a28" stroke="#34405a" />
+    <rect class="fill" x="720" y="89" width="0" height="32" rx="5" fill="rgba(232,196,104,0.35)" />
+    <line x1="300" x2="300" y1="78" y2="132" stroke="#fc6255" stroke-dasharray="3 3" />
+    <text x="300" y="146" text-anchor="middle" font-size="10" fill="#fc6255">1 s</text>
+    <text x="510" y="146" text-anchor="middle" font-size="10" class="t-dim">0.5 s</text>
+    <text x="720" y="146" text-anchor="middle" font-size="10" class="t-dim">0</text>
+    <circle cx="770" cy="105" r="26" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+    <text x="770" y="101" text-anchor="middle" font-size="10" fill="#dfe3ea">1 ms</text>
+    <text x="770" y="114" text-anchor="middle" font-size="10" fill="#dfe3ea">per op</text>
+    <g class="dots"></g>
+    <g transform="translate(20 170)">
+      <text x="0" y="0" class="t-dim" font-size="11">wait a new request would see, last 20 s</text>
+      <rect x="0" y="8" width="820" height="60" fill="#0f1420" stroke="#273145" rx="4" />
+      <line x1="0" x2="820" y1="8" y2="8" stroke="#fc6255" stroke-dasharray="3 4" opacity="0.6" />
+      <text x="816" y="20" text-anchor="end" font-size="10" fill="#fc6255">1 s (shedding)</text>
+      <path class="spark" d="" fill="none" stroke="#e8c468" stroke-width="1.6" />
+    </g>
+  </svg>
+  <div class="controls">
+    <label class="ctl">offered load <b><span data-o="rate">900</span> req/s</b>
+      <input type="range" min="100" max="3000" step="50" value="900" data-rate aria-label="Offered load" />
+    </label>
+    <label class="tog"><input type="checkbox" data-burst /> bursts (2.5× for 1 s, every ~10 s)</label>
+    <button class="btn" type="button" data-play>Pause</button>
+  </div>
+  <div class="readout">
+    <div><span>served</span><b data-o="served">0</b><i>req/s</i></div>
+    <div><span>queued wait</span><b data-o="wait">0</b><i>ms</i></div>
+    <div><span>p99 latency</span><b data-o="p99">0</b><i>ms</i></div>
+    <div class="bad"><span>shed</span><b data-o="shed">0</b><i>req/s</i></div>
+  </div>
+</div>
+
+<script>
+  import { mount, loop, rng, expo, reduced, svgEl, fmt } from "../../lib/viz";
+
+  mount("[data-queuepile]", (root) => {
+    const r = rng(7);
+    const fill = root.querySelector<SVGRectElement>(".fill")!;
+    const dotsG = root.querySelector(".dots")!;
+    const spark = root.querySelector<SVGPathElement>(".spark")!;
+    const rateIn = root.querySelector<HTMLInputElement>("[data-rate]")!;
+    const burstIn = root.querySelector<HTMLInputElement>("[data-burst]")!;
+    const out = (k: string) => root.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    let rate = 900;
+    let simT = 0;
+    let q = 0; // queued ops (each is 1 ms of work)
+    let nextArr = 0;
+    let servedWin = 0, shedWin = 0, winT = 0;
+    const lat: number[] = [];
+    const hist: number[] = [];
+    let histT = 0;
+    let burstUntil = -1, nextBurst = 4;
+    type Dot = { el: SVGCircleElement; x: number; y: number; vx: number; vy: number; shed: boolean; life: number };
+    const dots: Dot[] = [];
+    let sample = 0;
+
+    function step(dt: number) {
+      simT += dt;
+      if (burstIn.checked && simT >= nextBurst) { burstUntil = simT + 1; nextBurst = simT + 8 + r() * 4; }
+      const lam = rate * (burstIn.checked && simT < burstUntil ? 2.5 : 1);
+      // serve: 1 op per ms
+      const cap = dt * 1000;
+      const served = Math.min(q, cap);
+      q -= served;
+      servedWin += served;
+      // arrivals within this frame
+      while (nextArr <= simT) {
+        const wait = q; // ms of work ahead of this request
+        if (wait > 1000) { shedWin++; spawnDot(true); }
+        else { q += 1; lat.push(wait + 1); spawnDot(false); }
+        nextArr += expo(r, lam);
+      }
+      if (lat.length > 6000) lat.splice(0, lat.length - 6000);
+      winT += dt;
+      histT += dt;
+      if (histT >= 0.1) { histT = 0; hist.push(q); if (hist.length > 200) hist.shift(); }
+    }
+
+    function spawnDot(shed: boolean) {
+      if (reduced()) return;
+      sample++;
+      const every = Math.max(1, Math.round(rate / 40));
+      if (sample % every) return;
+      const el = svgEl("circle", { r: 3, fill: shed ? "#fc6255" : "#58c4dd" }, dotsG);
+      dots.push({ el, x: 20, y: 60 + r() * 90, vx: 260, vy: 0, shed, life: 0 });
+    }
+
+    function draw(dt: number) {
+      const w = Math.min(1, q / 1000) * 420;
+      fill.setAttribute("x", String(720 - w));
+      fill.setAttribute("width", String(w));
+      fill.setAttribute("fill", q > 900 ? "rgba(252,98,85,0.4)" : "rgba(232,196,104,0.35)");
+      const end = 720 - w;
+      for (let i = dots.length - 1; i >= 0; i--) {
+        const d = dots[i]!;
+        d.life += dt;
+        if (d.shed && d.x > 280) { d.vx = 40; d.vy += 600 * dt; }
+        else if (!d.shed && d.x > 260) { d.y += (105 - d.y) * Math.min(1, dt * 6); }
+        d.x += (d.x > 300 && !d.shed ? 1100 : d.vx) * dt;
+        d.y += d.vy * dt;
+        const done = d.shed ? d.y > 240 : d.x >= Math.max(300, end);
+        if (done || d.life > 4) { d.el.remove(); dots.splice(i, 1); continue; }
+        d.el.setAttribute("cx", d.x.toFixed(1));
+        d.el.setAttribute("cy", d.y.toFixed(1));
+      }
+      let p = "";
+      hist.forEach((v, i) => { p += `${i ? "L" : "M"}${(i * 820 / 200).toFixed(1)},${(68 - Math.min(1, v / 1000) * 60).toFixed(1)}`; });
+      spark.setAttribute("d", p);
+      if (winT >= 0.5) {
+        out("served").textContent = fmt(servedWin / winT);
+        out("shed").textContent = fmt(shedWin / winT);
+        out("wait").textContent = fmt(q);
+        const s = lat.slice(-3000).sort((a, b) => a - b);
+        out("p99").textContent = s.length ? fmt(s[Math.floor(s.length * 0.99)]!) : "0";
+        servedWin = shedWin = winT = 0;
+      }
+    }
+
+    const L = loop(root, (dt) => { step(dt); draw(dt); });
+    rateIn.addEventListener("input", () => { rate = Number(rateIn.value); out("rate").textContent = fmt(rate); });
+    const play = root.querySelector<HTMLButtonElement>("[data-play]")!;
+    play.addEventListener("click", () => {
+      if (L.running) { L.stop(); play.textContent = "Play"; } else { L.start(); play.textContent = "Pause"; }
+    });
+    if (reduced()) {
+      // Static frame: 8 s of simulated time, drawn once. Use Play to animate.
+      for (let i = 0; i < 480; i++) step(1 / 60);
+      winT = 1; draw(0);
+      play.textContent = "Play";
+      rateIn.addEventListener("change", () => { if (!L.running) { for (let i = 0; i < 300; i++) step(1 / 60); winT = 1; draw(0); } });
+    }
+  });
+</script>
+

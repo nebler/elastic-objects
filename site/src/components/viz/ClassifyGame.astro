@@ -1,0 +1,115 @@
+---
+/**
+ * Sort example methods into the runtime's four classes. The tree on top is
+ * the decision procedure; answering a card lights up its path.
+ */
+const cards = [
+  { sig: "stock()", d: "How many tickets are left?", a: "read", why: "It changes nothing. A copy nearby can answer from a slightly old snapshot, and the runtime reports how old (<code>stalenessMs</code>)." },
+  { sig: "join(userId)", d: "Join the waiting queue (a hype counter).", a: "merge", why: "Counting joins commutes: A then B equals B then A. Each copy counts its own and sends its <em>cumulative</em> count, so replays cannot double count." },
+  { sig: "buy(userId)", d: "Sell one ticket, never more than exist.", a: "escrow", why: "Plain merging would oversell. Escrow gives each copy its own disjoint range of ticket numbers to spend locally, so it is local and still safe." },
+  { sig: "addTickets(n)", d: "Release n more tickets.", a: "exclusive", why: "It mints new ticket numbers. Two copies minting at once could hand out the same numbers, so it needs the leader's single order." },
+  { sig: "recordPeak(n)", d: "Remember the highest viewer count seen.", a: "merge", why: "max is commutative, associative and idempotent: a textbook lattice join. Any copy can apply it, in any order, any number of times." },
+  { sig: "setPrice(cents)", d: "Change the ticket price.", a: "exclusive", why: "Two concurrent price changes do not commute; which one wins depends on order. (A last-writer-wins register could make it a merge, but then 'which price did the buyer see?' gets murky.)" },
+  { sig: "like(postId)", d: "Add the caller's like to a post.", a: "merge", why: "A grow-only set of likers: union commutes, and adding the same like twice changes nothing." },
+  { sig: "withdraw(amount)", d: "Spend from a balance that must stay ≥ 0.", a: "escrow", why: "A bounded quantity, exactly like tickets. Give each copy a share of the balance to spend; borrow more from the leader when it runs low." },
+  { sig: "closeSale()", d: "Stop all sales now.", a: "exclusive", why: "Exclusive, and harder than it looks: copies still hold escrow shares, so closing must revoke them and wait for every copy. This is one of the open problems." },
+];
+const labels = { read: "read", merge: "merge", exclusive: "exclusive", escrow: "escrow" };
+---
+<div data-classify>
+  <svg class="viz tree" viewBox="0 0 860 170" aria-label="Decision tree for method classes">
+    <g class="q" data-node="q1"><rect x="20" y="62" width="170" height="46" rx="10" /><text x="105" y="82" text-anchor="middle">Does it change</text><text x="105" y="98" text-anchor="middle">the state?</text></g>
+    <g class="q" data-node="q2"><rect x="270" y="62" width="200" height="46" rx="10" /><text x="370" y="82" text-anchor="middle">Does it commute with</text><text x="370" y="98" text-anchor="middle">everything, safe to replay?</text></g>
+    <g class="q" data-node="q3"><rect x="550" y="62" width="170" height="46" rx="10" /><text x="635" y="82" text-anchor="middle">Is it spending a</text><text x="635" y="98" text-anchor="middle">bounded quantity?</text></g>
+    <path class="e" data-edge="read" d="M105 62 V 30 H 190" /><g class="leaf read" data-node="read"><rect x="190" y="14" width="80" height="32" rx="16" /><text x="230" y="35" text-anchor="middle">read</text></g>
+    <text x="112" y="44" class="t-dim" font-size="10">no</text>
+    <path class="e" data-edge="q2" d="M190 85 H 270" /><text x="222" y="80" class="t-dim" font-size="10">yes</text>
+    <path class="e" data-edge="merge" d="M370 62 V 30 H 450" /><g class="leaf merge" data-node="merge"><rect x="450" y="14" width="90" height="32" rx="16" /><text x="495" y="35" text-anchor="middle">merge</text></g>
+    <text x="377" y="44" class="t-dim" font-size="10">yes</text>
+    <path class="e" data-edge="q3" d="M470 85 H 550" /><text x="500" y="80" class="t-dim" font-size="10">no</text>
+    <path class="e" data-edge="escrow" d="M635 62 V 30 H 730" /><g class="leaf escrow" data-node="escrow"><rect x="730" y="14" width="90" height="32" rx="16" /><text x="775" y="35" text-anchor="middle">escrow</text></g>
+    <text x="642" y="44" class="t-dim" font-size="10">yes</text>
+    <path class="e" data-edge="exclusive" d="M635 108 V 140 H 730" /><g class="leaf exclusive" data-node="exclusive"><rect x="730" y="124" width="100" height="32" rx="16" /><text x="780" y="145" text-anchor="middle">exclusive</text></g>
+    <text x="642" y="128" class="t-dim" font-size="10">no</text>
+  </svg>
+  <div class="score">Sorted <b data-score>0</b> of {cards.length} · correct <b data-correct>0</b></div>
+  <div class="cards">
+    {cards.map((c, i) => (
+      <div class="card" data-card={i} data-answer={c.a}>
+        <code class="sig">{c.sig}</code>
+        <p class="d">{c.d}</p>
+        <div class="opts">
+          {Object.entries(labels).map(([k, v]) => <button type="button" class={`opt ${k}`} data-pick={k}>{v}</button>)}
+        </div>
+        <p class="why" set:html={c.why} />
+      </div>
+    ))}
+  </div>
+</div>
+
+<script>
+  import { mount } from "../../lib/viz";
+  const PATH: Record<string, string[]> = {
+    read: ["q1", "read"],
+    merge: ["q1", "q2", "merge"],
+    escrow: ["q1", "q2", "q3", "escrow"],
+    exclusive: ["q1", "q2", "q3", "exclusive"],
+  };
+  mount("[data-classify]", (root) => {
+    let done = 0, right = 0;
+    const light = (cls: string) => {
+      const p = PATH[cls]!;
+      root.querySelectorAll("[data-node]").forEach((n) => n.classList.toggle("lit", p.includes(n.getAttribute("data-node")!)));
+      root.querySelectorAll("[data-edge]").forEach((e) => e.classList.toggle("lit", p.includes(e.getAttribute("data-edge")!)));
+    };
+    root.querySelectorAll<HTMLElement>("[data-card]").forEach((card) => {
+      card.querySelectorAll<HTMLButtonElement>("[data-pick]").forEach((b) =>
+        b.addEventListener("click", () => {
+          if (card.classList.contains("answered")) return;
+          const ok = b.dataset.pick === card.dataset.answer;
+          card.classList.add("answered", ok ? "ok" : "wrong");
+          card.querySelector(`[data-pick="${card.dataset.answer}"]`)!.classList.add("truth");
+          b.classList.add("picked");
+          done++; if (ok) right++;
+          root.querySelector("[data-score]")!.textContent = String(done);
+          root.querySelector("[data-correct]")!.textContent = String(right);
+          light(card.dataset.answer!);
+        }),
+      );
+      card.addEventListener("mouseenter", () => { if (card.classList.contains("answered")) light(card.dataset.answer!); });
+    });
+  });
+</script>
+
+<style>
+  .tree rect { fill: #1a2233; stroke: #34405a; transition: stroke 600ms var(--ease), fill 600ms var(--ease); }
+  .tree text { font-size: 12px; }
+  .tree .e { fill: none; stroke: #34405a; stroke-width: 1.4; transition: stroke 600ms var(--ease); }
+  .tree .e.lit { stroke: #e8c468; stroke-width: 2; }
+  .tree .lit rect { stroke: #e8c468; fill: #222b3e; }
+  .tree .leaf.read rect { stroke: #58c4dd; }
+  .tree .leaf.merge rect { stroke: #83c167; }
+  .tree .leaf.escrow rect { stroke: #c69c6d; }
+  .tree .leaf.exclusive rect { stroke: #fc6255; }
+  .tree .leaf.lit rect { stroke-width: 2.5; }
+  .score { font-family: var(--sans); font-size: 0.76rem; color: var(--dim); margin: 0.6em 0 0.8em; }
+  .score b { color: var(--text); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.8em; }
+  .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 0.8em 0.9em; transition: border-color 600ms var(--ease); }
+  .card.ok { border-color: rgba(131, 193, 103, 0.6); }
+  .card.wrong { border-color: rgba(252, 98, 85, 0.5); }
+  .sig { font-size: 0.8rem; color: var(--blue); background: none; border: 0; padding: 0; }
+  .d { font-size: 0.86rem; color: var(--text-2); margin: 0.3em 0 0.6em; line-height: 1.45; }
+  .opts { display: flex; flex-wrap: wrap; gap: 0.35em; }
+  .opt { font-family: var(--sans); font-size: 0.68rem; padding: 0.25em 0.7em; border-radius: 999px; background: transparent; color: var(--dim); border: 1px solid var(--line-2); cursor: pointer; transition: all 400ms var(--ease); }
+  .opt:hover { color: var(--text); }
+  .answered .opt { cursor: default; opacity: 0.45; }
+  .answered .opt.truth { opacity: 1; color: #0f1420; }
+  .opt.read.truth { background: var(--blue); border-color: var(--blue); }
+  .opt.merge.truth { background: var(--green); border-color: var(--green); }
+  .opt.escrow.truth { background: var(--tan); border-color: var(--tan); }
+  .opt.exclusive.truth { background: var(--red); border-color: var(--red); }
+  .answered .opt.picked:not(.truth) { opacity: 1; color: var(--red); border-color: var(--red); text-decoration: line-through; }
+  .why { font-size: 0.8rem; color: var(--dim); line-height: 1.5; margin: 0; max-height: 0; overflow: hidden; opacity: 0; transition: max-height 900ms var(--ease), opacity 900ms var(--ease), margin 900ms var(--ease); }
+  .answered .why { max-height: 14em; opacity: 1; margin-top: 0.6em; }
+</style>

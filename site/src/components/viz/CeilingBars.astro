@@ -1,0 +1,15 @@
+---
+import BarChart from "../chart/BarChart.astro";
+import { ceiling } from "../../data/results";
+---
+<BarChart
+  groups={ceiling.mixes}
+  series={[
+    { name: "A · Durable Object", color: "#c69c6d", values: ceiling.A },
+    { name: "B · 8 static shards", color: "#5f6880", values: ceiling.B },
+    { name: "C · elastic", color: "#58c4dd", values: ceiling.C, capped: ceiling.capped.C },
+    { name: "E · elastic + continuations + batching", color: "#a48fd1", values: ceiling.E, capped: ceiling.capped.E },
+  ]}
+  y={{ log: true, domain: [150, 90000], ticks: [250, 1000, 4000, 16000, 64000], label: "max ops/s on one key" }}
+  unit=" ops/s"
+/>

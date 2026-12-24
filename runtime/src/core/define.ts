@@ -19,7 +19,7 @@
  * State handed to a method is read-only, and a method that throws changes
  * nothing.
  */
-import { put } from "./guard.js";
+import { put, raw } from "./guard.js";
 
 export interface Ctx {
   /** Region the op is running in. */
@@ -150,6 +150,7 @@ export const lattice = {
   },
   sum(m: Record<string, number>): number {
     let s = 0;
+    m = raw(m);
     for (const k in m) s += m[k]!;
     return s;
   },

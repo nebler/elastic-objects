@@ -1,0 +1,192 @@
+
+## 1. addTickets(-5), then addTickets(5), on 20 tickets
+{
+ "sold": 25,
+ "distinctTickets": 25,
+ "auditSale": {
+  "sold": 25,
+  "uniqueBuyers": 25,
+  "duplicateTickets": 0,
+  "oversold": 0,
+  "invalidTickets": 0,
+  "ok": true
+ },
+ "minted": 25
+}
+
+## 2. order({ qty: undefined (forgotten) }) on the eu copy
+{
+ "answer": {
+  "ok": false,
+  "reason": "error",
+  "code": "bad_argument",
+  "ran": "no",
+  "retryable": false,
+  "detail": "[elastic:bad_argument:no] order: the number of units must be a whole number from 1 to 1000000, got undefined"
+ },
+ "next200EuOrders": {
+  "ok": 200,
+  "soldOut": 0
+ },
+ "unitsLeftInLeaderPool": 769
+}
+
+## 2. order({ qty: NaN (Number of a bad string) }) on the eu copy
+{
+ "answer": {
+  "ok": false,
+  "reason": "error",
+  "code": "bad_argument",
+  "ran": "no",
+  "retryable": false,
+  "detail": "[elastic:bad_argument:no] order: the number of units must be a whole number from 1 to 1000000, got NaN"
+ },
+ "next200EuOrders": {
+  "ok": 200,
+  "soldOut": 0
+ },
+ "unitsLeftInLeaderPool": 769
+}
+
+## 3. ten orders of 3 whose handler throws
+{
+ "minted": 100,
+ "held": 100,
+ "sold": 0,
+ "consistent": true
+}
+
+## 4. exclusive op mutates `s` and returns no delta
+{
+ "acknowledged": {
+  "ok": false,
+  "reason": "error",
+  "code": "threw",
+  "ran": "no",
+  "retryable": false,
+  "detail": "[elastic:threw:no] elastic state is read-only inside a method: tried to set \"n\". Return a delta instead."
+ },
+ "afterLeaderRestart": 0,
+ "mintedByAnOpThatThrew": 0
+}
+
+## 5. report() from agents named constructor, toString, ann
+{
+ "acks": [
+  true,
+  true,
+  true
+ ],
+ "stored": {
+  "constructor": 500,
+  "toString": 500,
+  "ann": 500
+ }
+}
+
+## 6. ann buys once and retries once
+{
+ "first": {
+  "ok": false,
+  "reason": "error",
+  "code": "unreachable",
+  "ran": "unknown",
+  "retryable": false,
+  "detail": "Error: sim: lost reply op ← TicketSale/1/leader/us-east/0"
+ },
+ "retry": {
+  "ok": true,
+  "value": {
+   "ticketId": 1
+  },
+  "served": "TicketSale/1/leader/us-east/0"
+ },
+ "annsTickets": [
+  [
+   0,
+   "ann"
+  ],
+  [
+   1,
+   "ann"
+  ]
+ ]
+}
+
+## 6b. the same with a key
+{
+ "first": {
+  "ok": false,
+  "reason": "error",
+  "code": "unreachable",
+  "ran": "unknown",
+  "retryable": true,
+  "detail": "Error: sim: lost reply op ← TicketSale/1/leader/us-east/0"
+ },
+ "retry": {
+  "ok": true,
+  "value": {
+   "ticketId": 0
+  },
+  "served": "TicketSale/1/leader/us-east/0",
+  "replayed": true
+ },
+ "annsTickets": [
+  [
+   0,
+   "ann"
+  ]
+ ]
+}
+
+## 7. {n: s.n + 1} declared merge
+{
+ "unitTest": "5 likes from 5 regions -> 5",
+ "underLoad": "500 acknowledged -> 100"
+}
+
+## 8. checker verdicts on rules that break under concurrency
+{
+ "join": true,
+ "ops": [
+  "setA: declared merge, suggested merge (no counterexample: concurrent and serial runs agree)",
+  "setB: declared merge, suggested merge (no counterexample: concurrent and serial runs agree)",
+  "bookOnce: declared escrow, suggested escrow (needs disjoint tokens, and also: two concurrent calls get answers that no serial order gives)"
+ ]
+}
+
+## 9a. add field `hearts`, redeploy
+{
+ "get": {
+  "ok": true,
+  "value": 1,
+  "stalenessMs": 0,
+  "sinceSyncMs": 0,
+  "served": "Post/1/leader/us-east/0"
+ },
+ "heart": {
+  "ok": true,
+  "value": null,
+  "served": "Post/1/leader/us-east/0"
+ }
+}
+
+## 9b. rolling deploy, careful V2: eu copy on V2 first, then the leader
+{
+ "acks": [
+  true,
+  true,
+  true,
+  true,
+  true
+ ],
+ "heartsAfterwards": 5,
+ "consistent": true
+}
+
+## 10. second object of one definition
+{
+ "directories": [
+  "TicketSale/dir/us-east"
+ ]
+}

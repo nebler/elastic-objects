@@ -204,7 +204,8 @@ export class ElasticClient {
       const last = target;
       if (silent) {
         if (!read) return out;
-        t = this.topo ?? t;
+        if (this.topo?.destroyed) return failure("not_found", "no", "the object was destroyed");
+        if (this.topo?.leader.name) t = this.topo; // else it is being made again, and has no nodes yet
         target = pick(last);
       } else if (out.code === "retired") {
         // Stale route. The op did not run, but it is no longer the first attempt: another copy may be asked next.
@@ -214,6 +215,9 @@ export class ElasticClient {
         req.first = undefined;
         target = pick();
       } else if (out.ran === "no" && out.retryable && cls !== "exclusive" && req.key === undefined) {
+        // The leader has already asked everybody: a copy knows no better, and if
+        // it does not answer, a clear "did not run" would become "unknown".
+        if (out.code === "unreachable" && last === t.leader.name) return out;
         target = pick(last); // try one other copy
         if (target === last) return out;
       } else return out;
@@ -252,9 +256,15 @@ export class ElasticClient {
     return r;
   }
 
-  /** Remove the object and its data. Calls fail with `not_found` until it is created again. */
+  /**
+   * Remove the object and its data. Calls fail with `not_found` until it is
+   * created again. It removes the object that exists now: if somebody makes a
+   * new one before this message arrives, that one stays.
+   */
   async destroy(): Promise<{ destroyed: boolean }> {
-    const r = await this.admin<{ destroyed: boolean }>(this.dir, "destroy", {});
+    const t = await this.admin<Topology | null>(this.dir, "topology", null);
+    if (!t || t.destroyed) return { destroyed: false };
+    const r = await this.admin<{ destroyed: boolean }>(this.dir, "destroy", { epoch: t.epoch });
     await this.refresh();
     return r;
   }

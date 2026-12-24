@@ -223,7 +223,8 @@ export class Copy extends Replica {
     if (this.ready || this.retired) return { ok: true }; // a resent init must not undo anything
     this.leader = m.leader;
     this.leaderSig = meta.s;
-    this.state = this.schema.fill(m.snapshot);
+    if (this.outdated()) this.needSync = true; // forward everything until this node is upgraded
+    else this.state = this.schema.adopt(m.snapshot, meta.s);
     this.sinceVer = m.ver;
     this.heard = { leader: m.leader, at: m.at, got: this.deps.clock.now() };
     this.syncedAt = -Infinity; // the snapshot has travelled for an unknown time
@@ -312,6 +313,13 @@ export class Copy extends Replica {
       if (done) return done;
       if (this.incomplete || this.short) break;
     }
+    if (!this.leased()) {
+      await this.syncBriefly();
+      if (this.retired) return this.forward(req);
+      const done = this.instead(req);
+      if (done) return done;
+      if (!this.leased()) return failure("unreachable", "no", "this copy has been out of contact with the leader for too long to sell");
+    }
     if (this.share.count < n) {
       // "Sold out" must be true of the whole object. If somebody who may hold
       // tokens did not answer, refuse instead.
@@ -328,6 +336,12 @@ export class Copy extends Replica {
     return out;
   }
 
+  /** With `escrow.leaseMs`: the leader has not written our tokens off yet. Dated from when we sent, so it ends before the leader's own count does. */
+  private leased(): boolean {
+    const { leaseMs } = this.deps.config.escrow;
+    return leaseMs === 0 || this.deps.clock.now() - this.syncedAt < leaseMs;
+  }
+
   private async forward(req: OpRequest): Promise<Outcome> {
     try {
       return await this.send<Outcome>(this.leader, "op", req, { ms: this.deps.config.opTimeoutMs });
@@ -336,7 +350,7 @@ export class Copy extends Replica {
     }
   }
 
-  /** The leader runs a newer version: its state may mean something our methods do not know. */
+  /** The leader runs a newer version: its state may mean something our `join` and methods do not know. */
   private outdated(): boolean {
     return (this.leaderSig?.v ?? 0) > this.schema.sig.v;
   }
@@ -355,7 +369,9 @@ export class Copy extends Replica {
   protected applyDelta(delta: unknown, _from: string, keys?: KeyEntry[]): void {
     if (delta !== undefined) {
       this.joinState(delta);
-      this.pending = this.joinAll([this.pending, delta]);
+      // In place: nothing else holds `pending`, and copying it for every op
+      // would cost more the longer the leader is away.
+      this.pending = this.schema.join(this.pending ?? this.deps.def.state(), delta);
       this.pendingCount++;
     }
     if (keys) this.pendingKeys.push(...keys);
@@ -455,15 +471,28 @@ export class Copy extends Replica {
     this.leaderSig = r.sig;
     if (r.topo) this.topo = r.topo;
     this.heard = { leader: r.leader, at: r.at, got: clock.now() };
-    let resynced = false;
-    if (r.snapshot !== undefined) {
-      this.state = this.schema.fill(r.snapshot);
-      resynced = this.needSync;
-      this.needSync = false;
-      const own = this.unacked();
-      if (own) this.joinState(clone(own));
-    } else if (r.delta !== undefined) {
-      this.joinState(r.delta);
+    const resynced = this.needSync && this.sinceVer < 0;
+    if (this.outdated()) {
+      // Never join what a newer version wrote: our `join` may garble it or
+      // throw. Every op is forwarded until this node restarts on newer code.
+      this.needSync = true;
+    } else {
+      let theirs: unknown;
+      try {
+        theirs = this.schema.adopt(r.snapshot ?? r.delta, r.sig);
+      } catch {
+        this.needSync = true; // `migrate` threw: let the leader serve, and ask for everything again
+        this.sinceVer = -1;
+        return false;
+      }
+      if (r.snapshot !== undefined) {
+        this.state = theirs;
+        this.needSync = false;
+        const own = this.unacked();
+        if (own) this.joinState(clone(own));
+      } else if (r.delta !== undefined) {
+        this.joinState(theirs);
+      }
     }
     this.sinceVer = r.ver;
     this.syncedAt = sentAt;
@@ -483,7 +512,7 @@ export class Copy extends Replica {
     const now = this.deps.clock.now();
     this.escrowRate.tick(now - this.lastTick);
     this.lastTick = now;
-    const busy = this.needSync || this.pendingCount > 0 || this.pendingKeys.length > 0 || this.servedSinceGossip > 0;
+    const busy = (this.needSync && !this.outdated()) || this.pendingCount > 0 || this.pendingKeys.length > 0 || this.servedSinceGossip > 0;
     if (busy || now - this.syncedAt >= this.deps.config.idleGossipMs) await this.gossip();
   }
 
@@ -494,14 +523,14 @@ export class Copy extends Replica {
    * If not, we promise (durably) that we never will: a first attempt that is
    * still on its way here will be forwarded instead.
    */
-  private seek(m: { key: string; op: string }): { key: string; out: Outcome | null; op: string } {
+  private seek(m: { key: string; op: string }): { key: string; out: Outcome | null; op: string; a?: string } {
     const now = this.deps.clock.now();
     let rec = this.keys.get(m.key, now);
     if (!rec) {
       rec = this.keys.set(m.key, { op: m.op, out: null }, now);
       if (this.ready) this.journal.log({ n: this.logged, d: undefined, k: [[m.key, rec]] });
     }
-    return { key: m.key, out: rec.out, op: rec.op };
+    return { key: m.key, out: rec.out, op: rec.op, a: rec.a };
   }
 
   // ---- escrow --------------------------------------------------------------
@@ -555,10 +584,13 @@ export class Copy extends Replica {
   }
 
   /** The leader is short of tokens and asks for some back. */
-  private release(fraction: number): { back: TokenReturn | null; spent: number } {
+  private release(fraction: number): { back: TokenReturn | null; earlier: TokenReturn[]; spent: number } {
+    // Returns that a lost gossip carried are neither here nor in the pool: if
+    // they were left out, the leader would take them for sold.
+    const earlier = this.returning.slice();
     // Queued like any return: if this reply is lost, the next gossip resends it.
     const back = this.queueReturn(this.share.split(Math.ceil(this.share.count * fraction)));
-    return clone({ back, spent: this.spent });
+    return clone({ back, earlier, spent: this.spent });
   }
 
   private report(): CopyReport {
@@ -577,6 +609,7 @@ export class Copy extends Replica {
   /** Give back what we will not need soon, so idle regions don't hoard tokens. */
   private excessShare(): Range[] {
     if (this.waiting.length) return [];
+    if (this.outdated()) return this.share.split(this.share.count); // we forward every order
     const cfg = this.deps.config.escrow;
     const keep = Math.max(cfg.minChunk, Math.ceil((2 * this.demandPerSec() * cfg.horizonMs) / 1000));
     const extra = this.share.count - 2 * keep;

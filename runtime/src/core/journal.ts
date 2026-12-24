@@ -236,6 +236,10 @@ export class Journal {
     if ((v ?? 1) !== FORMAT) throw new ElasticError("version", `the journal has format ${v ?? 1}, and this code reads ${FORMAT} only`);
     const out: Recovered = { sections: s, base: b, entries: [], sig };
     this.lsn = ck.lsn;
+    // A node whose recovery failed (a read error, or code too old for this
+    // state) loads again at the next message. Counting on from last time would
+    // end the loop below early, and drop acknowledged changes.
+    this.logRows = this.logChars = 0;
     this.checkpointParts = ck.parts;
     this.checkpointChars = ck.data.length;
     // Rows follow the checkpoint without gaps; the first slot that holds an

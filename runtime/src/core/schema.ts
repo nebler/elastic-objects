@@ -8,7 +8,8 @@
  * author's `version`, and the names of the top-level state fields. A node
  *
  *  - reads anything from the same or an older schema (missing fields are
- *    filled in, `migrate` runs if the version is older);
+ *    filled in; if the version is older `migrate` runs, and may drop or rename
+ *    fields);
  *  - refuses state or deltas with a newer version, or with content in a field
  *    it does not know. The sender keeps them until the receiver is upgraded.
  */
@@ -79,6 +80,8 @@ export class Schema {
   refuses(x: any, from: Sig | undefined): string | null {
     if (!from || from === this.sig) return null;
     if (from.v > this.sig.v) return `state version ${from.v}, this node has ${this.sig.v}`;
+    // A higher version may drop or rename fields: `migrate` says where their content went.
+    if (from.v < this.sig.v && this.def.migrate) return null;
     const lost = this.lost(x, from);
     return lost.length ? `unknown state field ${lost.join(", ")}` : null;
   }
@@ -116,7 +119,9 @@ export class Schema {
   mustRead(xs: any[], from: Sig | undefined): void {
     for (const x of xs) {
       const why = this.refuses(x, from);
-      if (why) throw new ElasticError("version", `this code is older than the stored state (${why}); deploy the newer code again`);
+      if (!why) continue;
+      const fix = from!.v < this.sig.v ? "version was raised without a migrate" : "this code is older than the stored state";
+      throw new ElasticError("version", `${fix} (${why}); deploy code that can read it`);
     }
   }
 }

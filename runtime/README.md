@@ -77,7 +77,7 @@ export default {
 |---|---|
 | `client.get(id)` | the router of one object. Any number of objects share a definition; an id is any string up to 256 characters. The client itself is the definition's one unnamed object |
 | `create(params)` | makes the object unless it exists, and returns `{ created }`. Repeat it, race it, retry it: nothing is erased |
-| `destroy()` | removes the object. Its nodes and its directory keep only a tombstone, which fences late messages |
+| `destroy()` | removes the object that exists now; a `destroy` that arrives late does not hit one created since. Its nodes and its directory keep only a tombstone, which fences late messages. A router with an old topology can still reach a copy that has not heard of it: such calls are answered, and lost, for about a gossip round, or until a cut-off copy is back in contact |
 | `reset(params)` | `destroy` and `create` in one step. It **erases** a live object; do not use it to make sure one exists |
 
 Bad parameters (a negative count, `init` throwing) are refused before anything is created or erased. `config.home` is part of an object's address: changing it makes existing objects unreachable.
@@ -113,11 +113,11 @@ let out = await sale.call("eu", "buy", args, { key, first: true });   // nearest
 if (!out.ok && out.retryable) out = await sale.call("eu", "buy", args, { key });  // runs at most once, same answer
 ```
 
-Calls with the same key run at most once, for merge, exclusive and escrow ops, across copies, leader moves and restarts. A repeated call gets the original answer, marked `replayed: true`. An op that failed with `ran: "no"` does not use up its key.
+Calls with the same key run at most once, for merge, exclusive and escrow ops, across copies, leader moves and restarts. A repeated call gets the original answer, marked `replayed: true`. An op that failed with `ran: "no"` does not use up its key. Repeat the call with the same arguments: a key that comes back with another op or other arguments is refused as `bad_argument`, because the recorded answer is not about that call. So leave out what changes between attempts, such as a timestamp.
 
 - **Without `first`** the leader runs the op, after asking every copy whether it has seen the key. That costs a round trip to the leader and one to the farthest copy, and a row on every copy. (Exclusive ops go to the leader anyway, so for them a key is free.) If a copy does not answer, the result is `ran: "unknown"` and the op does not run. This is the default, because it is right even if you do not know whether the key was used.
 - **With `first: true`** you promise that the key was never sent before. The nearest copy runs the op at once and remembers the key.
-- **Retention.** An object remembers its last 20,000 keys for 10 minutes (`config.keys`), whichever limit is reached first. After that a retry runs again. `stats().leader.keys.evicted` counts keys dropped early. Keys are kept with the state, so they add to checkpoints and leader moves.
+- **Retention.** An object remembers its last 20,000 keys for 10 minutes (`config.keys`), whichever limit is reached first. After that a retry runs again. Above 33 keyed writes a second the count comes first: at 1,000 a second a key lasts 20 seconds. `stats().leader.keys.evicted` counts keys dropped early. Keys belong to one life of an object: after `destroy` and `create` an old key runs again. Keys are kept with the state, so they add to checkpoints and leader moves.
 - The router never repeats a write by itself after an ambiguous failure, key or not. That is the caller's decision.
 
 ### Audit
@@ -141,7 +141,7 @@ Calls with the same key run at most once, for merge, exclusive and escrow ops, a
 During a rolling deploy, copies and leader run different versions. Every message and checkpoint carries the sender's schema: `version` and the names of the top-level fields.
 
 - **Adding a top-level field** needs nothing, as long as `state()` lists it. Old state gets the empty value. If a copy is upgraded before the leader, it keeps writes to the new field on its own disk and delivers them once the leader is upgraded. Until then other copies do not see them, and `audit()` is not `consistent`.
-- **Changing what a field means, a nested shape, or a method's class** needs a higher `version`, and `migrate(old, fromVersion)` if old state must be converted. Until the leader is upgraded, upgraded copies keep all their writes back. Copies that are older than their leader forward every op to it.
+- **Changing what a field means, a nested shape, or a method's class, and renaming or removing a field,** needs a higher `version`, and `migrate(old, fromVersion)` if old state must be converted. `migrate` also gets deltas, and empty fields are left out, so **every field of `old` may be missing**. It must turn old deltas into deltas: migrating two and joining them has to give the same as joining first. Until the leader is upgraded, upgraded copies keep all their writes back. Copies that are older than their leader forward every op to it, and hand back their tokens.
 - **Rolling back** past a field that already has data: the old code refuses to start on the newer state (`version`, `ran: "no"`) instead of losing it. Deploy the newer code again.
 
 The runtime cannot see a changed nested shape or meaning. If you do not raise `version` for it, old nodes will join it their way.
@@ -232,7 +232,7 @@ Not durable, on purpose: demand rates, utilization, and the newest entries of th
 
 **For hosts.** `Deps.storage` needs `write(rows)`, an atomic and durable batch, next to `get` and `put`. Without it nodes run in memory. After a restart, build the node again and call `wake()` (or just deliver the next message). `Deps.fatal(e)` is called when a write fails: drop the node and rebuild it. `Deps.setTick(ms, keepAlive)`: with `null` hold no timer and no alarm; with `keepAlive` true also bring the node back if it is lost. A node needs a clock and nothing else to keep its deadlines; give the clock an `after()` so that they can be cancelled.
 
-**Untrusted callers.** Whoever can send a node a message can tell it to retire or lend its tokens. On Cloudflare only code with the binding can. On any other host, set `Deps.secret` on every node and `secret` on the client: messages without it are refused with `unauthorized` before anything runs. It is a bearer secret, so it needs a private transport. List two to rotate them; the first is sent, both are accepted.
+**Untrusted callers.** Whoever can send a node a message can tell it to retire or lend its tokens. On Cloudflare only code with the binding can, and without a `secret` all such code is trusted. On any other host, set `Deps.secret` on every node and `secret` on the client: messages without it are refused with `unauthorized` before anything runs. It is a bearer secret, so it needs a private transport. List two to rotate them; the first is sent, both are accepted.
 
 #### Cost of durability
 
@@ -295,9 +295,16 @@ A plain `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east, an
 
 `audit()` checks both, and it checks conservation as well: `pool + Σ shares + sold == minted`. Near sell-out a copy can answer `sold_out` while another region still holds a few tickets. The leader asks every holder for everything it has before it says "exhausted". The answer can still be early by a few tickets that are on their way to a copy. It is never late. If a copy that may hold tickets does not answer, or a copy cannot reach the leader, nobody guesses: the op is refused with `unreachable`, `ran: "no"`. So while a region is cut off with unsold tickets, the others see refusals and not "sold out" at the end.
 
+**A copy that never comes back.** By default those refusals last for ever. With `config.escrow.leaseMs` (off by default, at least twice `idleGossipMs`), a copy sells only within that time of its last contact with the leader. After 1.1 times that time without contact, the leader calls the copy's tickets unsellable, and "sold out" can be said again. `stats().leader.lapsed` counts them.
+
+- It never issues those tickets again, because the copy may have sold some of them and only its disk knows. So a wrong clock can make "sold out" early, but cannot oversell. The price is unsold tickets if the copy is gone for good.
+- A copy that comes back gives its unsold tickets back, and they are on sale again.
+- A copy that is cut off refuses to sell after `leaseMs`. Without the option it sells its whole share.
+- It does not help retries with a key, `fresh` ops or `audit()`: what a dead copy did is unknown, and no lease changes that.
+
 ## Tests
 
-`npm test` runs two Vitest projects. All 104 tests pass (97 sim, 7 workers), in 1 to 5 minutes depending on how busy the laptop is. `SEEDS=n` sets the number of seeds of the randomized harnesses; all of them also pass with `SEEDS=150` (add `--testTimeout=6000000`).
+`npm test` runs two Vitest projects. All 122 tests pass (113 sim, 9 workers), in 2 to 6 minutes depending on how busy the laptop is. On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `--testTimeout=6000000`).
 
 - **sim** (Node, deterministic, virtual time; `test/sim.test.ts`, `test/policy.test.ts`):
   - a ticket sale sells exactly the stock, from every region, with no duplicates, and conserves tokens;
@@ -312,6 +319,8 @@ A plain `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east, an
   - adversarial tests from review (`test/review.sim.test.ts`, see `REVIEW.md`): a handoff while copies are idle and behind, a reset during a handoff, repeated leader moves during a sell-out, copies retiring mid-borrow, lost gossip / borrow / release / activate messages (the simulator can drop a request or a reply), and a randomized harness with 3% of data-path messages lost;
   - crash tests (`test/crash.sim.test.ts`): leader, copy and directory crashes during a sale; the old or the new leader crashing at every 15 ms of a handoff; a crash at the instant of a reply; a failed storage write; lost control messages; `audit()` under load; `fresh` ops; the journal itself; and a randomized harness with a crash every ~300 ms plus 3% of *all* messages lost, which checks that no acknowledged op is missing and that every token is accounted for.
   - round 2 tests (`test/round2.sim.test.ts`, mapped to findings in `REVIEW.md`): bad quantities, throwing and mutating methods, hostile map keys, what `audit()` can detect, object lifecycle, deadlines with a region that hangs, sleep, routing without the directory, honest staleness at any clock error, forged messages. Two more randomized harnesses: a rolling deploy in random order with crashes, loss and leader moves, which checks that no acknowledged write is lost; and clients that retry eagerly with keys through 5% loss, crashes and moves, which checks that every op ran exactly once and its answer never changed.
+  - round 3 tests (`test/round3.sim.test.ts`, see `reviews/round1.md`): renamed fields, three versions at once, recovery that fails and is tried again, `leaseMs`, late `destroy`, keys with other arguments;
+  - the stress harness (`test/stress.sim.test.ts`): keys, create / destroy / create again, a rolling deploy through three versions with short rollbacks, crashes, lost, late and repeated messages, leader moves, sell-outs and naps, all at once. Each op leaves a mark for every time it ran, so it checks that nothing acknowledged is missing, that nothing ran twice, and that nothing reported as `ran: "no"` ran at all.
 - **workers** (`@cloudflare/vitest-plugin`: real workerd, real DOs, RPC and alarms; `test/workers.test.ts`):
   - copies spawn, merges converge and nothing is oversold under 25 concurrent clients;
   - exclusive ops stay linearizable among themselves through 3 leader migrations;
@@ -319,7 +328,9 @@ A plain `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east, an
   - after a restart, a copy's alarm alone brings it back to deliver its unsent ops;
   - an idle object holds no timer and no alarm on any of its nodes;
   - looking up an object that does not exist stores nothing, racing creators make one object, and a keyed buy runs once;
-  - errors keep their code and `ran` across real RPC.
+  - errors keep their code and `ran` across real RPC;
+  - with a secret, only `handle` can be called over RPC, and no caller can give a node another name;
+  - a node that cannot recover keeps its alarm.
 
 The randomized harness found one real bug during development. A client-forced handoff raced the leader's own control loop: two handoffs ran at once, and a copy registered on a sealed leader lost acknowledged sales. Control actions now run under one lock.
 
@@ -351,7 +362,7 @@ await w.run(async () => {
 - **Commit latency in production is unknown.** The simulator assumes 2 ms per commit. Nothing has been measured on deployed Durable Objects.
 - **Snapshots are whole.** A checkpoint, a handoff and a restarted copy each serialize the full state. Checkpoints are rare enough that the bytes stay proportional to the log, but each one blocks its node while it is encoded.
 - **Staleness.** `stalenessMs` is an honest upper bound, but nothing keeps it small: it grows while any copy is out of contact, and is 2^31 ("unknown") for a moment after a restart. `maxStalenessMs` only limits the time since the copy's own last sync. The bound ignores clock *drift* (two clocks that run at different speeds).
-- **One dead copy with unsold tokens blocks "sold out".** Its tokens cannot be written off safely while it might come back.
+- **One dead copy with unsold tokens blocks "sold out"** unless `escrow.leaseMs` is set, and even then its tokens are not sold again. Any dead copy also blocks `fresh` ops, calls with a key that may have been sent before, and a consistent `audit()`, until it is back.
 - **A deploy that changes a method's class** has a window: until an old copy hears from the upgraded leader (one gossip), it still runs the method the old way. A key used for a merge just before it became exclusive may be missed in that window too.
 - **Idempotence.** Merges are idempotent by construction (cumulative components). Borrows and token returns carry ids and are applied once. The router retries an op only when it knows the op did not run (`retired`, `overloaded`) or the op is a read; after an ambiguous failure (the RPC threw) a buy, join or exclusive op is reported as an error, not re-run. Retries by the caller are deduplicated by key, within the retention limits.
 - **Control-plane messages** are idempotent and retried: `retire` and `init` of a reset from the directory's durable outbox, `setTopology` by the leader's tick, `activate` until answered. A copy whose `retire` was lost learns it from its next gossip. If `prepare` is lost the handoff is abandoned, and the policy or the caller tries again. `create` and `reset` throw after 10 s without an answer from the new leader and go on trying in the background.

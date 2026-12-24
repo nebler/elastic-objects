@@ -135,6 +135,8 @@ const LOG_MAX = 4000;
 const REPORT_TIMEOUT_MS = 2000;
 /** How long a copy that did not hand back tokens is left alone. */
 const SILENT_MS = 5000;
+/** How much faster than a copy's clock ours may run before `escrow.leaseMs` is cut short. */
+const LEASE_DRIFT = 1.1;
 
 export class Leader extends Replica {
   private obj: string;
@@ -195,6 +197,8 @@ export class Leader extends Replica {
   private unlisted = new Set<string>();
   /** Unlisted because `init` is under way, so do not tell them to retire. */
   private starting = new Set<string>();
+  /** Unlisted copies that did not answer `retire`, and when to ask again. */
+  private orphans = new Map<string, { n: number; until: number }>();
   private nextCopy = 0;
   private topoVersion = 0;
   /** Last topology version the directory is known to have. -1: unknown since a restart. */
@@ -490,9 +494,9 @@ export class Leader extends Replica {
     const missing: string[] = [];
     await Promise.all(
       this.everyCopy().map(async (name) => {
-        const r = await this.ask<{ out: Outcome | null; op: string }>(name, "seek", { key, op });
+        const r = await this.ask<{ out: Outcome | null; op: string; a?: string }>(name, "seek", { key, op });
         if (!r) missing.push(name);
-        else if (r.out) this.addKeys([[key, { op: r.op, at: 0, out: r.out }]], name);
+        else if (r.out) this.addKeys([[key, { op: r.op, at: 0, out: r.out, a: r.a }]], name);
       }),
     );
     return missing;
@@ -797,13 +801,13 @@ export class Leader extends Replica {
    * Get `need` tokens into the pool: first ask copies for half of what they
    * hold, then for everything. Goes on as soon as enough has arrived, and
    * never waits longer than `releaseTimeoutMs` for a copy that is cut off.
-   * Returns the copies that may hold tokens and did not answer.
+   * Returns the copies that may still sell tokens and did not answer.
    */
   private async gather(need: number, except: string | null): Promise<string[]> {
     const { clock } = this.deps;
     let silent: string[] = [];
     for (let round = 0; round < 3 && this.pool.count < need; round++) {
-      const holders = [...this.books].filter(([n, b]) => n !== except && b.held > 0).map(([n]) => n);
+      const holders = [...this.books].filter(([n, b]) => n !== except && b.held > 0 && !this.lapsed(n)).map(([n]) => n);
       silent = holders.filter((n) => (this.contacts.get(n)?.silentUntil ?? 0) > clock.now());
       const asked = holders.filter((n) => !silent.includes(n));
       if (asked.length === 0) break;
@@ -820,24 +824,34 @@ export class Leader extends Replica {
     return silent;
   }
 
+  /** With `escrow.leaseMs`: this copy has stopped selling by now, so its tokens cannot be sold unless it comes back. */
+  private lapsed(name: string): boolean {
+    const { leaseMs } = this.deps.config.escrow;
+    const seen = this.contacts.get(name)?.seen;
+    return leaseMs > 0 && seen !== undefined && this.deps.clock.now() - seen > leaseMs * LEASE_DRIFT;
+  }
+
   /** False if the copy did not answer in time. What it gave back then arrives with its next gossip. */
   private askForTokens(name: string, fraction: number): Promise<boolean> {
     let p = this.asking.get(name);
     if (!p) {
-      const reply = this.send<{ back: TokenReturn | null; spent: number }>(name, "release", { fraction }, { ms: this.deps.config.releaseTimeoutMs });
+      const reply = this.send<{ back: TokenReturn | null; earlier?: TokenReturn[]; spent: number }>(name, "release", { fraction }, { ms: this.deps.config.releaseTimeoutMs });
       p = reply
         .then(
           (r) => {
             // Skip it if the copy has drained since: its last gossip carried this return too.
             if (!this.books.has(name) || !this.active) return true;
-            const got = r.back ? this.applyReturns(name, [r.back]) : 0;
+            const got = this.applyReturns(name, [...(r.earlier ?? []), ...(r.back ? [r.back] : [])]);
             this.noteSpent(name, r.spent);
             if (got > 0) this.event("reclaim", this.region, `${got} tokens from ${name.split("/").slice(-2).join("/")}`);
             return true;
           },
           () => {
-            const c = this.contacts.get(name);
-            if (c) c.silentUntil = this.deps.clock.now() + SILENT_MS;
+            const now = this.deps.clock.now();
+            // Without a contact it was never listed, so it has no writes to wait for.
+            const c = this.contacts.get(name) ?? { seen: now, through: Infinity, silentUntil: 0 };
+            c.silentUntil = now + SILENT_MS;
+            if (this.books.has(name)) this.contacts.set(name, c);
             return false;
           },
         )
@@ -904,6 +918,10 @@ export class Leader extends Replica {
       latency,
     );
     for (const name of d.retire) this.retireCopy(name);
+    for (const [name, o] of this.orphans) {
+      if (!this.unlisted.has(name)) this.orphans.delete(name);
+      else if (now >= o.until) void this.abandon(name);
+    }
     // In the background: a region that does not answer must not hold up the others.
     for (const r of d.spawn) this.spawnSoon(r, now);
     // A move strands copies that are just being started, so let those finish, but not for ever.
@@ -957,13 +975,20 @@ export class Leader extends Replica {
     return name;
   }
 
-  /** A copy that may or may not have started: stop it, and forget it if it never did. */
+  /**
+   * A copy that may or may not have started: stop it, and forget it if it never
+   * did. If it did, its first gossip tells it to retire. If it did not, nobody
+   * will ever hear from it, so `control` asks again.
+   */
   private async abandon(name: string) {
+    const n = (this.orphans.get(name)?.n ?? 0) + 1;
+    this.orphans.set(name, { n, until: Infinity });
     try {
       const r = await this.send<{ blank?: boolean }>(name, "retire");
       if (r.blank && this.unlisted.has(name)) this.forget(name, 0);
+      this.orphans.delete(name);
     } catch {
-      /* it stays unlisted: its first gossip tells it to retire */
+      this.orphans.set(name, { n, until: this.deps.clock.now() + Math.min(60_000, 1000 * 2 ** n) });
     }
   }
 
@@ -1260,6 +1285,8 @@ export class Leader extends Replica {
       pool: this.pool.count,
       minted: this.minted,
       spent: this.spent + [...this.books.values()].reduce((n, b) => n + b.spent, 0),
+      /** Tokens (at most) of copies whose `escrow.leaseMs` has run out. */
+      lapsed: [...this.books].reduce((n, [name, b]) => n + (this.lapsed(name) ? Math.max(0, b.held) : 0), 0),
       asleep: !this.ticking,
       keys: { held: this.keys.size, evicted: this.keys.evicted },
       demand: this.demand.snapshot(),

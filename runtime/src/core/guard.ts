@@ -74,6 +74,12 @@ const handler: ProxyHandler<any> = {
     return wrap(t[k]);
   },
   has: (t, k) => (typeof k === "string" && plainProto(t) ? Object.hasOwn(t, k) : k in t),
+  // Otherwise a descriptor's `value` would be the real, writable object. (The
+  // language forbids changing the value of a property that is frozen.)
+  getOwnPropertyDescriptor(t, k) {
+    const d = Object.getOwnPropertyDescriptor(t, k);
+    return d?.configurable ? { ...d, value: wrap(d.value) } : d;
+  },
   set: (_t, k) => refuse(`set ${JSON.stringify(String(k))}`),
   deleteProperty: (_t, k) => refuse(`delete ${JSON.stringify(String(k))}`),
   defineProperty: (_t, k) => refuse(`define ${JSON.stringify(String(k))}`),
@@ -92,7 +98,8 @@ export function readonly<T>(v: T): T {
   return p as T;
 }
 
-const raw = (v: any) => (typeof v === "object" && v !== null ? (targets.get(v) ?? v) : v);
+/** What a view is a view of. For read-only use: looking through a view costs several times as much. */
+export const raw = (v: any) => (typeof v === "object" && v !== null ? (targets.get(v) ?? v) : v);
 
 /** Set an own property, also when the key is `__proto__` (plain assignment would set the prototype). */
 export function put(o: Record<string, any>, k: string, v: unknown): void {

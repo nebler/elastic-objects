@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Fixes from review round 1 (`reviews/round1.md`).
+
+- **Data loss:** a node whose recovery failed several times (a read error, or a rollback to older code that kept being called) could start on part of its log. It then forgot acknowledged ops and ran keyed ops again.
+- `migrate` may rename or remove a field. The node used to refuse its own state.
+- An upgraded copy migrates what an older leader sends. An older copy no longer joins state of a newer version: it forwards.
+- Tokens in a lost gossip message are found again when others are short, instead of being taken for sold.
+- New: `escrow.leaseMs`. A dead copy then stops blocking "sold out".
+- **Breaking:** a key that comes back with other arguments is refused.
+- `destroy()` removes the object that exists when it is called, not one created while it was on its way.
+- The router no longer turns the leader's "did not run" into "unknown" by asking a silent copy too.
+- A merge on a copy that is cut off from the leader costs the same however many are waiting.
+- `do.ts`: only `handle` can be called over RPC, a node checks its own name, and a node that cannot recover keeps its alarm.
+- A copy that never answered its start is stopped later. It used to stay in every `audit()` for ever.
+
 ## 0.2.0 (2026-12-24)
 
 Fixes for two independent reviews (`reviews/`) and the limits study (`experiments/limits/BUGS.md`). `REVIEW.md`, "Round 2", maps each finding to its test. The `defineElastic` API still works; what may need a change in your code is marked **breaking**.

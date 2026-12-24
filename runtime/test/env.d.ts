@@ -4,5 +4,6 @@ declare namespace Cloudflare {
     TICKETS: DurableObjectNamespace;
     REGISTER: DurableObjectNamespace;
     SLOW: DurableObjectNamespace;
+    LOCKED: DurableObjectNamespace;
   }
 }

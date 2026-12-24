@@ -1,0 +1,66 @@
+
+## useAfterDestroy
+{
+ "retireArrives": {
+  "ackedAfterDestroy": 9,
+  "lastAckMsAfterDestroy": 90,
+  "then": "not_found"
+ },
+ "retireLost": {
+  "ackedAfterDestroy": 21,
+  "lastAckMsAfterDestroy": 216,
+  "then": "not_found"
+ }
+}
+
+## keyAcrossRecreate
+{
+ "first": {
+  "ok": true,
+  "value": {
+   "ticketId": 0
+  },
+  "served": "TicketSale/1/leader/us-east/0"
+ },
+ "afterRecreate": {
+  "ok": true,
+  "value": {
+   "ticketId": 0
+  },
+  "served": "TicketSale/3/leader/us-east/0"
+ }
+}
+
+## views
+{
+ "rows": [
+  {
+   "entries": 1000,
+   "readOneUs": 1.2,
+   "readSumUs": 49.8,
+   "sumWithoutViewUs": 36.2,
+   "mergeUs": 3.3
+  },
+  {
+   "entries": 100000,
+   "readOneUs": 6.5,
+   "readSumUs": 14843.1,
+   "sumWithoutViewUs": 15242.8,
+   "mergeUs": 1.9
+  }
+ ],
+ "piles": [
+  {
+   "unsentEntries": 0,
+   "mergeUs": 5.7
+  },
+  {
+   "unsentEntries": 1000,
+   "mergeUs": 4.8
+  },
+  {
+   "unsentEntries": 10000,
+   "mergeUs": 3
+  }
+ ]
+}

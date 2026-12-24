@@ -70,6 +70,18 @@ export interface Config {
     lowWaterMs: number;
     /** After hearing "exhausted", a copy says sold out for this long without asking again. */
     exhaustedBackoffMs: number;
+    /**
+     * 0 (the default): off. While a copy that may hold tokens is silent, buyers
+     * elsewhere are refused, for ever if it never comes back.
+     *
+     * Above 0: a copy sells only within this time of its last contact with the
+     * leader, and once the time is surely over the leader calls its tokens
+     * unsellable, so "sold out" can be said again. They are never issued again,
+     * because the copy may have sold some of them. A copy that returns gives
+     * the unsold ones back. A wrong clock can make "sold out" early, but cannot
+     * oversell. At least twice `idleGossipMs`.
+     */
+    leaseMs: number;
   };
   /**
    * Persist every node, so an acknowledged op survives a restart (needs a
@@ -111,20 +123,23 @@ export const DEFAULT_CONFIG: Config = {
   suspectMs: 2000,
   sleepAfterMs: 1000,
   keys: { ttlMs: 600_000, max: 20_000 },
-  escrow: { minChunk: 4, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100 },
+  escrow: { minChunk: 4, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100, leaseMs: 0 },
   durable: true,
   commitMs: 0,
   locationHints: false,
 };
 
 export function withConfig(over: DeepPartial<Config> = {}): Config {
-  return {
+  const config = {
     ...DEFAULT_CONFIG,
     ...over,
     cpuMs: { ...DEFAULT_CONFIG.cpuMs, ...over.cpuMs },
     escrow: { ...DEFAULT_CONFIG.escrow, ...over.escrow },
     keys: { ...DEFAULT_CONFIG.keys, ...over.keys },
   } as Config;
+  const lease = config.escrow.leaseMs;
+  if (lease !== 0 && !(lease >= 2 * config.idleGossipMs)) throw new Error("escrow.leaseMs must be 0 or at least twice idleGossipMs");
+  return config;
 }
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? Partial<T[K]> : T[K] };

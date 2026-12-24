@@ -12,6 +12,8 @@ export const TicketSaleDO = elasticObject(TicketSale, "TICKETS", opts);
 export const RegisterDO = elasticObject(Register, "REGISTER", opts);
 /** Copies that keep their deltas for long, to test that a restart does not lose them. */
 export const SlowGossipDO = elasticObject(TicketSale, "SLOW", (env) => ({ ...opts(env), config: { ...opts(env).config, gossipMs: 1500, retireAfterMs: 60_000 } }));
+/** Refuses callers without the secret. */
+export const LockedDO = elasticObject(TicketSale, "LOCKED", (env) => ({ ...opts(env), secret: "s3cret" }));
 
 export default {
   async fetch() {

@@ -58,7 +58,7 @@ export class Directory extends DurableNode {
       case "setTopology": return this.setTopology(args);
       case "create": return this.locked(() => this.create(args.params));
       case "reset": return this.locked(() => this.reset(args.params));
-      case "destroy": return this.locked(() => this.destroy());
+      case "destroy": return this.locked(() => this.destroy(args?.epoch));
       default: throw new Error(`directory: unknown method ${method}`);
     }
   }
@@ -91,9 +91,12 @@ export class Directory extends DurableNode {
   /**
    * Remove the object. Its nodes keep only a tombstone, and so does the
    * directory: the epoch number, which fences late messages of the old nodes.
+   * `epoch` is the life the caller means: a `destroy` that was delayed on its
+   * way must not hit an object that was made again since.
    */
-  private async destroy() {
+  private async destroy(epoch?: number) {
     if (!this.topo || this.topo.destroyed) return { destroyed: false };
+    if (epoch !== undefined && epoch !== this.topo.epoch) return { destroyed: false };
     if (this.topo.leader.name) this.retiring.push(this.topo.leader.name);
     if (this.starting) this.retiring.push(this.starting.leader);
     this.starting = null;

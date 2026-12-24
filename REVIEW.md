@@ -168,6 +168,8 @@ The tests were checked by breaking 13 safety mechanisms one at a time (output ga
 
 ## Round 2
 
+> **Checked again in [review round 1](reviews/round1.md).** Some rows below claimed too much. That review found one way to lose acknowledged ops and several gaps in version skew, idempotency keys and the `secret`. The rows it corrects say so.
+
 Findings of `reviews/api-and-primitive.md` ("API"), `reviews/platform.md` ("P1"–"P14") and `experiments/limits/BUGS.md` ("B1"–"B13"), and what happened to them in `runtime/`. Tests are in `runtime/test/round2.sim.test.ts` unless another file is named; the group is the `describe` block. To see whether the tests can fail, 26 mechanisms were broken one at a time. Three slipped through at first and each now has its own test; all 26 are caught.
 
 | Finding | Status | Where it is tested |
@@ -177,10 +179,10 @@ Findings of `reviews/api-and-primitive.md` ("API"), `reviews/platform.md` ("P1"�
 | API 3, in-place mutation is acknowledged and lost | Fixed: it throws | A2: "writing to state in place fails loudly", "readonly views cover ..." |
 | P7, values the journal cannot store restart the node | Fixed | A2: "a value the journal cannot store ..." |
 | API 4, keys like `constructor` | Fixed in the runtime, the `lattice` helpers and `SwarmBoard`. An author's own `m[k] ??= {}` in a `join` can still hit it | A3: both tests |
-| API 5, P1: a rolling deploy deletes acknowledged writes | Fixed for new top-level fields, and for any change with a raised `version`. A changed nested shape *without* a raised `version` is not detected | A4: six tests, one of them randomized |
+| API 5, P1: a rolling deploy deletes acknowledged writes | Fixed for new top-level fields, and for any change with a raised `version`. A changed nested shape *without* a raised `version` is not detected. **Corrected in review round 1:** a renamed or removed field stopped the object, and upgraded copies did not migrate what an older leader sent | A4: six tests, one of them randomized |
 | `audit()` says `consistent: true` after the above | Fixed | A5; also asserted in A1, A2, A4 |
 | API 6, P2: no object identity, creation erases | Fixed. Not done: listing objects, and changing `config.home` still makes objects unreachable | B6: four tests; `workers.test.ts`: "looking up an object ..." |
-| API 7, client retries run twice | Fixed, within the retention limits | B7: seven tests, one of them randomized |
+| API 7, client retries run twice | Fixed, within the retention limits. **Corrected in review round 1:** a repeated failed recovery could forget keys and ops | B7: seven tests, one of them randomized |
 | API 8, nothing typed at the call site; API 9, wrong merges pass their tests | Not done: the v2 API | – |
 | API 10, errors do not say whether the op ran | Fixed | B8: "says for every kind of failure ..."; `workers.test.ts`: "errors that cross real RPC ..." |
 | B4, P6: one hanging region freezes purchases, spawns, moves | Fixed | B8: "a region that hangs ...", "B4: ...", "an op that waits out ..."; `bugs.test.ts` B4 |
@@ -193,7 +195,7 @@ Findings of `reviews/api-and-primitive.md` ("API"), `reviews/platform.md` ("P1"�
 | B7, a leader move pauses for two round trips | Fixed | `bugs.test.ts` B7 |
 | B13, a dead copy stays in the routing table | Fixed | `bugs.test.ts` B13 |
 | B1, B9–B12 | Fixed earlier, still pass | `bugs.test.ts` |
-| P4, forged internal messages | Fixed for hosts that set `secret`; the Rivet adapter requires one. It is a bearer secret, not a signature. Usage per tenant and verified callers: not done | C12: both tests; `adapters/rivet/test/rivet.test.ts`: "refuses internal messages ..." on a local Rivet engine |
+| P4, forged internal messages | Fixed for hosts that set `secret` (**corrected in review round 1:** on Cloudflare the timers and a node's name were still open to anyone with the binding); the Rivet adapter requires one. It is a bearer secret, not a signature. Usage per tenant and verified callers: not done | C12: both tests; `adapters/rivet/test/rivet.test.ts`: "refuses internal messages ..." on a local Rivet engine |
 | P8, defaults are demo defaults | Not done, documented in the README | – |
 | P9, operators are blind | Partly: the router's window no longer grows without limit, failed spawns and lost copies are events, `stats()` shows sleep and keys. No logs, traces or metrics | – |
 | P11, dead nodes keep their storage | Partly: they delete their log and keep one small row. The Durable Objects themselves are not deleted | B6: "destroy removes the object and its data ..." |

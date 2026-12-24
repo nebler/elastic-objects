@@ -6,7 +6,7 @@ import { ElasticError, type Failure, failure, failureOf } from "./errors.js";
 import { MAX_TAKE, quantity } from "./escrow.js";
 import { RateMeter } from "./events.js";
 import { detach, readonly } from "./guard.js";
-import { KeyTable, type KeyEntry, type KeyRecord, replay } from "./keys.js";
+import { KeyTable, type KeyEntry, type KeyRecord, fingerprint, replay } from "./keys.js";
 import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, names } from "./node.js";
 
 /** Reported when the age of the state has no known bound, e.g. right after a restart. */
@@ -88,13 +88,15 @@ export abstract class Replica extends DurableNode {
       return this.threw(e);
     }
     const now = this.deps.clock.now();
-    const keys: KeyEntry[] | undefined = req.key === undefined ? undefined : [[req.key, { op: req.op, at: now, out }]];
+    const rec: KeyRecord = { op: req.op, at: now, out };
+    if (req.key !== undefined) rec.a = fingerprint(req.args);
+    const keys: KeyEntry[] | undefined = req.key === undefined ? undefined : [[req.key, rec]];
     try {
       if (delta !== undefined || keys) this.applyDelta(delta, this.name, keys);
     } catch (e) {
       return failureOf(e);
     }
-    if (keys) this.keys.set(req.key!, { op: req.op, out }, now);
+    if (keys) this.keys.set(req.key!, rec, now);
     commit?.();
     return out;
   }

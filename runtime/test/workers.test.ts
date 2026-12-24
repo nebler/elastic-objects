@@ -3,7 +3,7 @@
  * Vitest plugin): real Durable Objects, real RPC, real alarms, real time,
  * with injected latency scaled to 10%.
  */
-import { abortAllDurableObjects, env, runInDurableObject } from "cloudflare:test";
+import { abortAllDurableObjects, env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { elasticClient } from "../src/do.js";
 import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
@@ -180,5 +180,36 @@ describe("elastic objects on Durable Objects", () => {
     await c.create({ tickets: 1 });
     expect(await c.call("eu", "addTickets", { n: NaN })).toMatchObject({ code: "bad_argument", ran: "no" });
     expect(await c.call("eu", "buy", null)).toMatchObject({ code: "threw", ran: "no" });
+  });
+
+  it("with a secret, holding the binding is not enough: only `handle` can be called, and no node can be misnamed", async () => {
+    const c = elasticClient(TicketSale, env.LOCKED, { ...opts, secret: "s3cret" });
+    await c.create({ tickets: 5 });
+    const t = (await c.topology(true))!;
+    const stub = env.LOCKED.get(env.LOCKED.idFromName(t.leader.name)) as any;
+    const refusal = async (f: () => Promise<unknown>) => String(await f().then(() => "it ran", (e) => e));
+    expect(await refusal(async () => await stub.handle(t.leader.name, "retire", null))).toMatch(/unauthorized/);
+    expect(await refusal(async () => await stub.setTick(null, false))).toMatch(/does not implement/); // would stop its timers
+    expect(await refusal(async () => await stub.build(t.leader.name))).toMatch(/does not implement/);
+    // A node takes its name from whoever calls first. After an eviction that must not be a stranger.
+    await abortAllDurableObjects();
+    const again = env.LOCKED.get(env.LOCKED.idFromName(t.leader.name)) as any;
+    await again.handle("TicketSale/9/copy/eu/7", "op", {}).catch(() => {});
+    const out = await c.call("us-east", "buy", { userId: "x" });
+    expect(out).toMatchObject({ ok: true, served: t.leader.name });
+  });
+
+  it("a node that cannot recover keeps its alarm, so a later deploy finds what it owes", async () => {
+    const c = elasticClient(TicketSale, env.TICKETS, opts).get("stuck");
+    await c.create({ tickets: 5 });
+    const name = (await c.topology(true))!.leader.name;
+    const stub = () => env.TICKETS.get(env.TICKETS.idFromName(name));
+    await runInDurableObject(stub(), async (_o, state) => {
+      await state.storage.put("j/ckpt", { lsn: 1, parts: 1, data: '{"v":99,"s":{},"b":null}' }); // as if newer code wrote it
+      await state.storage.setAlarm(Date.now() + 60_000);
+    });
+    await runInDurableObject(stub(), (_o, state) => state.abort("test crash")).catch(() => {});
+    expect(await runDurableObjectAlarm(stub())).toBe(true);
+    expect(await runInDurableObject(stub(), (_o, state) => state.storage.getAlarm())).toBeGreaterThan(Date.now());
   });
 });

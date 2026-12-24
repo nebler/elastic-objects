@@ -88,7 +88,12 @@ export function elasticObject(
     /** One coalescing timer per object for the virtual CPU and injected latency. */
     private clock = coalescingClock();
 
-    private build(name: string): ElasticNode {
+    // Methods other than `handle` are #private, not `private`: RPC can call
+    // every method on the prototype, whatever TypeScript thinks of it.
+    #build(name: string): ElasticNode {
+      // An object cannot see its own name. Believing the caller would let the
+      // first message after an eviction turn this node into another one.
+      if (!this.env[binding].idFromName(name).equals(this.ctx.id)) throw new ElasticError("bad_argument", `this object is not ${name}`);
       const opts = options(this.env);
       const config = withConfig(opts.config);
       const latency = new Latency(opts.latency);
@@ -113,7 +118,7 @@ export function elasticObject(
         latency,
         config,
         secret: opts.secret,
-        setTick: (ms, keepAlive = true) => this.setTick(ms, keepAlive),
+        setTick: (ms, keepAlive = true) => this.#setTick(ms, keepAlive),
       });
     }
 
@@ -124,23 +129,23 @@ export function elasticObject(
      * finish what it owes. With no tick there is neither timer nor alarm, and
      * the object can hibernate.
      */
-    private setTick(ms: number | null, keepAlive: boolean) {
+    #setTick(ms: number | null, keepAlive: boolean) {
       this.tickMs = ms;
       this.keepAlive = ms !== null && keepAlive;
       if (this.timer) clearTimeout(this.timer);
       this.timer = null;
-      if (ms !== null) this.schedule();
+      if (ms !== null) this.#schedule();
       if (this.keepAlive === this.armed) return;
       this.armed = this.keepAlive;
       if (this.armed) void this.ctx.storage.setAlarm(Date.now() + KEEPALIVE_MS);
       else void this.ctx.storage.deleteAlarm();
     }
 
-    private schedule() {
+    #schedule() {
       if (this.tickMs === null || this.timer) return;
       this.timer = setTimeout(async () => {
         this.timer = null;
-        if (this.ticking) return this.schedule();
+        if (this.ticking) return this.#schedule();
         this.ticking = true;
         try {
           await this.node?.tick?.();
@@ -148,7 +153,7 @@ export function elasticObject(
           /* a failed tick is retried next time */
         } finally {
           this.ticking = false;
-          this.schedule();
+          this.#schedule();
         }
       }, this.tickMs);
     }
@@ -158,7 +163,7 @@ export function elasticObject(
      * `inMs` / `outMs` are the injected one-way latencies of this message.
      */
     async handle(name: string, method: string, args: unknown, inMs = 0, outMs = 0): Promise<unknown> {
-      this.node ??= this.build(name);
+      this.node ??= this.#build(name);
       await this.clock.sleep(inMs);
       const res = await this.node.handle(method, args);
       if (outMs <= 0) return res;
@@ -172,11 +177,19 @@ export function elasticObject(
       if (!this.node) {
         const name = await this.ctx.storage.get<string>("name");
         if (!name) return;
-        this.node ??= this.build(name);
+        this.node ??= this.#build(name);
       }
-      await this.node.wake?.(); // recovery turns the ticks back on
+      try {
+        await this.node.wake?.(); // recovery turns the ticks back on
+      } catch {
+        // E.g. rolled back to code that cannot read this state. The platform
+        // gives up on a throwing alarm after a few tries, and nobody else may
+        // ever call a copy that still holds acknowledged writes.
+        await this.ctx.storage.setAlarm(Date.now() + 12 * KEEPALIVE_MS);
+        return;
+      }
       if (this.tickMs === null) return;
-      this.schedule();
+      this.#schedule();
       if (!this.keepAlive || this.armed) return;
       this.armed = true;
       await this.ctx.storage.setAlarm(Date.now() + KEEPALIVE_MS);

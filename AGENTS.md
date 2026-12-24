@@ -49,6 +49,7 @@ cd experiments/elastic-prototype && cargo check
 
 - To reproduce a failing simulator test, reuse its seed. The same seed gives the same run.
 - `SEEDS=150 npm run test:sim` (runtime) and `SEEDS=40 npm test` (examples) run the random tests longer. Do this after any change to `copy.ts`, `leader.ts` or `escrow.ts`.
+- `SEEDS=50 KEEP_GOING=1 npx vitest run --project sim test/stress --testTimeout=60000000` (runtime) mixes every feature. Run it after a change to keys, versions, the journal or the lifecycle. It takes 3 to 20 s per seed; `FROM=n` picks the first seed.
 - `npm run test:workers` prints many `uncaught exception ... test crash` lines. They are deliberate; read the summary at the end. If its crash test misses its count, the machine was probably busy: run it again.
 - `npm run dev` in `demo/worker` serves on port 8787 and keeps running. Stop what you start.
 - `wrangler dev` reloads when a runtime file changes, and that resets in-memory objects. Do not edit `runtime/` during a benchmark.
@@ -63,7 +64,10 @@ A change that breaks one of these is wrong, even if the tests pass.
 4. **Deltas carry totals, not increments.** `{[replica]: n + 1}`, never `+1`.
 5. **After an ambiguous failure only reads are retried.** A thrown call may have run. `overloaded` and `retired` mean that it did not.
 6. **Exclusive functions are synchronous.** An `await` inside one breaks the total order.
-7. **The core stays deterministic.** Use the injected `Clock` and `Rand`. No `Date.now()`, `Math.random()` or `setTimeout` in the core or in object methods; use `ctx.now`.
+7. **Recovery can fail and run again on the same node.** `recover()` and `Journal.load()` start from nothing each time, and nothing is served before one has succeeded.
+8. **State from a peer goes through `schema.adopt` with the peer's signature**, never straight into `join`. A node joins nothing from a newer version than its own.
+9. **`ran: "no"` is a promise.** Return it only if the op did not run and never will. Callers repeat such a call.
+10. **The core stays deterministic.** Use the injected `Clock` and `Rand`. No `Date.now()`, `Math.random()` or `setTimeout` in the core or in object methods; use `ctx.now`.
 
 ## Classifying a method
 

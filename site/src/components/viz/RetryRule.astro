@@ -1,0 +1,86 @@
+---
+/** The router's retry decision, transcribed from runtime/src/core/client.ts `dispatch` (after REVIEW.md finding 4). */
+const classes = ["read", "merge", "escrow", "exclusive"];
+const outcomes = [
+  ["ok", "answer: ok"],
+  ["overloaded", "answer: overloaded"],
+  ["retired", "answer: retired"],
+  ["error", "answer: error"],
+  ["threw", "the RPC threw"],
+];
+---
+<div class="rr" data-retry>
+  <div class="row">
+    <span class="lab">method class</span>
+    <div class="seg" role="group" aria-label="Method class">
+      {classes.map((c, i) => <button type="button" data-c={c} aria-pressed={i === 2 ? "true" : "false"}>{c}</button>)}
+    </div>
+  </div>
+  <div class="row">
+    <span class="lab">first attempt</span>
+    <div class="seg" role="group" aria-label="What happened on the first attempt">
+      {outcomes.map(([k, l], i) => <button type="button" data-k={k} aria-pressed={i === 4 ? "true" : "false"}>{l}</button>)}
+    </div>
+  </div>
+  <div class="verdict" aria-live="polite">
+    <div class="act" data-o="act"></div>
+    <p data-o="why"></p>
+  </div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  type V = { act: string; tone: "good" | "warn" | "bad"; why: string };
+  function decide(c: string, k: string): V {
+    if (k === "ok") return { act: "return the result", tone: "good", why: "Nothing to do." };
+    if (k === "threw" && c !== "read")
+      return {
+        act: "report the error; do not retry",
+        tone: "bad",
+        why: `The call may have run on the far side and only the reply was lost. Running ${c === "exclusive" ? "an exclusive op" : c === "escrow" ? "an escrow op such as <code>buy</code>" : "a merge such as <code>join</code>"} again could take effect twice (a second ticket, a second mint), so the router refreshes its topology for the <em>next</em> call and hands the error to the caller.`,
+      };
+    if (k === "threw")
+      return { act: "refresh the topology, retry once", tone: "warn", why: "A read changes nothing, so running it twice is harmless even if the first attempt did run." };
+    if (k === "retired" || k === "error")
+      return {
+        act: "refresh the topology, retry once",
+        tone: "warn",
+        why: "The node answered, so the op did not run: <code>retired</code> comes from a leader whose epoch was reset, or from a copy that was never initialised, so the route is stale (a copy that is merely retiring forwards to the leader instead); an <code>error</code> answer means it refused the op. The router fetches a fresh topology and tries the new target once.",
+      };
+    if (k === "overloaded" && c !== "exclusive")
+      return { act: "try one other copy", tone: "warn", why: "The copy refused before running anything (more than <code>maxQueueMs</code> of queued work). The router picks another copy in the same or the next-nearest region, once." };
+    return { act: "return overloaded", tone: "bad", why: "There is only one leader, so there is no other place to try. The caller sees <code>overloaded</code>." };
+  }
+  mount("[data-retry]", (root) => {
+    let c = "escrow", k = "threw";
+    const act = root.querySelector<HTMLElement>('[data-o="act"]')!;
+    const why = root.querySelector<HTMLElement>('[data-o="why"]')!;
+    const render = () => {
+      const v = decide(c, k);
+      act.textContent = v.act;
+      act.dataset.tone = v.tone;
+      why.innerHTML = v.why + (v.act.includes("retry once") || v.act.includes("other copy") ? " If the second attempt fails too, its answer is returned as it is." : "");
+    };
+    const bind = (attr: string, set: (v: string) => void) =>
+      root.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`).forEach((b) =>
+        b.addEventListener("click", () => {
+          set(b.getAttribute(`data-${attr}`)!);
+          root.querySelectorAll(`[data-${attr}]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          render();
+        }),
+      );
+    bind("c", (v) => (c = v));
+    bind("k", (v) => (k = v));
+    render();
+  });
+</script>
+<style>
+  .rr .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; margin-bottom: 0.7em; }
+  .rr .lab { font-family: var(--sans); font-size: 0.72rem; color: var(--dim); width: 8.5em; }
+  .rr .seg { flex-wrap: wrap; border-radius: 14px; }
+  .verdict { margin-top: 0.6em; background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 0.8em 1em; }
+  .act { font-family: var(--serif); font-size: 1.3rem; }
+  .act[data-tone="good"] { color: var(--green); }
+  .act[data-tone="warn"] { color: var(--yellow); }
+  .act[data-tone="bad"] { color: var(--red); }
+  .verdict p { margin: 0.4em 0 0; font-family: var(--sans); font-size: 0.82rem; color: var(--text-2); line-height: 1.55; }
+</style>

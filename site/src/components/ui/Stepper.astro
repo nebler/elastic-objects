@@ -80,6 +80,11 @@ const { steps, label = "Step-through" } = Astro.props;
 <style>
   .stepper {
     outline: none;
+    border-radius: 8px;
+  }
+  .stepper:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 6px;
   }
   .stage {
     position: relative;
@@ -114,11 +119,14 @@ const { steps, label = "Step-through" } = Astro.props;
   .dots {
     display: flex;
     gap: 6px;
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     justify-content: center;
   }
   .dot {
     width: 22px;
+    flex: 0 1 22px;
+    min-width: 6px;
     height: 4px;
     border-radius: 2px;
     border: 0;

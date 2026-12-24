@@ -53,10 +53,18 @@ the caller's region, or to the nearest region that has one.
 |---|---|---|---|
 | `read` | nearest copy | bounded staleness (`stalenessMs` is reported) | `stock` |
 | `merge` | nearest copy, gossiped to the rest | converges (state is a lattice) | `join` the queue |
-| `exclusive` | the one leader | linearizable | `addTickets` |
+| `exclusive` | the one leader | linearizable among exclusive ops | `addTickets` |
 | `escrow` | nearest copy, against its share of tokens | never oversells | `buy` |
 
-<small>Table from `runtime/README.md`.</small>
+<small>Table from `runtime/README.md`, with the qualifier the code review asked for (`REVIEW.md` finding 10): exclusive
+ops are ordered with respect to *each other*. An exclusive op that reads merge- or escrow-derived state, such as the
+number sold, sees the leader's view, which lags behind sales that copies have not reported yet. The
+[Leader](../leader-and-migration/) chapter comes back to this.</small>
+
+*Linearizable* means each op appears to take effect at one instant between its call and its reply, as if there were a
+single copy and a single line: exactly what a Durable Object gives you. Two other words in that table get their own
+chapters: *gossip* (how copies swap changes) and *lattice* (the shape of state that makes merging safe) are built up
+from scratch in [Merging](../merging/), and token *shares* in [Escrow](../escrow/).
 
 ## The op mix decides everything
 

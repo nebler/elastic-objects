@@ -41,9 +41,9 @@ const href = (id: string) => `${base}/docs/${id.replace(/^\d+-/, "")}/`;
       <div class="grid3">
         <div class="num-card"><b>7.8×</b><span>throughput on 8 replica threads at ≤ 10% exclusive ops, with 0 correctness mismatches</span><i class="m">measured · one machine</i></div>
         <div class="num-card"><b>12k vs 4k</b><span>ops/s on one hot key at an 80/15/5 mix, elastic vs a single Durable Object (48k with batching)</span><i class="s">simulated · five regions</i></div>
-        <div class="num-card"><b>0 oversold</b><span>in every audited run of the Workers demo, at up to 3× the plain object's capacity</span><i class="m">measured · local workerd</i></div>
+        <div class="num-card"><b>0 oversold</b><span>in every audited run of the Workers demo, which served twice the plain object's capacity with no errors</span><i class="m">measured · local workerd</i></div>
       </div>
-      <p class="caveat">And the limits, up front: nothing helps a key dominated by exclusive ops; below capacity the elastic object has a worse tail; failures and partitions are untested; state lives in memory. <a href={`${base}/docs/limits/`}>Read the limits</a>.</p>
+      <p class="caveat">And the limits, up front: nothing helps a key dominated by exclusive ops; below capacity the elastic object has a worse tail; crashes and partitions are untested (lost messages now are tested); state lives in memory. <a href={`${base}/docs/limits/`}>Read the limits</a>.</p>
     </section>
 
     <section class="toc-home">

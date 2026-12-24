@@ -10,6 +10,8 @@ import Callout from "../../components/ui/Callout.astro";
 import NameDecoder from "../../components/viz/NameDecoder.astro";
 import ConfigTable from "../../components/viz/ConfigTable.astro";
 import CallLifecycle from "../../components/viz/CallLifecycle.astro";
+import RetryRule from "../../components/viz/RetryRule.astro";
+import SequenceShip from "../../components/viz/SequenceShip.astro";
 
 Drawn from `runtime/README.md` and `runtime/src`. The package is a research prototype, about 2,100 lines of
 TypeScript including the simulator. It runs locally with injected inter-region latency and has not been deployed.
@@ -130,7 +132,7 @@ export default {
 | `sequence(origin, steps)` | a list of `{ op, args }`; shipped to the leader in one round trip if at least two steps are leader-bound, otherwise run step by step |
 | `reset(params)` | start a new sale under a new epoch (serialized; `init` is idempotent) |
 | `stats()` | leader, epoch, copies and shares per region, pool, minted, demand, summary, recent events |
-| `audit()` | flush every copy, then return the authoritative state, pool, shares and minted |
+| `audit()` | flush every copy, then return the authoritative state, pool, shares and minted (not an atomic snapshot: a token moving between a share and the pool meanwhile can be counted twice) |
 | `moveLeader(region)` | force a fenced handoff |
 | `topology(force?)` | the cached topology from the directory |
 
@@ -140,10 +142,31 @@ type Outcome =
   | { ok: false; reason: "overloaded" | "retired" | "error"; detail?: string };
 ```
 
-On `overloaded` the router retries one other copy.
+The router retries at most once, and only when it knows a retry is safe:
+
+<Figure kind="model" title="When does the router retry?" source="runtime/src/core/client.ts (dispatch)">
+  <RetryRule />
+  <Fragment slot="caption">
+    The rule changed in the code review (<code>REVIEW.md</code> finding 4). Before, any thrown RPC was retried once for
+    every class, so a lost reply on <code>addTickets</code> minted twice (a total of 20 instead of 15, with one success
+    reported). A thrown RPC is <em>ambiguous</em>: the op may have run and only the reply was lost.
+  </Fragment>
+</Figure>
 
 <Figure kind="illustrative" title="One call, end to end" source="runtime/src/core/client.ts, copy.ts">
   <CallLifecycle />
+</Figure>
+
+### `sequence`: ship the steps, or not
+
+<Figure kind="model" title="One round trip or several?" source="runtime/src/core/client.ts (sequence), regions.ts (RTTs)">
+  <SequenceShip />
+  <Fragment slot="caption">
+    Set each step's method class and the caller's region. With two or more exclusive steps, <code>sequence</code>
+    ships the whole list to the leader, which runs it there; otherwise each step is an ordinary call. Latencies are
+    round trips from the runtime's RTT table, with the leader in us-east and copies in every region, plus 1 ms of
+    virtual CPU per step; queueing is ignored.
+  </Fragment>
 </Figure>
 
 ## Node names
@@ -183,9 +206,16 @@ was built:
 
 ## Tests
 
-`npm test` in `runtime/` runs two Vitest projects: **sim** (Node, deterministic virtual time: exact sell-out, no
-oversell under concurrent buys on 10 seeds, non-colliding mints, concurrent resets mint once, merges converge,
-linearizable across 5 leader migrations, the leader follows exclusive ops, a randomized harness on 20 seeds with
-`SEEDS=150` also passing, and policy unit tests) and **workers** (`@cloudflare/vitest-plugin` on real workerd with real
-DOs, RPC and alarms: copies spawn, merges converge, nothing is oversold under 25 concurrent clients, and exclusive ops
-stay linearizable through 3 leader migrations).
+`npm test` in `runtime/` runs two Vitest projects, 25 tests in all, which pass in about 10 s:
+
+- **sim** (Node, deterministic virtual time): exact sell-out, no oversell under concurrent buys on 10 seeds,
+  non-colliding mints, concurrent resets mint once, merges converge, linearizable across 5 leader migrations, the
+  leader follows exclusive ops, a randomized harness on 20 seeds (`SEEDS=150` also passes) that replays exactly from
+  its seed, and policy unit tests.
+- **review** (`test/review.sim.test.ts`, 10 adversarial tests, also in the sim project): a handoff while copies are
+  idle and behind, a reset during a handoff, repeated leader moves during a sell-out, copies retiring mid-borrow, lost
+  gossip, borrow, release and activate messages (the simulator's `fault` option drops a request or a reply), a trimmed
+  log during the pre-copy, and a randomized harness with 3% of data-path messages lost.
+- **workers** (`@cloudflare/vitest-plugin` on real workerd with real DOs, RPC and alarms): copies spawn, merges
+  converge, nothing is oversold under 25 concurrent clients, and exclusive ops stay linearizable through 3 leader
+  migrations.

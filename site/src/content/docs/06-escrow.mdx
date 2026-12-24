@@ -11,6 +11,7 @@ import Oversell from "../../components/viz/Oversell.astro";
 import EscrowSim from "../../components/viz/EscrowSim.astro";
 import Conservation from "../../components/viz/Conservation.astro";
 import GrantRule from "../../components/viz/GrantRule.astro";
+import LostReply from "../../components/viz/LostReply.astro";
 
 The merging chapter ended on a problem. `buy` must answer a non-monotone question, "is there a ticket left?",
 so by the CALM theorem it cannot run on copies without coordination. If it is exclusive, every buyer on the
@@ -52,6 +53,7 @@ ask the leader, and that is the round trip we were trying to avoid. The runtime'
 - **Grant at most half.** The leader gives what was asked, but never more than half of what is left (at least 1),
   so the last tickets get spread out instead of all landing on the first asker.
 - **Return excess.** On each gossip a copy that holds more than twice what it should keep returns the surplus.
+  Every return is numbered and resent until the leader acknowledges it (see below).
 - **Reclaim when empty.** If the pool is empty when a copy asks, the leader asks every holder for half of its
   share back before answering.
 - **Idempotent borrows.** Each borrow carries an id, so a retried borrow returns the original grant instead of a
@@ -78,6 +80,26 @@ the pool runs dry the leader reclaims from whoever has spare. The equation under
   </Fragment>
 </Figure>
 
+## When a reply is lost
+
+Rule 2 sounds easy: never copy a number. The code review found the runtime breaking it in the most ordinary way a
+network fails (`REVIEW.md` finding 1). A copy put returned tokens into a gossip message; the leader added them to its
+pool; the *reply* was lost. The copy saw an error and, reasonably, put the tokens back in its share. Now the same
+numbers were in a share and in the pool, and both got sold. This is the research notes' pitfall 7, "a lost reply can
+hide a successful transfer". With 20% of such replies dropped, the old code produced **24 duplicate ticket numbers** on
+the first seed.
+
+<Figure kind="illustrative" title="A lost reply, before and after the fix" source="runtime/src/core/copy.ts (queueReturn, gossipOnce), leader.ts (applyReturns)">
+  <LostReply />
+</Figure>
+
+The fix is the classic one for at-least-once delivery: give every transfer an identity. Each return carries a per-copy
+sequence number and waits in a `returning` queue until a gossip reply acknowledges it. The leader applies each
+(copy, seq) pair once, carries that record through a handoff, and forgets old pairs when a copy's `returnFloor` says
+they are acknowledged. Returned tokens never go back into the share. The leader's reclaim (`release`) had the mirror
+image of the bug: a lost reply leaked the tokens, so the sale undersold. Its replies now go through the same queue. And
+a retiring copy's last gossip, which carries its final sales and all its tokens, is now retried instead of sent once.
+
 ## What it buys
 
 With escrow, `buy` is served in the buyer's region against the local share, exactly like a read. In the local demo
@@ -85,9 +107,17 @@ benchmark (real Workers runtime, injected RTTs, see [The demo](../demo/)), the e
 Durable Object's capacity with no errors and a p50 of 15 ms instead of 113 ms at 200 req/s. Every run audited
 `oversold: 0`, `duplicateTickets: 0` and `conserved: true`.
 
-The runtime's deterministic tests check the same three invariants harder: **no oversell under concurrent buys across
+The runtime's deterministic tests check the same invariants harder: **no oversell under concurrent buys across
 five regions, on 10 seeds with varying chunk sizes**; a randomized harness (random mix, regions, latency, gossip
-interval, chunk size and forced leader moves) holds every invariant on 20 seeds by default and passed 150.
+interval, chunk size and forced leader moves) holds every invariant on 20 seeds by default and passed 150; and the
+review's lossy harness, with 3% of data-path messages dropped, finds no duplicate ticket, no oversell and no lost
+acknowledged sale (it passed on 80 seeds).
+
+One caveat about the check itself (finding 11, not fixed): `audit()` flushes the copies one by one and then reads the
+pool, so it is not an atomic snapshot. A token that moves from a share to the pool in between is counted twice, and
+in a lossy run the sum came to 428 against 422 minted with no real duplicate. The lossy harness therefore checks the
+token *numbers* on every node directly. The equation is still the right invariant; `audit()` just does not take a
+consistent picture of it.
 
 ## Where it gets hard
 

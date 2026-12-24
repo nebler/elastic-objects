@@ -1,0 +1,110 @@
+---
+/**
+ * client.sequence(origin, steps): ship the list to the leader when ≥ 2 steps
+ * are exclusive (runtime/src/core/client.ts), else call step by step.
+ * Latency estimate: round trips from regions.ts + 1 ms virtual CPU per step.
+ */
+import { REGIONS, rtt } from "../../data/results";
+const LEADER = "us-east";
+const table = Object.fromEntries(REGIONS.map((r) => [r, { far: rtt(r, LEADER), near: rtt(r, r) }]));
+---
+<div class="sq" data-seq data-rtt={JSON.stringify(table)}>
+  <div class="row">
+    <span class="lab">caller in</span>
+    <div class="seg" role="group" aria-label="Caller region">
+      {REGIONS.map((r) => <button type="button" data-r={r} aria-pressed={r === "asia" ? "true" : "false"}>{r}</button>)}
+    </div>
+  </div>
+  <div class="row">
+    <span class="lab">steps (click one)</span>
+    <div class="steps" data-steps></div>
+    <button class="btn" type="button" data-add aria-label="Add a step">+</button>
+    <button class="btn" type="button" data-del aria-label="Remove a step">−</button>
+  </div>
+  <svg class="viz" viewBox="0 0 860 120" aria-hidden="true">
+    <text x="0" y="30" font-size="11" fill="#dfe3ea">step by step</text>
+    <g data-bar="a"></g>
+    <text x="0" y="82" font-size="11" fill="#dfe3ea">shipped to leader</text>
+    <g data-bar="b"></g>
+  </svg>
+  <div class="readout">
+    <div data-cell="a"><span>step by step</span><b data-o="a">–</b><i>ms</i></div>
+    <div data-cell="b"><span>shipped</span><b data-o="b">–</b><i>ms, one round trip</i></div>
+    <div class="tan"><span>sequence() does</span><b data-o="pick">–</b><i data-o="pickwhy"></i></div>
+  </div>
+</div>
+<script>
+  import { mount, svgEl, fmt } from "../../lib/viz";
+  const ORDER = ["exclusive", "read", "merge"] as const;
+  const COL: Record<string, string> = { exclusive: "#fc6255", read: "#58c4dd", merge: "#83c167" };
+  mount("[data-seq]", (root) => {
+    const R = JSON.parse(root.dataset.rtt!) as Record<string, { far: number; near: number }>;
+    let origin = "asia";
+    let steps: string[] = ["read", "exclusive", "exclusive"];
+    const box = root.querySelector<HTMLElement>("[data-steps]")!;
+    const o = (k: string) => root.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    const X0 = 140, X1 = 850;
+    function bar(g: Element, y: number, segs: { ms: number; c: string; label: string }[], scale: number) {
+      g.replaceChildren();
+      let x = X0;
+      for (const s of segs) {
+        const w = Math.max(2, s.ms * scale);
+        svgEl("rect", { x, y, width: w - 1, height: 22, rx: 3, fill: s.c, opacity: 0.8 }, g);
+        if (w > 44) svgEl("text", { x: x + w / 2, y: y + 15, "text-anchor": "middle", "font-size": 10, fill: "#0f1420" }, g).textContent = s.label;
+        x += w;
+      }
+    }
+    function render() {
+      box.replaceChildren();
+      steps.forEach((c, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "st";
+        b.style.setProperty("--c", COL[c]!);
+        b.textContent = `${i + 1} · ${c}`;
+        b.setAttribute("aria-label", `Step ${i + 1}: ${c}. Click to change.`);
+        b.addEventListener("click", () => {
+          steps[i] = ORDER[(ORDER.indexOf(c as (typeof ORDER)[number]) + 1) % ORDER.length]!;
+          render();
+          (box.children[i] as HTMLElement | undefined)?.focus();
+        });
+        box.appendChild(b);
+      });
+      const { far, near } = R[origin]!;
+      const ex = steps.filter((s) => s === "exclusive").length;
+      const segA = steps.map((s) => ({ ms: (s === "exclusive" ? far : near) + 1, c: COL[s]!, label: s === "exclusive" ? `${far} ms` : "" }));
+      const a = segA.reduce((t, s) => t + s.ms, 0);
+      const b = far + steps.length;
+      const segB = [{ ms: far, c: "#c69c6d", label: `round trip ${far} ms` }, ...steps.map((s) => ({ ms: 1, c: COL[s]!, label: "" }))];
+      const scale = (X1 - X0) / Math.max(a, b, 1);
+      const ship = ex >= 2;
+      bar(root.querySelector("[data-bar=a]")!, 14, segA, scale);
+      bar(root.querySelector("[data-bar=b]")!, 66, segB, scale);
+      o("a").textContent = fmt(a);
+      o("b").textContent = fmt(b);
+      o("pick").textContent = ship ? "ships it" : "step by step";
+      o("pickwhy").textContent = ship ? `${ex} exclusive steps ≥ 2` : `only ${ex} exclusive step${ex === 1 ? "" : "s"}; non-exclusive steps stay local`;
+      root.querySelector<HTMLElement>('[data-cell="a"]')!.className = ship ? "" : "good";
+      root.querySelector<HTMLElement>('[data-cell="b"]')!.className = ship ? "good" : "";
+      (root.querySelector("[data-del]") as HTMLButtonElement).disabled = steps.length <= 1;
+      (root.querySelector("[data-add]") as HTMLButtonElement).disabled = steps.length >= 6;
+    }
+    root.querySelectorAll<HTMLButtonElement>("[data-r]").forEach((b) =>
+      b.addEventListener("click", () => {
+        origin = b.dataset.r!;
+        root.querySelectorAll("[data-r]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        render();
+      }),
+    );
+    root.querySelector("[data-add]")!.addEventListener("click", () => { if (steps.length < 6) steps.push("exclusive"); render(); });
+    root.querySelector("[data-del]")!.addEventListener("click", () => { if (steps.length > 1) steps.pop(); render(); });
+    render();
+  });
+</script>
+<style>
+  .sq .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.8em; margin-bottom: 0.7em; }
+  .sq .lab { font-family: var(--sans); font-size: 0.72rem; color: var(--dim); width: 8.5em; }
+  .sq .seg { flex-wrap: wrap; border-radius: 14px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 0.4em; }
+  .steps :global(.st) { font-family: var(--sans); font-size: 0.72rem; color: var(--c); background: var(--bg-3); border: 1px solid var(--c); border-radius: 999px; padding: 0.3em 0.8em; cursor: pointer; }
+</style>

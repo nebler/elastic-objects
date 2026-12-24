@@ -1,0 +1,167 @@
+---
+/**
+ * Two primary-placement rules on the same exclusive traffic:
+ *  - "move on each remote call": the request-region behaviour that
+ *    research/landscape.md describes for Akka (simplified; not run here);
+ *  - this runtime's policy (runtime/src/core/policy.ts decide): EWMA demand
+ *    per 250 ms control tick (alpha 0.5, events.ts RateMeter), move only for a
+ *    ≥ 25% gain in weighted RTT, ≥ 2 exclusive ops/s, 5 s cooldown.
+ */
+import { CONFIG, rtt } from "../../data/results";
+const cfg = {
+  controlMs: CONFIG.controlMs,
+  gain: CONFIG.leaderMoveGain,
+  cooldownMs: CONFIG.leaderCooldownMs,
+  minOps: CONFIG.leaderMinOpsPerSec,
+  far: rtt("us-east", "eu"),
+  near: rtt("eu", "eu"),
+};
+---
+<div class="pm" data-primary data-cfg={JSON.stringify(cfg)}>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Traffic pattern">
+      <button type="button" data-pat="alt" aria-pressed="true">callers alternate</button>
+      <button type="button" data-pat="mix" aria-pressed="false">steady 70 / 30 mix</button>
+      <button type="button" data-pat="shift" aria-pressed="false">load shifts once</button>
+    </div>
+    <label class="ctl" data-period-wrap>alternate every <b><span data-o="period">2</span> s</b><input type="range" min="0.5" max="10" step="0.5" value="2" data-period aria-label="Alternation period in seconds" /></label>
+    <button class="btn" type="button" data-play>Pause</button>
+  </div>
+  <svg class="viz" viewBox="0 0 860 250" aria-label="Where the primary sits over 30 seconds under two rules">
+    <text x="20" y="28" font-size="11" class="t-dim">calls (coloured by caller's region)</text>
+    <g data-calls></g>
+    <text x="20" y="92" font-size="11" fill="#dfe3ea">move on each remote call</text>
+    <g data-lane="a"></g>
+    <text x="20" y="168" font-size="11" fill="#dfe3ea">sustained demand, 25% gain, 5 s cooldown</text>
+    <g data-lane="b"></g>
+    <g data-axis></g>
+    <line data-head x1="20" x2="20" y1="36" y2="220" stroke="#dfe3ea" stroke-width="1" opacity="0.5" />
+  </svg>
+  <div class="legend"><span><i style="background:#58c4dd"></i>us-east</span><span><i style="background:#c69c6d"></i>eu</span><span><i class="mv"></i>primary moves</span></div>
+  <div class="readout">
+    <div class="bad"><span>moves, per call rule</span><b data-o="ma">0</b><i>each one a catch-up</i></div>
+    <div class="blue"><span>moves, demand rule</span><b data-o="mb">0</b><i>in 30 s</i></div>
+    <div><span>mean exclusive latency</span><b data-o="lat">–</b><i>per call rule · demand rule</i></div>
+  </div>
+</div>
+<script>
+  import { mount, loop, rng, expo, reduced, svgEl, fmt } from "../../lib/viz";
+  mount("[data-primary]", (root) => {
+    const cfg = JSON.parse(root.dataset.cfg!);
+    const T = 30; // seconds simulated
+    const X0 = 20, X1 = 840;
+    const sx = (t: number) => X0 + (t / T) * (X1 - X0);
+    const COL: Record<string, string> = { "us-east": "#58c4dd", eu: "#c69c6d" };
+    const rate = 8; // exclusive calls per second
+    let pat = "alt";
+    const periodIn = root.querySelector<HTMLInputElement>("[data-period]")!;
+    const o = (k: string) => root.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    const calls = root.querySelector("[data-calls]")!;
+    const laneA = root.querySelector("[data-lane=a]")!;
+    const laneB = root.querySelector("[data-lane=b]")!;
+    const head = root.querySelector<SVGLineElement>("[data-head]")!;
+    const axis = root.querySelector("[data-axis]")!;
+    for (let s = 0; s <= T; s += 5) {
+      svgEl("line", { x1: sx(s), x2: sx(s), y1: 214, y2: 219, stroke: "#5f6880" }, axis);
+      svgEl("text", { x: sx(s), y: 236, "text-anchor": "middle", "font-size": 10, class: "t-dim" }, axis).textContent = `${s} s`;
+    }
+
+    type Run = { calls: { t: number; r: string }[]; a: { t: number; p: string }[]; b: { t: number; p: string }[]; latA: number; latB: number };
+    function simulate(): Run {
+      const rand = rng(11);
+      const period = Number(periodIn.value);
+      const pEu = (t: number) =>
+        pat === "alt" ? (Math.floor(t / period) % 2 === 1 ? 0.9 : 0.1) : pat === "mix" ? 0.3 : t < 10 ? 0.15 : 0.85;
+      const cs: { t: number; r: string }[] = [];
+      for (let t = expo(rand, rate); t < T; t += expo(rand, rate)) cs.push({ t, r: rand() < pEu(t) ? "eu" : "us-east" });
+      // Rule A: a call from another region moves the primary there first.
+      let p = "us-east";
+      const a = [{ t: 0, p }];
+      let latA = 0;
+      for (const c of cs) {
+        if (c.r !== p) { p = c.r; a.push({ t: c.t, p }); latA += cfg.far + cfg.near; } else latA += cfg.near;
+      }
+      // Rule B: the runtime's policy, evaluated every control tick.
+      let q = "us-east";
+      const b = [{ t: 0, p: q }];
+      let latB = 0, last = -Infinity, i = 0;
+      const w: Record<string, number> = { "us-east": 0, eu: 0 };
+      const dt = cfg.controlMs / 1000;
+      const rt = (x: string, y: string) => (x === y ? cfg.near : cfg.far);
+      for (let t = dt; t <= T + 1e-9; t += dt) {
+        const inst: Record<string, number> = { "us-east": 0, eu: 0 };
+        while (i < cs.length && cs[i]!.t < t) { const c = cs[i++]!; inst[c.r]!++; latB += rt(c.r, q); }
+        for (const k in w) w[k] = 0.5 * (inst[k]! / dt) + 0.5 * w[k]!;
+        const total = w["us-east"]! + w.eu!;
+        if (total >= cfg.minOps && (t - last) * 1000 >= cfg.cooldownMs) {
+          const cost = (c: string) => w["us-east"]! * rt("us-east", c) + w.eu! * rt("eu", c);
+          const other = q === "eu" ? "us-east" : "eu";
+          if (cost(q) - cost(other) >= cfg.gain * cost(q)) { q = other; last = t; b.push({ t, p: q }); }
+        }
+      }
+      return { calls: cs, a, b, latA: latA / cs.length, latB: latB / cs.length };
+    }
+
+    let run = simulate();
+    function lane(g: Element, segs: { t: number; p: string }[], y: number, upto: number) {
+      g.replaceChildren();
+      segs.forEach((s, k) => {
+        const t1 = Math.min(upto, segs[k + 1]?.t ?? T);
+        if (s.t >= upto) return;
+        svgEl("rect", { x: sx(s.t), y, width: Math.max(0.6, sx(t1) - sx(s.t)), height: 22, fill: COL[s.p]!, opacity: 0.75 }, g);
+        if (k > 0) svgEl("line", { x1: sx(s.t), x2: sx(s.t), y1: y - 5, y2: y + 27, stroke: "#fc6255", "stroke-width": 1 }, g);
+      });
+      svgEl("rect", { x: X0, y, width: X1 - X0, height: 22, fill: "none", stroke: "#34405a" }, g);
+    }
+    function draw(upto: number) {
+      calls.replaceChildren();
+      for (const c of run.calls) {
+        if (c.t >= upto) break;
+        svgEl("circle", { cx: sx(c.t), cy: c.r === "eu" ? 58 : 46, r: 2, fill: COL[c.r]! }, calls);
+      }
+      lane(laneA, run.a, 100, upto);
+      lane(laneB, run.b, 176, upto);
+      head.setAttribute("x1", String(sx(upto)));
+      head.setAttribute("x2", String(sx(upto)));
+      const moves = (s: { t: number }[]) => s.filter((m, k) => k > 0 && m.t < upto).length;
+      o("ma").textContent = String(moves(run.a));
+      o("mb").textContent = String(moves(run.b));
+      o("lat").textContent = upto >= T ? `${fmt(run.latA)} · ${fmt(run.latB)} ms` : "…";
+    }
+
+    let t = reduced() ? T : 0;
+    const playBtn = root.querySelector<HTMLButtonElement>("[data-play]")!;
+    const lp = loop(root, (dt) => {
+      t += dt * 6;
+      if (t > T + 6) t = 0;
+      draw(Math.min(T, t));
+    });
+    const syncBtn = () => (playBtn.textContent = lp.running ? "Pause" : "Play");
+    playBtn.addEventListener("click", () => {
+      if (lp.running) lp.stop();
+      else { if (t >= T) t = 0; lp.start(); }
+      syncBtn();
+    });
+    syncBtn();
+    function reset() {
+      run = simulate();
+      if (!lp.running) t = T;
+      draw(Math.min(T, t));
+    }
+    periodIn.addEventListener("input", () => { o("period").textContent = periodIn.value; reset(); });
+    root.querySelectorAll<HTMLButtonElement>("[data-pat]").forEach((b) =>
+      b.addEventListener("click", () => {
+        pat = b.dataset.pat!;
+        root.querySelectorAll("[data-pat]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        root.querySelector<HTMLElement>("[data-period-wrap]")!.style.visibility = pat === "alt" ? "visible" : "hidden";
+        reset();
+      }),
+    );
+    draw(Math.min(T, t));
+  });
+</script>
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 1.2em; font-family: var(--sans); font-size: 0.7rem; color: var(--dim); margin-top: 0.3em; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.4em; vertical-align: -1px; }
+  .legend i.mv { width: 2px; height: 12px; background: var(--red); border-radius: 0; }
+</style>

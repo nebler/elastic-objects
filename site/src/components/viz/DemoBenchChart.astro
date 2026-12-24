@@ -15,8 +15,8 @@ const el = demoBench.filter((r) => r.mode === "elastic");
       { name: "elastic object", color: "#58c4dd", points: el.map((r) => [r.offered, r.ok] as [number, number]), markers: true },
       { name: "offered", color: "#5f6880", points: [[100, 100], [600, 600]] as [number, number][], dash: "3 5", width: 1.2 },
     ]}
-    hlines={[{ y: 200, label: "plain's modelled cap: 200 ops/s (5 ms virtual CPU per op)", color: "#c69c6d" }]}
-    vlines={[{ x: 600, label: "local host limit", color: "#fc6255" }]}
+    hlines={[{ y: 200, label: "plain's modelled cap: 200 ops/s (5 ms virtual CPU per op)", color: "#c69c6d", align: "right" }]}
+    bands={[{ x0: 510, x1: 620, label: "host-bound rows" }]}
     height={300}
     unit=" req/s"
   />
@@ -28,6 +28,7 @@ const el = demoBench.filter((r) => r.mode === "elastic");
       { name: "plain Durable Object", color: "#c69c6d", points: plain.map((r) => [r.offered, r.p50] as [number, number]), markers: true },
       { name: "elastic object", color: "#58c4dd", points: el.map((r) => [r.offered, r.p50] as [number, number]), markers: true },
     ]}
+    bands={[{ x0: 510, x1: 620, label: "host-bound rows" }]}
     height={300}
     unit=" ms"
   />

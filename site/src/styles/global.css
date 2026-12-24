@@ -10,7 +10,7 @@
   --text: #dfe3ea;
   --text-2: #b4bccb;
   --dim: #8891a5;
-  --muted: #5f6880;
+  --muted: #7a839a; /* was #5f6880 (3.3:1 on --bg); now about 4.8:1 for small text */
 
   --blue: #58c4dd;
   --blue-2: #3a9ab3;
@@ -470,4 +470,26 @@ svg.viz .t-serif {
 .seg button[aria-pressed="true"] {
   background: var(--bg-4);
   color: var(--text);
+}
+
+/* Markdown tables are not wrapped in .table-wrap: let wide ones scroll on narrow screens instead of widening the page. */
+@media (max-width: 760px) {
+  .prose > table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* Wide figure SVGs on phones: scroll sideways at a legible size (the wrapper is added in Base.astro). */
+@media (max-width: 640px) {
+  .viz-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+    padding-bottom: 4px;
+  }
+  .viz-scroll > svg.viz {
+    min-width: 640px;
+  }
 }

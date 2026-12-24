@@ -9,6 +9,8 @@ import Figure from "../../components/ui/Figure.astro";
 import Callout from "../../components/ui/Callout.astro";
 import NoveltyMatrix from "../../components/viz/NoveltyMatrix.astro";
 import SplitSpectrum from "../../components/viz/SplitSpectrum.astro";
+import PrimaryMoves from "../../components/viz/PrimaryMoves.astro";
+import PoolShapes from "../../components/viz/PoolShapes.astro";
 
 The honest starting point, from the project's own landscape review (`research/landscape.md`):
 
@@ -45,8 +47,21 @@ The test is one concert, one document or one SKU whose ID never changes. Click a
 **Akka** is the closest. In the event-sourced entity SDK, returning `ReadOnlyEffect<T>` rules out persisting at
 compile time and lets reads go to replicas. In request-region mode, a primary-bound call moves the primary after
 catching up. That is two of the three routes, already shipped. What the review could not find: mixing write modes
-*per method* on one entity, and resizing the replica set by demand. Akka's primary also moves on each remote call,
-where this design moves only on sustained exclusive demand with a gain threshold and a cooldown.
+*per method* on one entity, and resizing the replica set by demand. In request-region mode a remote primary-bound
+call moves the primary, so alternating callers can move it back and forth; this design moves the leader only on
+sustained exclusive demand, with a gain threshold and a cooldown. The difference is easiest to see side by side.
+
+<Figure kind="model" title="Move on every remote call, or on sustained demand?" source="research/landscape.md (Akka request-region mode); runtime/src/core/policy.ts (decide)">
+  <PrimaryMoves />
+  <Fragment slot="caption">
+    Exclusive calls from us-east and eu, 80 ms apart. The top lane follows the rule the landscape review describes for
+    Akka's request-region mode, simplified: a primary-bound call from another region moves the primary there first.
+    The bottom lane runs this runtime's policy: demand smoothed every 250 ms, move only for a 25% gain in weighted
+    RTT, at most once per 5 s. Neither is a measurement of Akka; the model only shows how the two rules react to the
+    same traffic. When load really shifts and stays, both end up in the right place; when callers alternate, the
+    first rule pays a catch-up on most calls.
+  </Fragment>
+</Figure>
 
 **Anna and Hydro** supply the theory. Anna is a lattice key-value store that scales hot keys by selective
 replication; its 2019 autoscaling paper adapts replication to load. CALM (Hellerstein and Alvaro) says monotone
@@ -69,6 +84,13 @@ leader's `seq` is the same idea at the scale of one object. Ordering is still co
 a quantity row, Shopify moved to a pool of up to 1,000 unit rows per item and location, claimed with
 `SKIP LOCKED` and replenished by a ledger. A pool resembles pre-allocated rights; it lives in one database rather
 than in independent geographic writers.
+
+Escrow's relatives all split one scarce quantity into pieces that can be spent without touching the others. They
+differ in *where* the pieces live and who moves them:
+
+<Figure kind="illustrative" title="Four ways to split one quantity" source="research/landscape.md (System comparison; Shopify, MRV, AntidoteDB)">
+  <PoolShapes />
+</Figure>
 
 ## What survives
 
@@ -95,7 +117,8 @@ The review lists four things that would make the claim real:
    A safe refusal and an incorrect sale are different outcomes.
 
 None of the four is done. The runtime has a per-method contract and reports staleness, and its tests cover
-reordering and leader moves, but not crashes, partitions or the baselines above.
+reordering, leader moves and lost messages (the code review added fault injection), but not crashes, partitions or
+the baselines above.
 
 ## Who could ship this first
 

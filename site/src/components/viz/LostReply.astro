@@ -1,0 +1,105 @@
+---
+/**
+ * REVIEW.md finding 1: a lost gossip reply put returned tokens in two places.
+ * Old behaviour (copy.ts before the review): on a thrown gossip, put `returned`
+ * back into the share. Fixed behaviour: numbered returns in `returning`,
+ * applied once per (copy, seq) at the leader, dropped only when acknowledged.
+ */
+import Stepper from "../ui/Stepper.astro";
+const B = [
+  { x: 20, t: "copy eu · share" },
+  { x: 320, t: "leader us-east · pool" },
+  { x: 620, t: "copy asia · share" },
+];
+const W = 220;
+const steps = [
+  "Copy eu holds tickets 40–49 but is selling slowly, so on its next gossip it returns the surplus, 45–49, to the leader's pool.",
+  "The leader adds 45–49 to its pool and replies. The reply is lost. From where the copy sits, a lost request and a lost reply look the same: the call threw.",
+  "<strong>Old code.</strong> The copy assumed the return had failed and put 45–49 back into its share. Those numbers are now in two places at once, which breaks rule 2.",
+  "<strong>Old code.</strong> The leader grants 45–49 to asia, which is busy. Both copies sell ticket 47, to different buyers. The review's test found 24 duplicate ticket numbers this way.",
+  "<strong>With the fix.</strong> The same reply is lost. But the return was numbered (seq 7) and waits in the copy's <code>returning</code> queue; the tokens never go back into the share. The leader has recorded that it applied (eu, 7).",
+  "<strong>With the fix.</strong> The next gossip resends seq 7. The leader sees that (eu, 7) was already applied and skips it; its reply acknowledges 7, and the copy drops it from the queue. Every number is in exactly one place.",
+];
+---
+<Stepper steps={steps} label="A lost gossip reply, before and after the fix">
+  <svg class="viz" viewBox="0 0 860 270" aria-hidden="true">
+    <defs>
+      <marker id="lr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker>
+      <marker id="lr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#83c167" /></marker>
+      <marker id="lr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fc6255" /></marker>
+    </defs>
+    <text data-show="2-3" x="430" y="16" text-anchor="middle" font-size="12" fill="#fc6255" letter-spacing="1.5">OLD CODE</text>
+    <text data-show="4-5" x="430" y="16" text-anchor="middle" font-size="12" fill="#83c167" letter-spacing="1.5">WITH THE FIX</text>
+    {B.map((b) => (
+      <g>
+        <rect x={b.x} y="30" width={W} height="176" rx="10" fill="#131a28" stroke="#34405a" />
+        <text x={b.x + 12} y="50" font-size="11" class="t-dim">{b.t}</text>
+      </g>
+    ))}
+    <!-- always-present tokens -->
+    <g>
+      <rect x="36" y="62" width="76" height="26" rx="6" fill="#1a2233" stroke="#c69c6d" />
+      <text x="74" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#dfe3ea">40–44</text>
+      <rect x="336" y="62" width="76" height="26" rx="6" fill="#1a2233" stroke="#c69c6d" />
+      <text x="374" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#dfe3ea">50–59</text>
+      <rect x="636" y="62" width="76" height="26" rx="6" fill="#1a2233" stroke="#c69c6d" />
+      <text x="674" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#dfe3ea">30–34</text>
+    </g>
+    <!-- eu's 45–49: in the share at step 0 (about to return), back in the share in the old code -->
+    <g data-show="0">
+      <rect x="124" y="62" width="76" height="26" rx="6" fill="#1a2233" stroke="#e8c468" stroke-dasharray="4 3" />
+      <text x="162" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#e8c468">45–49</text>
+      <text x="162" y="104" text-anchor="middle" font-size="10" fill="#e8c468">surplus: return it</text>
+    </g>
+    <g data-show="2-3">
+      <rect x="124" y="62" width="76" height="26" rx="6" fill="#2a1a1e" stroke="#fc6255" stroke-width="1.6" />
+      <text x="162" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#fc6255">45–49</text>
+      <text x="162" y="104" text-anchor="middle" font-size="10" fill="#fc6255">put back after the error</text>
+    </g>
+    <!-- leader's copy of 45–49 -->
+    <g data-show="1-2,4-5">
+      <rect x="424" y="62" width="76" height="26" rx="6" fill="#1a2233" stroke="#c69c6d" />
+      <text x="462" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#dfe3ea">45–49</text>
+    </g>
+    <g data-show="2"><text x="462" y="104" text-anchor="middle" font-size="10" fill="#fc6255">also here</text></g>
+    <!-- step 1 and 4: return goes, reply lost -->
+    <g data-show="1,4">
+      <line x1="242" x2="316" y1="120" y2="120" stroke="#c69c6d" stroke-width="1.6" marker-end="url(#lr-a)" />
+      <text x="279" y="114" text-anchor="middle" font-size="10" fill="#c69c6d">return 45–49</text>
+      <line x1="316" x2="242" y1="150" y2="150" stroke="#fc6255" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="279" y="170" text-anchor="middle" font-size="14" fill="#fc6255">✗</text>
+      <text x="279" y="188" text-anchor="middle" font-size="10" fill="#fc6255">reply lost</text>
+    </g>
+    <g data-show="4"><text x="279" y="104" text-anchor="middle" font-size="10" fill="#c69c6d">seq 7</text></g>
+    <!-- old code: grant to asia, double sale -->
+    <g data-show="3">
+      <line x1="542" x2="616" y1="120" y2="120" stroke="#c69c6d" stroke-width="1.6" marker-end="url(#lr-a)" />
+      <text x="579" y="112" text-anchor="middle" font-size="10" fill="#c69c6d">grant 45–49</text>
+      <rect x="724" y="62" width="76" height="26" rx="6" fill="#2a1a1e" stroke="#fc6255" stroke-width="1.6" />
+      <text x="762" y="79" text-anchor="middle" font-size="12" class="t-mono" fill="#fc6255">45–49</text>
+      <text x="162" y="140" text-anchor="middle" font-size="12" fill="#fc6255">sells #47 to Ana</text>
+      <text x="762" y="140" text-anchor="middle" font-size="12" fill="#fc6255">sells #47 to Kenji</text>
+      <text x="430" y="236" text-anchor="middle" font-size="14" class="t-serif" fill="#fc6255">ticket #47 sold twice</text>
+    </g>
+    <!-- fix: returning queue at the copy, applied record at the leader -->
+    <g data-show="4-5">
+      <rect x="32" y="146" width="196" height="50" rx="7" fill="none" stroke="#5f6880" stroke-dasharray="3 3" />
+      <text x="40" y="160" font-size="9" class="t-dim">returning (not spendable)</text>
+      <text x="370" y="140" font-size="10" class="t-dim">applied returns:</text>
+      <text x="370" y="158" font-size="12" class="t-mono" fill="#83c167">(eu, 7)</text>
+    </g>
+    <g data-show="4">
+      <rect x="44" y="166" width="120" height="24" rx="6" fill="#1a2233" stroke="#c69c6d" stroke-dasharray="4 3" />
+      <text x="104" y="182" text-anchor="middle" font-size="11" class="t-mono" fill="#dfe3ea">seq 7: 45–49</text>
+    </g>
+    <g data-show="5">
+      <text x="130" y="184" text-anchor="middle" font-size="11" fill="#83c167">seq 7 acknowledged → dropped</text>
+      <line x1="242" x2="316" y1="120" y2="120" stroke="#c69c6d" stroke-width="1.6" marker-end="url(#lr-a)" />
+      <text x="279" y="112" text-anchor="middle" font-size="10" fill="#c69c6d">resend seq 7</text>
+      <line x1="316" x2="242" y1="150" y2="150" stroke="#83c167" stroke-width="1.6" marker-end="url(#lr-g)" />
+      <text x="279" y="168" text-anchor="middle" font-size="10" fill="#83c167">ack 7</text>
+      <text x="460" y="180" text-anchor="middle" font-size="10" fill="#83c167">already applied: skip</text>
+      <text x="430" y="236" text-anchor="middle" font-size="14" class="t-serif" fill="#83c167">every number in exactly one place</text>
+    </g>
+  </svg>
+</Stepper>

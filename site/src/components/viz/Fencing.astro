@@ -6,7 +6,7 @@ const steps = [
   "A handoff to eu finishes. The new leader publishes topology <strong>(3, 8)</strong>. The directory compares: 8 is newer than 7, so it accepts.",
   "A router still holds the old topology (3, 7) and sends an exclusive op to us-east. That leader is sealed, so it forwards to eu. One extra hop; the right answer.",
   "A delayed publish from earlier, (3, 7), finally arrives. It is not newer than (3, 8), so the directory ignores it. Old news can never overwrite new news.",
-  "A <strong>reset</strong> starts a new sale under a new epoch, (4, 0). Every node of epoch 3 is retired, and anything still tagged epoch 3 is rejected. Resets are serialized, so two concurrent resets mint tickets once (a bug the demo benchmark found).",
+  "A <strong>reset</strong> starts a new sale under a new epoch, (4, 0). Every node of epoch 3 is retired, and anything still tagged epoch 3 is rejected. Resets are serialized, so two concurrent resets mint tickets once (a bug the demo benchmark found). A reset that lands in the middle of a handoff now aborts the handoff, so no successor comes alive in the dead epoch (a bug the code review found). Still open: the <code>retire</code> message is sent once, so if it is lost the old epoch keeps running until something else retires it.",
   "What this does <em>not</em> survive: a crash in the middle of a handoff. The fence lives inside the protocol (seal + forward + compare at the directory). The research notes say a crash-safe version must <strong>stall exclusive ops</strong> rather than guess, until the seal can be proven.",
 ];
 ---

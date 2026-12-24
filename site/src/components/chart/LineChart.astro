@@ -21,7 +21,7 @@ interface Props {
   height?: number;
   bands?: { x0: number; x1: number; label?: string }[];
   vlines?: { x: number; label?: string; color?: string }[];
-  hlines?: { y: number; label?: string; color?: string }[];
+  hlines?: { y: number; label?: string; color?: string; align?: "left" | "right" }[];
   unit?: string;
   legend?: boolean;
 }
@@ -74,7 +74,7 @@ const legendItems = series.map((s) => {
   {hlines.map((h) => (
     <g>
       <line x1={m.l} x2={width - m.r} y1={sy(h.y)} y2={sy(h.y)} stroke={h.color ?? "#8891a5"} stroke-dasharray="4 5" />
-      {h.label && <text x={m.l + 6} y={sy(h.y) + 16} font-size="11" fill={h.color ?? "#8891a5"}>{h.label}</text>}
+      {h.label && <text x={h.align === "right" ? width - m.r - 6 : m.l + 6} y={sy(h.y) + 16} text-anchor={h.align === "right" ? "end" : "start"} font-size="11" fill={h.color ?? "#8891a5"}>{h.label}</text>}
     </g>
   ))}
   {vlines.map((v) => (

@@ -61,7 +61,7 @@ state is a self-contained tree of values with no hidden aliases, so a snapshot i
 |---|---|---|
 | **read-only** (`view` vs `mut` parameter) | <span style="color:var(--green)">yes, checked</span> | a method that cannot change state can be served from any copy |
 | **purity** (empty `needs {}`) | <span style="color:var(--green)">yes, checked</span> | no hidden clock, randomness or I/O, so it is deterministic and replayable |
-| **plain-value state** (`@derive(Copy)`, `Portable`) | <span style="color:var(--green)">yes, checked</span> | snapshots are byte copies; state can cross threads and machines |
+| **plain-value state** (`@derive(Copy)`, `Portable`) | <span style="color:var(--green)">yes, checked</span> | snapshots are byte copies, and `Portable` values may cross threads |
 | **deterministic tests** (`Tasks.Deterministic`, `SimClock`, seeded property tests) | <span style="color:var(--green)">yes, for tests</span> | FoundationDB-style simulation testing of kernels |
 | **commutativity** of a merge | <span style="color:var(--yellow)">no: must be declared</span> | a `join` must be a reviewed lattice plus property tests |
 | **resumable continuations** | <span style="color:var(--red)">no</span> | continuations must be written out as explicit state machines |

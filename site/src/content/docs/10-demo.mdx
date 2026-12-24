@@ -85,12 +85,21 @@ Swap `elastic` for `plain` for the baseline. The knobs live in `demo/worker/wran
 weighted us-east .35, eu .30, us-west .15, asia .15, sa .05. Latency is measured at the client and includes the
 injected RTT. Machine: an M4 Pro shared with other agents' workloads (load average 5–27).
 
+<Callout kind="honest">
+  Read the <code>ok/s</code> column with care. The code review found that <code>bench.mjs</code> divides successes by
+  the <em>nominal</em> run length, not the time the run actually took, so whenever the load generator or host lags it
+  overstates throughput. That is why plain shows 236 ok/s at 600 offered, above its 200 ops/s cap. The 600/s rows are
+  limited by the local host (one workerd thread and the HTTP stack top out near 600 req/s) and are not a result for
+  either mode: elastic's “600 ok/s, 0% errors” there comes with a 2-second median.
+</Callout>
+
 <Figure kind="measured" title="Served requests versus offered load" source="demo/RESULTS.md">
   <DemoBenchChart which="ok" />
   <Fragment slot="caption">
-    Plain saturates exactly at its modelled 200 ops/s and sheds the rest as <code>overloaded</code>: 50% errors at 400,
-    61% at 600. Elastic served everything up to 600/s with 0% errors, where the local host (one workerd thread and the
-    HTTP stack, 550–675 req/s even for a trivial route) becomes the limit for both.
+    Plain saturates at its modelled 200 ops/s and sheds the rest as <code>overloaded</code>: 50% errors at 400.
+    Elastic served all 400/s with 0% errors, twice plain's capacity. The shaded 600/s rows are host-bound (a trivial
+    route measured 550–675 req/s on this machine), and the <code>ok/s</code> figure overstates throughput when the run
+    overruns its nominal length; plain's 236 at 600 is that artefact.
   </Fragment>
 </Figure>
 
@@ -99,7 +108,7 @@ injected RTT. Machine: an M4 Pro shared with other agents' workloads (load avera
   <Fragment slot="caption">
     Below capacity, plain is round-trip-bound: p50 about 100 ms, because most clients are far from us-east. Elastic
     serves reads, joins and buys in-region: p50 15–20 ms, which is 2 ms of RTT plus the virtual-CPU queue. At 600/s
-    both are queueing in front of the Worker. One elastic run at 200/s during a load spike showed a 19 s p50; it did
+    both are queueing in front of the Worker, about 2 s at the median. One elastic run at 200/s during a load spike showed a 19 s p50; it did
     not reproduce in three later runs.
   </Fragment>
 </Figure>
@@ -112,6 +121,21 @@ injected RTT. Machine: an M4 Pro shared with other agents' workloads (load avera
 | elastic | 400 | **400** | **0%** | 118 | 1,129 | 7 |
 
 <small>Excerpt of `demo/RESULTS.md`. Every run audited `oversold: 0`, `duplicateTickets: 0`, `conserved: true`.</small>
+
+The code review re-ran the benchmark on the same machine (load average 4–5) after its fixes, and got the same shape:
+
+| mode | offered/s | ok/s | errors | p50 ms | p99 ms |
+|---|---|---|---|---|---|
+| plain | 200 | 200 | 0% | 114 | 203 |
+| elastic | 200 | 200 | 0% | 15 | 62 |
+| plain | 400 | 200 | 50% | 338 | 427 |
+| elastic | 400 | 400 | 0% | 21 | 78 |
+
+<small>From `REVIEW.md` §B. Every run audited `oversold: 0` and `dup: 0`. Elastic's p99 at 400/s was 78 ms there against
+1,129 ms in the original run, which the review puts down to host noise. The review also judged plain mode a fair model
+of one Durable Object: both modes share the virtual CPU, cost per op, queue limit, latency matrix and shed cap. The two
+disclosed differences are that plain reads are strongly consistent, and that elastic capacity is N virtual CPUs on one
+real thread.</small>
 
 Handoffs seen locally paused exclusive ops for about 170 ms (us-east → eu), mostly one RTT for the catch-up message.
 

@@ -157,8 +157,9 @@ The simulation is just as clear about where elastic objects buy nothing:
 - **Low global rates:** at 200 req/s total no region reaches the spawn threshold (50 ops/s in the simulation,
   10 ops/s in the runtime). Lowering it to 2 ops/s gives every region 3 ms reads but costs 40× the cross-region
   bytes, from snapshot churn. Replicating a 64 KB object pays off at roughly ≥ 10 reads/s per region.
-- **Exclusive-heavy keys:** once exclusive ops pass about 30%, splitting by key beats elastic, and above
-  1 ÷ (exclusive logic cost) on one key nothing helps without changing the semantics.
+- **Exclusive-heavy keys:** in the Rust prototype, at 80% exclusive ops splitting by key (1.75×) beat the elastic
+  object (≤ 1.15×); at 30% elastic still won (about 2.7–3.0× against 1.77×). Above 1 ÷ (exclusive logic cost) on one
+  key nothing helps without changing the semantics.
 
 <Callout kind="honest">
   The simulation's CPU costs are invented. Real Durable Objects already coalesce storage writes behind their output

@@ -131,6 +131,15 @@ The runtime adds two refinements: gossip is **adaptive** (every 50 ms while busy
 idle, because empty RPCs dominate the bill), and staleness is **bounded**: a read older than `maxStalenessMs`
 (default 1,000 ms) first triggers a sync, waiting at most a quarter of the bound, and always reports its age.
 
+Delta gossip has one trap, and the code review found the runtime had fallen into it (`REVIEW.md` finding 2). The
+leader keeps a log of recent deltas and answers each copy with the entries newer than the version that copy last
+saw; if the copy is older than the log reaches, it must get a full snapshot instead. After the leader moved, the new
+leader's log started at the handoff, so a copy that had been idle and behind received an empty delta, advanced its
+version anyway, and never learned what the others had written before the move. In the review's test, four of five
+copies stayed at 757–799 of 800 joins for good. The leader now remembers the oldest version its log can answer from
+(`logFloor`) and sends a snapshot to any copy older than that. Lattices make replays harmless; they do not make
+*missing* messages harmless.
+
 ## Step 6: the CALM theorem
 
 Why does this work for counters and sets but not for "is there a ticket left?" The general answer is the
@@ -157,6 +166,7 @@ question into many small monotone ones. That trick is escrow, and it gets its ow
 
 <Callout kind="honest">
   Nothing in the runtime or the Blood compiler checks that a <code>join</code> is really commutative,
-  associative and idempotent. The runtime's property tests check it for the demo object (“merges converge on every
-  copy after quiescence”, across random seeds). A wrong join would silently break convergence.
+  associative and idempotent. The runtime's tests check it for the demo object (“merges converge on every copy
+  after quiescence”, and a randomized harness across seeds, including one that drops 3% of data-path messages). A
+  wrong join would silently break convergence.
 </Callout>

@@ -65,7 +65,7 @@ const rows: { name: string; shipped: string; cells: [V, string][] }[] = [
     ["yes", "Lattice state, delta gossip through the leader."],
     ["yes", "Fenced handoff toward exclusive demand (no crash safety)."],
     ["yes", "Policy spawns at ≥ 10 ops/s per origin region, retires after 5 s quiet."],
-    ["yes", "Token ranges per copy; memory only, failures untested."]] },
+    ["yes", "Token ranges per copy; memory only. Lost messages are tested in simulation, crashes are not."]] },
 ];
 const sym: Record<V, string> = { yes: "●", part: "◐", cfg: "◌", no: "·", unv: "?", na: "–" };
 const lbl: Record<V, string> = { yes: "yes", part: "partly", cfg: "configured, not demand-driven", no: "no", unv: "unverified", na: "not applicable" };

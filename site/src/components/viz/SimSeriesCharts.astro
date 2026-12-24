@@ -32,7 +32,7 @@ const cont = data.cont as Record<string, [number, number][]>;
 )}
 {which === "shift" && (
   <LineChart
-    x={{ domain: [0, 30], ticks: [0, 5, 10, 15, 20, 25, 30], label: "time (s)", format: (v) => `${v}` }}
+    x={{ domain: [0, 40], ticks: [0, 5, 10, 15, 20, 25, 30, 35, 40], label: "time (s)", format: (v) => `${v}` }}
     y={{ log: true, domain: [1.5, 400], ticks: [2, 10, 50, 100, 300], label: "hot-key p99, EU clients (ms)", format: (v) => `${v}` }}
     series={["A", "C"].map((s) => ({ name: NAME[s], color: COL[s], points: shift[s].eu_p99 }))}
     bands={[{ x0: 10, x1: 15, label: "load shifts US → EU" }]}

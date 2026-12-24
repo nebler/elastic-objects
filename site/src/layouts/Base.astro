@@ -55,6 +55,17 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
         else onceVisible(c, () => c.classList.add("in"), 0.3);
       });
 
+      // On phones a wide diagram scaled to the screen has unreadable text. Give each wide figure SVG its own
+      // horizontal scroller (styled in global.css) so it keeps a legible minimum width; controls stay put.
+      document.querySelectorAll<SVGSVGElement>("figure svg.viz").forEach((svg) => {
+        const w = svg.viewBox?.baseVal?.width ?? 0;
+        if (w < 600 || svg.parentElement?.classList.contains("viz-scroll")) return;
+        const wrap = document.createElement("div");
+        wrap.className = "viz-scroll";
+        svg.replaceWith(wrap);
+        wrap.appendChild(svg);
+      });
+
       // Pagefind search, loaded on first use.
       const dlg = document.querySelector<HTMLDialogElement>(".search-dialog")!;
       const base = import.meta.env.BASE_URL.replace(/\/$/, "");

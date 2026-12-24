@@ -1,0 +1,142 @@
+---
+/**
+ * Escrow's relatives, from research/landscape.md: where the pieces of one
+ * scarce quantity live and who rebalances them.
+ */
+const opts = [
+  {
+    id: "shopify",
+    name: "Shopify pool",
+    rows: [
+      ["pieces", "up to 1,000 unit rows per item and location"],
+      ["where they live", "one MySQL database"],
+      ["spending", "a transaction claims unlocked rows with SKIP LOCKED and moves them into reservations"],
+      ["rebalancing", "a ledger replenishes the pool; an empty pool can force serialized inline replenishment"],
+      ["status", "production, peak 2025 traffic"],
+    ],
+  },
+  {
+    id: "mrv",
+    name: "Multi-Record Values",
+    rows: [
+      ["pieces", "one quantity split into many database records"],
+      ["where they live", "one database"],
+      ["spending", "start at a random record, visit others if that one is short"],
+      ["rebalancing", "a controller adds or removes records by abort rate; a second process balances values"],
+      ["status", "open-source research implementations"],
+    ],
+  },
+  {
+    id: "antidote",
+    name: "Bounded counter",
+    rows: [
+      ["pieces", "rights: each site holds a share of the distance to the lower bound"],
+      ["where they live", "configured geo-replicated sites (AntidoteDB; Balegas et al.)"],
+      ["spending", "spend local rights, or fail and ask for more"],
+      ["rebalancing", "a shortfall is queued and rights are requested from other sites; a transfer can itself fail"],
+      ["status", "open-source code, production use unverified"],
+    ],
+  },
+  {
+    id: "runtime",
+    name: "This runtime's escrow",
+    rows: [
+      ["pieces", "ranges of ticket numbers, [lo, hi)"],
+      ["where they live", "regional copies that the policy spawns and retires by demand, banked at a movable leader"],
+      ["spending", "take a number from the local share, no messages"],
+      ["rebalancing", "borrow at low water, leader grants ≤ half the pool, reclaims when empty, numbered returns"],
+      ["status", "research prototype, memory only, local only"],
+    ],
+  },
+];
+---
+<div class="ps" data-pools>
+  <div class="seg" role="group" aria-label="System">
+    {opts.map((o, i) => <button type="button" data-p={o.id} aria-pressed={i === 0 ? "true" : "false"}>{o.name}</button>)}
+  </div>
+  <svg class="viz" viewBox="0 0 860 170" aria-hidden="true">
+    <!-- Shopify: one database, many unit rows -->
+    <g data-g="shopify">
+      <ellipse cx="300" cy="30" rx="120" ry="14" fill="#1a2233" stroke="#c69c6d" />
+      <path d="M 180 30 V 140 A 120 14 0 0 0 420 140 V 30" fill="#131a28" stroke="#c69c6d" />
+      {Array.from({ length: 40 }, (_, i) => (
+        <rect x={196 + (i % 10) * 21} y={52 + Math.floor(i / 10) * 20} width="16" height="12" rx="2" fill={i % 7 === 3 || i % 5 === 1 ? "#34405a" : "#c69c6d"} opacity={i % 7 === 3 || i % 5 === 1 ? 1 : 0.8} />
+      ))}
+      <text x="300" y="164" text-anchor="middle" font-size="11" class="t-dim">MySQL: unit rows (grey = locked by a checkout)</text>
+      <path d="M 470 90 H 430" stroke="#83c167" stroke-width="1.6" />
+      <text x="480" y="86" font-size="11" fill="#83c167">ledger refills the pool</text>
+      <text x="480" y="104" font-size="11" class="t-dim">every buyer, worldwide, talks to this one database</text>
+    </g>
+    <!-- MRV: one database, a few partial records -->
+    <g data-g="mrv">
+      <ellipse cx="300" cy="30" rx="120" ry="14" fill="#1a2233" stroke="#c69c6d" />
+      <path d="M 180 30 V 140 A 120 14 0 0 0 420 140 V 30" fill="#131a28" stroke="#c69c6d" />
+      {[38, 12, 25, 31, 6].map((v, i) => (
+        <g>
+          <rect x={200 + i * 42} y={130 - v * 1.8} width="30" height={v * 1.8} rx="3" fill="#c69c6d" opacity="0.85" />
+          <text x={215 + i * 42} y={124 - v * 1.8} text-anchor="middle" font-size="10" class="t-mono" fill="#dfe3ea">{v}</text>
+        </g>
+      ))}
+      <text x="300" y="164" text-anchor="middle" font-size="11" class="t-dim">stock = 112, kept as 5 records that sum to it</text>
+      <text x="460" y="70" font-size="11" fill="#83c167">controller: more records when debits conflict</text>
+      <text x="460" y="90" font-size="11" fill="#83c167">balancer: evens out the values</text>
+    </g>
+    <!-- Bounded counter: configured sites with rights -->
+    <g data-g="antidote">
+      {[[160, 70, 30], [330, 50, 22], [500, 80, 18]].map(([x, y, r]) => (
+        <g>
+          <circle cx={x} cy={y} r="34" fill="#131a28" stroke="#a48fd1" />
+          <text x={x} y={y - 4} text-anchor="middle" font-size="10" class="t-dim">site</text>
+          <text x={x} y={y + 12} text-anchor="middle" font-size="13" class="t-mono" fill="#c69c6d">{r} rights</text>
+        </g>
+      ))}
+      <path d="M 466 76 C 430 50, 400 46, 366 50" fill="none" stroke="#e8c468" stroke-dasharray="4 3" stroke-width="1.4" />
+      <text x="412" y="38" text-anchor="middle" font-size="10" fill="#e8c468">please transfer 10</text>
+      <text x="330" y="140" text-anchor="middle" font-size="11" class="t-dim">the set of sites is configured; rights move between them on request</text>
+    </g>
+    <!-- This runtime: regional copies spawned by demand, banked at the leader -->
+    <g data-g="runtime">
+      <rect x="318" y="66" width="28" height="28" transform="rotate(45 332 80)" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
+      <text x="332" y="122" text-anchor="middle" font-size="10" fill="#c69c6d">leader: pool 812</text>
+      {[[150, 40, "eu", "37"], [520, 40, "asia", "12"], [150, 130, "us-west", "9"], [520, 130, "sa", "+ spawning"]].map(([x, y, n, s]) => (
+        <g>
+          <circle cx={x} cy={y} r="22" fill="#131a28" stroke="#58c4dd" stroke-dasharray={n === "sa" ? "3 3" : "0"} />
+          <text x={x} y={Number(y) + 4} text-anchor="middle" font-size="10" fill="#58c4dd">{n}</text>
+          <text x={Number(x) + (Number(x) < 332 ? -30 : 30)} y={Number(y) + 4} text-anchor={Number(x) < 332 ? "end" : "start"} font-size="11" class="t-mono" fill="#c69c6d">{s}</text>
+          <line x1={x} y1={y} x2="332" y2="80" stroke="#34405a" stroke-dasharray="2 4" />
+        </g>
+      ))}
+      <text x="700" y="70" font-size="11" fill="#83c167">copies appear where</text>
+      <text x="700" y="86" font-size="11" fill="#83c167">buyers are, and retire</text>
+      <text x="700" y="102" font-size="11" fill="#83c167">when they leave</text>
+    </g>
+  </svg>
+  {opts.map((o, i) => (
+    <dl class="facts" data-t={o.id} hidden={i !== 0}>
+      {o.rows.map(([k, v]) => (<><dt>{k}</dt><dd>{v}</dd></>))}
+    </dl>
+  ))}
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-pools]", (root) => {
+    const show = (id: string) => {
+      root.querySelectorAll<SVGGElement>("[data-g]").forEach((g) => g.classList.toggle("on", g.dataset.g === id));
+      root.querySelectorAll<HTMLElement>("[data-t]").forEach((d) => (d.hidden = d.dataset.t !== id));
+      root.querySelectorAll("[data-p]").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.p === id)));
+    };
+    root.querySelectorAll<HTMLButtonElement>("[data-p]").forEach((b) => b.addEventListener("click", () => show(b.dataset.p!)));
+    show("shopify");
+  });
+</script>
+<style>
+  .ps .seg { flex-wrap: wrap; border-radius: 14px; }
+  .ps svg { margin-top: 0.8em; }
+  .ps [data-g] { opacity: 0; transition: opacity var(--slow) var(--ease); }
+  .ps [data-g].on { opacity: 1; }
+  .facts { display: grid; grid-template-columns: 9.5em 1fr; gap: 0.35em 1em; margin: 0.8em 0 0; font-family: var(--sans); font-size: 0.8rem; }
+  .facts[hidden] { display: none; }
+  .facts dt { color: var(--dim); }
+  .facts dd { margin: 0; color: var(--text-2); }
+  @media (max-width: 560px) { .facts { grid-template-columns: 1fr; } .facts dd { margin-bottom: 0.4em; } }
+</style>

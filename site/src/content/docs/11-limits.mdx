@@ -22,8 +22,8 @@ splitting by key gave 1.75×.
   <Fragment slot="caption">
     Elastic's best result at any N, against splitting by key into 8 actors, and the Amdahl cap at N = 8. Key-split is
     capped near 1.78× here because the hot key alone takes 50% of ops; with uniform keys it scaled almost linearly and
-    beat elastic on every mix. The simulation agrees: splitting by key beats elastic once exclusive ops reach about 30%.
-    The best runtime would probably combine both: split by key footprint, then replicate within a hot shard.
+    beat elastic on every mix. (The simulation's static shards are a different thing: they lock every shard for a
+    global invariant, so they lose to a single object once exclusive ops reach 5%.) The best runtime would probably combine both: split by key footprint, then replicate within a hot shard.
   </Fragment>
 </Figure>
 
@@ -50,13 +50,52 @@ of <var>N</var>. On a loaded machine one of <var>N</var> is often descheduled.
 The simulation shows the same effect at WAN scale: with the elastic object, the p99 of a region equals one round trip
 to the leader, because of the 5% of ops that are exclusive. The TypeScript runtime uses a different contract (the
 leader decides on state that may lack recent merges, as in the simulation), which avoids the fence but means an
-exclusive op may not see the latest merges. Only for commutative merges is that harmless.
+exclusive op may not see the latest merges or escrow sales. That is why the runtime's “linearizable” has to be read as
+*linearizable among exclusive ops* (`REVIEW.md` finding 10): `addTickets` is fine, but an exclusive op that decides on
+the number sold decides on a lagging count.
 
-## 3. Failures and partitions: untested
+## 3. What the code review found
+
+After the site's first draft, a code review (`REVIEW.md`) added fault injection to the runtime's simulator: it can
+drop a request before the callee sees it, or drop the reply after the callee has run, and the caller cannot tell
+which. It then wrote adversarial tests. Every "fixed" row below has a test that fails on the old code and passes now.
+All 25 tests pass (15 original, 10 new); the randomized harness passes on 150 seeds, and a lossy harness with 3% of
+data-path messages dropped passes on 80.
+
+| # | finding | status |
+|---|---|---|
+| 1 | a lost gossip reply put returned tokens in two places, so the same ticket sold twice ([Escrow](../escrow/#when-a-reply-is-lost)) | fixed: numbered, acknowledged returns |
+| 2 | merges stopped converging after a handoff with an empty log tail ([Merging](../merging/#how-stale-is-a-copy)) | fixed: `logFloor`, snapshot for older copies |
+| 3 | a reset during a handoff left a live leader in the dead epoch, still selling ([Leader](../leader-and-migration/#when-a-handoff-message-is-lost)) | fixed: the handoff aborts |
+| 4 | the router re-ran non-idempotent ops after an ambiguous failure: a lost `addTickets` reply minted twice | fixed: only reads are re-run |
+| 5 | a lost `activate` wedged the object for ever | fixed: idempotent, retried with the gate closed |
+| 6 | a log trimmed during the pre-copy lost 2,000 acknowledged sales (latent) | fixed: ship the whole state |
+| 7 | a retiring copy's final gossip was sent once | fixed: retried |
+| 9 | control-plane messages (`setTopology`, `init`, `retire`, `prepare`) are never retried | **open** |
+| 10 | "exclusive is linearizable" holds only among exclusive ops | **open** (documented here) |
+| 11 | `audit()` conservation is not an atomic snapshot | **open** |
+
+<small>Finding 8 was two small robustness fixes; finding 12 is the durability caveat in section 5. The full report is
+`REVIEW.md` in the repository.</small>
+
+The open ones, in plain words:
+
+- **Control messages are sent once.** If `setTopology` is lost, routers keep calling the sealed leader (one extra hop)
+  until the next publish. If a reset's `retire` is lost, the old epoch keeps running, and a router with a cached
+  topology can still sell there for up to the 200 ms cache lifetime. If the new leader's `init` is lost, the reset
+  fails and the object is down until another reset. With every message lossy, the review saw liveness break and the
+  safety checks hold. The real fix is a durable outbox with retries, which is bigger than a patch.
+- **Exclusive ops see a lagging view** of anything that copies write, as explained in section 2.
+- **`audit()` can over-count.** It reads each copy's share and then the pool, and a token can move between the two
+  reads. A lossy run summed to 428 against 422 minted with no real duplicate. The tests that need an exact answer
+  check token numbers on the nodes instead.
+
+## 4. Crashes and partitions: untested
 
 <Callout kind="honest">
-  <p>None of the prototypes model or test crashes or partitions. The runtime's tests cover message reordering, latency,
-  concurrent operations and leader moves with ops in flight. They do not cover:</p>
+  <p>None of the prototypes model or test crashes or partitions. The runtime's tests now cover lost requests and lost
+  replies, message reordering, latency, concurrent operations and leader moves with ops in flight. They do not
+  cover:</p>
   <ul>
     <li>a copy crashing (its unsent deltas and its escrow share are lost);</li>
     <li>the leader crashing, especially mid-handoff (the fence does not survive a restart);</li>
@@ -67,19 +106,20 @@ exclusive op may not see the latest merges. Only for commutative merges is that 
   latency); a real system must accept that loss window or replicate the delta within the region first (about 2 ms).</p>
 </Callout>
 
-## 4. Memory-only state
+## 5. Memory-only state
 
 <Figure kind="illustrative" title="What an eviction costs today">
   <Eviction />
 </Figure>
 
-## 5. Smaller open problems
+## 6. Smaller open problems
 
 - **Staleness is best effort.** The bound is measured on one clock, which is exact locally. Across machines it needs a
   frontier-based scheme (`research/implementation.md` §3), and read-your-writes needs a minimum version token.
 - **Gossip is a star** through the leader. Fine for a handful of copies, a bottleneck with many.
-- **Client retries are not deduplicated.** Merges are idempotent by construction, borrows carry ids, but a client
-  retrying a `buy` could buy twice.
+- **Client retries are not deduplicated.** Merges are idempotent by construction, and borrows and token returns
+  carry ids. The router itself no longer re-runs a `buy`, `join` or exclusive op whose RPC threw: it reports the error,
+  because the op may have run. But a *client* that retries a `buy` after an error could buy twice.
 - **Closing a sale** must revoke every share and wait for every copy, including transfers in flight. Not built.
 - **Commutativity is unchecked.** A wrong `join` silently breaks convergence. Only property tests stand guard.
 - **Policy pitfalls.** Leader-move guards (25% gain, 5 s cooldown) were never stress-tested against oscillating load.
@@ -88,14 +128,15 @@ exclusive op may not see the latest merges. Only for commutative merges is that 
   were not charged. Spawning assumed a warm Wasm start.
 - **Continuations are manual.** Blood has no resumable handlers; multi-step requests must be written as explicit steps.
 
-## 6. What the evidence is, and is not
+## 7. What the evidence is, and is not
 
 | claim | evidence | strength |
 |---|---|---|
 | ~7.8× on one machine at ≤ 10% exclusive, 0 mismatches | Rust prototype, threads, loaded machine | measured, one box |
 | ceiling ≈ 1,000 ÷ <var>x</var>, 12k vs 4k ops/s at 80/15/5 | Python discrete-event simulation | model with invented costs |
 | 2× plain's capacity with 0 errors, oversold 0 | TypeScript runtime on local workerd | measured, one thread, injected latency |
-| never oversells; linearizable across 5 moves | deterministic simulator + workerd tests, 20–150 seeds | tested, no failures injected |
+| never oversells; linearizable across 5 moves (among exclusive ops) | deterministic simulator + workerd tests, 20–150 seeds | tested, no crashes injected |
+| no duplicate, oversell or lost acknowledged sale with lost messages | lossy simulator harness, 3% of data-path messages dropped, 80 seeds | tested in simulation; control messages still unretried |
 | works across real regions | — | **not done** |
 
 The next steps the project set itself: add `merge` / `exclusive` annotations and a `Lattice` trait to Blood and generate

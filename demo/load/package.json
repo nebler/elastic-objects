@@ -1,0 +1,10 @@
+{
+  "name": "flash-sale-load",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mock": "bun run mock-server.ts",
+    "control": "bun run control-server.ts",
+    "load": "bun run cli.ts"
+  }
+}

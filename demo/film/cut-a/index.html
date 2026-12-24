@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Elastic Objects, cut A</title>
+<style>body{margin:0;background:#0a0e17;display:grid;place-content:center;height:100vh}canvas{width:min(100vw,calc((100vh - 44px)*16/9));display:block}
+div{display:flex;gap:12px;padding:10px;color:#8891a5;font:14px ui-monospace,monospace;align-items:center}input{flex:1;accent-color:#58c4dd}button{background:none;color:inherit;border:1px solid #34405a;border-radius:4px;padding:3px 12px;font:inherit}</style>
+<canvas></canvas><div><button>Pause</button><input type="range" min="0" step="0.01"><span></span></div>
+<script type="module">
+import { createFilm, DURATION } from "./film.js";
+const get = (f) => fetch(f).then((r) => r.json());
+const [trace, land] = await Promise.all([get("trace.json"), get("land.json")]);
+const canvas = document.querySelector("canvas"), film = createFilm(canvas, { trace, land });
+if (!location.hash.startsWith("#render")) {
+  const [b, i, s] = ["button", "input", "span"].map((q) => document.querySelector(q)); i.max = DURATION;
+  let on = true, t = +location.hash.slice(1) || 0, last = performance.now();
+  b.onclick = () => (b.textContent = (on = !on) ? "Pause" : "Play"); i.oninput = () => { t = +i.value; };
+  onkeydown = (e) => { if (e.key === " ") { e.preventDefault(); b.click(); } if (e.key === "ArrowRight") t += 0.5; if (e.key === "ArrowLeft") t -= 0.5; };
+  const tick = (now) => { if (on) t = (t + (now - last) / 1000) % DURATION; last = now; film.render(t); if (document.activeElement !== i || on) i.value = t; s.textContent = t.toFixed(2); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+window.frame = async (t, type = "image/jpeg", q = 0.96) => { film.render(t); const b = await new Promise((r) => canvas.toBlob(r, type, q)); const u = new Uint8Array(await b.arrayBuffer()); let s = ""; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode(...u.subarray(k, k + 32768)); return btoa(s); };
+window.ready = true;
+</script>

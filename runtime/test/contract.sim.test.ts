@@ -147,13 +147,44 @@ describe("sentences", () => {
       expect((await sales.admin("s").audit())!.state.sales.value()).toHaveLength(1); // it ran again, for the new object
     }));
 
-  it("after destroy, a router that has not heard may still be answered for a moment", () =>
+  it("once destroy has returned, nobody is answered any more, not even through an old route", () =>
     pinned(async (w, sales) => {
-      const other = client(w, w.router()).get("s", { region: "eu" });
-      await other.stock();
-      await sales.destroy("s");
-      await other.join({ userId: "late" }); // answered by a copy that has not heard either
+      const calls: { sent: number; ok: boolean; at: number; code?: string }[] = [];
+      let stop = false;
+      // Routers that keep their old routes, in every region, through the whole destroy.
+      const users = ["eu", "asia", "us-east", "eu", "asia"].map(async (region, i) => {
+        const s = client(w, w.router()).get("s", { region });
+        for (let k = 0; !stop; k++) {
+          const sent = w.clock.now();
+          const ok = (code?: string) => calls.push({ sent, ok: !code, at: w.clock.now(), code });
+          await (k % 3 === 0 ? s.stock() : k % 3 === 1 ? s.join({ userId: "u" }) : s.buy({ userId: "u" }, i > 2 ? { key: `${i}-${k}`, first: true } : {})).then(() => ok(), (e) => ok(e.code));
+          await w.clock.sleep(5);
+        }
+      });
+      await w.clock.sleep(200);
+      expect(await sales.destroy("s")).toEqual({ destroyed: true, silent: [] });
+      const done = w.clock.now();
+      await w.clock.sleep(3000);
+      stop = true;
+      await Promise.all(users);
+      expect(calls.filter((c) => c.ok).length).toBeGreaterThan(20);
+      const after = calls.filter((c) => c.sent >= done);
+      expect(after.length).toBeGreaterThan(20);
+      expect(new Set(after.map((c) => c.code))).toEqual(new Set(["not_found"]));
+    }));
+
+  it("destroy names the copies that it could not reach, and they stop once they can be", () =>
+    pinned(async (w, sales) => {
+      const eu = [...w.nodes.keys()].find((n) => n.includes("/copy/eu/"))!;
+      const old = client(w, w.router()).get("s", { region: "eu" });
+      await old.stock();
+      const inner = w.net.call.bind(w.net) as any;
+      let cut = true; // eu is cut off from the other nodes, but not from its users
+      (w.net as any).call = (f: string, t: string, m: string, a: unknown) => (cut && m !== "op" && (t === eu || f === "eu") ? Promise.reject(new Error("cut")) : inner(f, t, m, a));
+      expect(await sales.destroy("s")).toEqual({ destroyed: true, silent: [eu] });
+      await old.join({ userId: "lost" });
+      cut = false;
       await w.clock.sleep(2000);
-      await expect(other.join({ userId: "later" })).rejects.toMatchObject({ code: "not_found", ran: "no" });
-    }, { idleGossipMs: 1000 }));
+      await expect(old.join({ userId: "later" })).rejects.toMatchObject({ code: "not_found", ran: "no" });
+    }));
 });

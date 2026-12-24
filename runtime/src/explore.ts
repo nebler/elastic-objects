@@ -11,13 +11,14 @@
  * It finds counterexamples. Finding none proves nothing: use small pools of
  * arguments, so that calls meet (the same user, the same task).
  */
-import { isDeepStrictEqual } from "node:util";
+import { inspect, isDeepStrictEqual } from "node:util";
 import { type Rand, seeded } from "./core/clock.js";
 import { firstState } from "./core/create.js";
 import { type Elastic, type Method, type Methods, settled } from "./core/elastic.js";
 import { type Range, Till, Tokens } from "./core/escrow.js";
 import type { Kind, Shape, View } from "./core/fields.js";
 import { detach } from "./core/guard.js";
+import { encode } from "./core/journal.js";
 import { clone } from "./core/node.js";
 import { Schema } from "./core/schema.js";
 import { simulate } from "./simulate.js";
@@ -70,12 +71,15 @@ export interface Exploration {
   report: string;
 }
 
+/** For people: `inspect` can print whatever state can hold. */
+const show = (v: unknown) => inspect(v, { depth: 6, breakLength: Infinity });
+
 /** The plain content of a settled view, with orders that mean nothing taken out. */
 export function contents(def: Elastic, s: any): Record<string, unknown> {
   const value = (kind: string, h: any): unknown => {
     if (kind.startsWith("each(")) return new Map([...h.entries()].map(([k, x]: any) => [k, value(kind.slice(5, -1), x)]));
     if (kind === "table") return new Map(h.entries());
-    if (kind === "log") return h.value().map((x: unknown) => JSON.stringify(x) ?? "undefined").sort();
+    if (kind === "log") return h.value().map((x: unknown) => encode(x)).sort();
     return h.value();
   };
   return detach(Object.fromEntries(Object.entries(def.state as Record<string, Kind>).map(([f, k]) => [f, value(k.kind, s[f])])), false);
@@ -275,9 +279,9 @@ export async function explore<S extends Shape, P, M extends Methods>(def: Elasti
     }
   }
 
-  const show = (f: Finding) =>
-    [`${f.methods.join(" + ")}: ${f.why}`, ...f.calls.map((c) => `  ${c.at}: ${c.method}(${JSON.stringify(c.args)}) -> ${JSON.stringify(c.answer)}`)].join("\n");
-  return { ok: failures.length === 0, failures, notes, needKey: [...needKey], report: failures.map(show).join("\n\n") };
+  const describe = (f: Finding) =>
+    [`${f.methods.join(" + ")}: ${f.why}`, ...f.calls.map((c) => `  ${c.at}: ${c.method}(${show(c.args)}) -> ${show(c.answer)}`)].join("\n");
+  return { ok: failures.length === 0, failures, notes, needKey: [...needKey], report: failures.map(describe).join("\n\n") };
 }
 
 /** One random run on the simulator. Returns a finding if the settled state breaks the rule. */

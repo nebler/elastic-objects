@@ -8,3 +8,5 @@ dist/
 .wrangler/
 .DS_Store
 experiments/elastic-prototype/blood/elastic-blood
+reviews/round2-astra/base.*/
+reviews/round2-astra/*.log

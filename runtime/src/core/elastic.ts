@@ -32,33 +32,43 @@ export interface Method<C extends OpClass, A, R> {
   readonly [signature]: (args: A) => R;
 }
 
-/** An async method would lose its atomicity, so a returned promise is a type error. */
-type Sync<R> = R extends PromiseLike<unknown> ? never : R;
+type Fn = (...args: any[]) => unknown;
+type Data = readonly unknown[] | ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> | Date | Uint8Array | null | undefined;
+type IsAny<T> = 0 extends 1 & T ? true : false;
+/** Is a property of `T` a function, i.e. is `T` a handle, an iterator or the like? */
+type IsHandle<T> = T extends Data ? false : T extends object ? (true extends { [K in keyof T]-?: IsAny<T[K]> extends true ? false : T[K] extends Fn ? true : false }[keyof T] ? true : false) : false;
+type HoldsHandle<T> = T extends Data ? false : T extends object ? (true extends { [K in keyof T]-?: IsAny<T[K]> extends true ? false : IsHandle<T[K]> }[keyof T] ? true : false) : false;
+/**
+ * What a method may return. Not a promise: an async method would lose its
+ * atomicity. Not a function, a handle or what `take` returned: these live only
+ * while the method runs. (`s.votes` or `s.votes.peek` for `s.votes.peek()`.)
+ */
+type Result<R> = IsAny<R> extends true ? R : R extends PromiseLike<unknown> | Fn ? never : true extends IsHandle<R> | HoldsHandle<R> ? never : R;
 
 export interface Classes<S extends Shape> {
   /** Runs on the nearest copy and changes nothing. */
-  read<A, R>(fn: (s: View<S, "read">, args: A, ctx: ReadCtx) => Sync<R>): Method<"read", A, R>;
+  read<A, R>(fn: (s: View<S, "read">, args: A, ctx: ReadCtx) => Result<R>): Method<"read", A, R>;
   /**
    * Runs on the nearest copy. Its writes commute because the handles offer
    * nothing else. May run again from the start if a `take` had to look
    * elsewhere, so it must have no side effects.
    */
-  merge<A, R>(fn: (s: View<S, "merge">, args: A, ctx: Ctx) => Sync<R>): Method<"merge", A, R>;
+  merge<A, R>(fn: (s: View<S, "merge">, args: A, ctx: Ctx) => Result<R>): Method<"merge", A, R>;
   /** Runs on the leader, one at a time. */
   exclusive: {
-    <A, R>(fn: (s: View<S, "exclusive">, args: A, ctx: Ctx) => Sync<R>): Method<"exclusive", A, R>;
+    <A, R>(fn: (s: View<S, "exclusive">, args: A, ctx: Ctx) => Result<R>): Method<"exclusive", A, R>;
     /**
      * `key` names a string argument. Two exclusive calls are ordered unless
      * both have a key and the keys differ. Today one leader orders them all;
      * code that relies on more than the promise may break later.
      */
-    <K extends string, A extends Record<K, string>, R>(opts: { key: K }, fn: (s: View<S, "exclusive">, args: A, ctx: Ctx) => Sync<R>): Method<"exclusive", A, R>;
+    <K extends string, A extends Record<K, string>, R>(opts: { key: K }, fn: (s: View<S, "exclusive">, args: A, ctx: Ctx) => Result<R>): Method<"exclusive", A, R>;
     /**
      * Sees every write acknowledged before the call began, so `value()` works
      * on every field. Costs a round trip to the farthest copy, and does not
      * run if a copy cannot be reached. Writes accepted while it runs are not in it.
      */
-    <A, R>(opts: { sees: "acknowledged" }, fn: (s: View<S, "exact">, args: A, ctx: Ctx) => Sync<R>): Method<"exclusive", A, R>;
+    <A, R>(opts: { sees: "acknowledged" }, fn: (s: View<S, "exact">, args: A, ctx: Ctx) => Result<R>): Method<"exclusive", A, R>;
   };
 }
 
@@ -83,8 +93,17 @@ export interface ElasticSpec<S extends Shape, P, M extends Methods> {
    * upgraded. Adding a field or a method does not need it.
    */
   version?: number;
-  /** New field name -> its name before `version` was raised. The kind must be the same. Not for a `quantity`. */
-  renamed?: { readonly [K in keyof S]?: string };
+  /**
+   * New field name -> its name before `version` was raised; if it had several,
+   * all of them, because a deploy may skip a version. The kind must be the
+   * same. Not for a `quantity`.
+   */
+  renamed?: { readonly [K in keyof S]?: string | readonly string[] };
+  /**
+   * Fields that older versions had. Their content is dropped. Without this,
+   * state that holds such a field is refused. Do not use the names again.
+   */
+  removed?: readonly string[];
   state: S;
   /** Runs once in the life of an object, before any other call. */
   create: (s: View<S, "exclusive">, params: P) => void;
@@ -100,6 +119,8 @@ interface Def {
   sees?: "acknowledged";
 }
 
+const isAsync = (f: unknown) => Object.prototype.toString.call(f) === "[object AsyncFunction]";
+
 /** Field and method names end up as keys of plain objects, and stubs must not look like promises. */
 function checkName(what: string, name: string) {
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || name in {} || name === "then") throw new Error(`${what}: "${name}" cannot be used as a name`);
@@ -108,6 +129,7 @@ function checkName(what: string, name: string) {
 const method = (cls: OpClass, a: any, b?: any): any => {
   const [opts, fn] = typeof a === "function" ? [{}, a] : [a, b];
   if (typeof fn !== "function") throw new Error(`${cls}() needs a function`);
+  if (isAsync(fn)) throw new Error(`${cls}() needs a synchronous function: an await would break the method's atomicity`);
   if (opts.sees !== undefined && opts.sees !== "acknowledged") throw new Error(`sees: ${JSON.stringify(opts.sees)} is not supported; only "acknowledged" is`);
   return { class: cls, fn, key: opts.key, sees: opts.sees } satisfies Def;
 };
@@ -127,10 +149,18 @@ export function defineElastic<S extends Shape, P, M extends Methods>(spec: Elast
     checkName(`${name}.state`, f);
     if (typeof fields[f]?.open !== "function") throw new Error(`${name}.state.${f} is not a field: use quantity(), counter(), register(), ...`);
   }
-  const renamed = (spec.renamed ?? {}) as Record<string, string>;
-  for (const [f, old] of Object.entries(renamed)) {
-    if (!fields[f]) throw new Error(`${name}: renamed.${f} is not a field`);
-    if (Object.hasOwn(fields, old)) throw new Error(`${name}: ${f} was ${old}, but ${old} is still a field`);
+  if (typeof spec.create !== "function" || isAsync(spec.create)) throw new Error(`${name}.create must be a synchronous function`);
+  const removed = spec.removed ?? [];
+  if (removed.length && (version ?? 1) < 2) throw new Error(`${name}: raise version when you remove a field`);
+  for (const f of removed) if (Object.hasOwn(fields, f)) throw new Error(`${name}: ${f} is in removed, but it is still a field; a new field needs a new name`);
+  const renamed = Object.fromEntries(Object.entries(spec.renamed ?? {}).map(([f, was]) => [f, [was as string | string[]].flat()]));
+  const sources = Object.values(renamed).flat();
+  for (const old of sources) {
+    if (sources.filter((x) => x === old).length > 1 || removed.includes(old)) throw new Error(`${name}: ${old} can become one field only`);
+  }
+  for (const [f, was] of Object.entries(renamed)) {
+    if (!Object.hasOwn(fields, f)) throw new Error(`${name}: renamed.${f} is not a field`);
+    for (const old of was) if (Object.hasOwn(fields, old)) throw new Error(`${name}: ${f} was ${old}, but ${old} is still a field`);
     if (fields[f]!.kind === "quantity") throw new Error(`${name}: ${f} is a quantity and cannot be renamed, because copies hold units under its name`);
     if ((version ?? 1) < 2) throw new Error(`${name}: raise version when you rename a field`);
   }
@@ -160,18 +190,23 @@ export function defineElastic<S extends Shape, P, M extends Methods>(spec: Elast
     version,
     kinds: Object.fromEntries(names.map((f) => [f, fields[f]!.kind])),
     renamed,
+    removed,
     state: empty,
     join(into: any, from: any) {
       for (const f of names) if (from[f] !== undefined) into[f] = fields[f]!.join(into[f], from[f]);
       return into;
     },
+    compact(state: any, finished) {
+      const tally = { entries: 0, removed: 0 };
+      const out = Object.fromEntries(names.map((f) => [f, fields[f]!.compact ? fields[f]!.compact!(state[f], finished, tally) : state[f]]));
+      return { state: out, ...tally };
+    },
     // Runs on partial deltas too. Fields that are no longer declared are dropped.
     migrate: (old: any) => {
       const out: any = {};
       for (const f of names) {
-        const was = Object.hasOwn(renamed, f) ? old[renamed[f]!] : undefined;
-        const now = old[f];
-        if (was !== undefined || now !== undefined) out[f] = was === undefined ? now : now === undefined ? was : fields[f]!.join(fields[f]!.join(fields[f]!.empty(), was), now);
+        const parts = [...(Object.hasOwn(renamed, f) ? renamed[f]! : []), f].map((n) => old[n]).filter((x) => x !== undefined);
+        if (parts.length) out[f] = parts.length === 1 ? parts[0] : parts.reduce((a, b) => fields[f]!.join(a, b), fields[f]!.empty());
       }
       return out;
     },

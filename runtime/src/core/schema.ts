@@ -84,9 +84,14 @@ export class Schema {
     const clash = this.clash(from);
     if (clash) return clash;
     if (from.v > this.sig.v) return `state version ${from.v}, this node has ${this.sig.v}`;
-    // A higher version may drop or rename fields: `migrate` says where their content went.
-    if (from.v < this.sig.v && this.def.migrate) return null;
     const lost = this.lost(x, from);
+    if (from.v < this.sig.v && this.def.migrate) {
+      // A higher version may drop or rename fields: `migrate` says where their
+      // content went. A typed definition lists them, so nothing is dropped by
+      // surprise, e.g. because a deploy skipped the version that renamed it.
+      const gone = this.def.removed ? lost.filter((f) => !this.def.removed!.includes(f) && !Object.values(this.def.renamed ?? {}).some((was) => was.includes(f))) : [];
+      return gone.length ? `state field ${gone.join(", ")} of version ${from.v} is neither in \`renamed\` nor in \`removed\`` : null;
+    }
     return lost.length ? `unknown state field ${lost.join(", ")}` : null;
   }
 
@@ -95,8 +100,7 @@ export class Schema {
     const mine = this.sig.k;
     if (!mine || !from.k) return null;
     for (const f of Object.keys(mine)) {
-      const was = this.def.renamed?.[f];
-      const old = was !== undefined && from.v < this.sig.v && Object.hasOwn(from.k, was) ? was : f;
+      const old = (from.v < this.sig.v && this.def.renamed?.[f]?.find((was) => Object.hasOwn(from.k!, was))) || f;
       if (Object.hasOwn(from.k, old) && from.k[old] !== mine[f]) return `field ${f} is a ${mine[f]} here and ${old} a ${from.k[old]} there; a field cannot change its kind, so give the new one another name`;
     }
     return null;
@@ -110,6 +114,7 @@ export class Schema {
 
   /** Bring `x`, which `refuses` let through, to this node's schema. */
   adopt(x: any, from: Sig | undefined): any {
+    if (x === undefined || x === null) return x; // nothing was said, e.g. in a heartbeat
     const clash = from && this.clash(from);
     if (clash) throw new ElasticError("version", clash);
     if (from && from.v < this.sig.v && this.def.migrate) x = this.def.migrate(x, from.v);
@@ -139,7 +144,7 @@ export class Schema {
       const why = this.refuses(x, from);
       if (!why) continue;
       if (this.clash(from!)) throw new ElasticError("version", why);
-      const fix = from!.v < this.sig.v ? "version was raised without a migrate" : "this code is older than the stored state, or drops a field without raising version";
+      const fix = from!.v < this.sig.v ? (this.def.migrate ? "the definition does not say what became of a field" : "version was raised without a migrate") : "this code is older than the stored state, or drops a field without raising version";
       throw new ElasticError("version", `${fix} (${why}); deploy code that can read it`);
     }
   }

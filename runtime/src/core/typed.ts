@@ -15,8 +15,12 @@ export interface Client<S extends Shape, P, M extends Methods> {
   create(id: string, params: P): Promise<{ created: boolean }>;
   /** Nothing is sent. `region` is where the caller is: it decides which copy answers. */
   get(id: string, from: { region: string }): Stub<M>;
-  /** Remove the object and its data. */
-  destroy(id: string): Promise<{ destroyed: boolean }>;
+  /**
+   * Remove the object and its data. Once this returns, no call to it is
+   * acknowledged any more, except perhaps by the nodes listed in `silent`,
+   * which could not be reached. What they accept is lost.
+   */
+  destroy(id: string): Promise<{ destroyed: boolean; silent: string[] }>;
   /** Operations and diagnostics. Not for the request path, and not part of the contract. */
   admin(id: string): Admin<S, P>;
 }

@@ -9,7 +9,7 @@ Elastic objects: one logical stateful object that the platform copies across reg
 | Path | What it is |
 |---|---|
 | `runtime/` | The TypeScript runtime. `src/core/` never imports Cloudflare APIs; `src/do.ts` is the Durable Object glue; `src/core/sim.ts` is the deterministic simulator. The public API is `src/index.ts`, `src/cloudflare.ts` and `src/testing.ts` |
-| `runtime/examples/ticket-sale.ts` | The reference object. Copy its shape |
+| `runtime/examples/` | `ticket-sale.ts`: the reference object. Copy its shape. `quick-start/`: the files that `runtime/README.md` shows |
 | `examples/` | A second object (`agent-swarm/`) and a run of the checker over both objects (`lib/`) |
 | `demo/` | The flash-sale Worker, load generator and dashboard |
 | `adapters/` | Other hosts for the runtime |
@@ -67,7 +67,9 @@ A change that breaks one of these is wrong, even if the tests pass.
 7. **Recovery can fail and run again on the same node.** `recover()` and `Journal.load()` start from nothing each time, and nothing is served before one has succeeded.
 8. **State from a peer goes through `schema.adopt` with the peer's signature**, never straight into `join`. A node joins nothing from a newer version than its own.
 9. **`ran: "no"` is a promise.** Return it only if the op did not run and never will. Callers repeat such a call. If an earlier attempt of the same call may have run, the answer is `unknown`.
-10. **The core stays deterministic.** Use the injected `Clock` and `Rand`. No `Date.now()`, `Math.random()` or `setTimeout` in the core or in object methods; use `ctx.now`.
+10. **A key outlives every repeat.** A `KeyTable` drops nothing younger than `keepKeysMs`. If there is no room, refuse the call before it runs.
+11. **A compacted state replaces, it is never joined.** Only the leader compacts, with an empty log afterwards, and a finished copy's messages are ignored (`Leader.compact`).
+12. **The core stays deterministic.** Use the injected `Clock` and `Rand`. No `Date.now()`, `Math.random()` or `setTimeout` in the core or in object methods; use `ctx.now`.
 
 ## Classifying a method
 
@@ -104,6 +106,9 @@ These still compile:
 | Side effects or outer variables in a method | It may run more than once | Only use the handles |
 | A timestamp or random id in the arguments of a keyed call | The retry is refused: the key covers the arguments | Leave it out, or use `ctx.now` |
 | Changing the shape of a row or record | Old rows stay as they are | Accept both shapes, or add a field |
+| Leaving out the type of a method's arguments (`(s, { id }) =>`) | They are `any`, at the caller too | Annotate them |
+| Expecting something to happen by itself (a refill, an expiry) | An object has no timer | A method that a cron trigger or a caller runs |
+| A log or `each` that is never cleaned up | State is copied whole to every copy | `dropWhile`, or rows in a `table` that are deleted |
 
 These were on this list for v1 and are now impossible in an object made with `defineElastic`: a `join` that adds, one counter slot for all copies, "newest wins" with no tie-break, joining a nested map by reference, a `union` whose values differ, a deleted key that comes back, writing to state in place, and trouble with keys such as `__proto__`. `claim` as a merge and `await` in a method do not compile. All of them can still be made inside `runtime/src/core/fields.ts`, and in definitions that use the internal `defineCore`.
 

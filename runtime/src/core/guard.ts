@@ -2,7 +2,7 @@
  * What keeps an object's own code honest:
  *
  *  - `readonly(state)`: handlers get a view that throws on any write. State
- *    changes only through the delta a handler returns, because only that is
+ *    changes only through the delta that the handles record, because only that is
  *    journaled and gossiped. `s.n++` used to be acknowledged and then lost.
  *  - `detach(value)`: a deep copy of what a handler returned, taken before
  *    anything is committed. It strips the views, shares nothing with state or
@@ -14,7 +14,7 @@ const views = new WeakMap<object, object>();
 const targets = new WeakMap<object, object>();
 
 const refuse = (what: string): never => {
-  throw new ElasticError("threw", `elastic state is read-only inside a method: tried to ${what}. Return a delta instead.`);
+  throw new ElasticError("threw", `elastic state is read-only inside a method: tried to ${what}. Write through a handle, e.g. set() with a changed copy.`);
 };
 const wrap = (v: any) => (typeof v === "object" && v !== null ? readonly(v) : v);
 const plainProto = (t: object) => {
@@ -60,14 +60,20 @@ const readers: Record<string, (t: any) => Record<PropertyKey, unknown>> = {
 };
 
 const handler: ProxyHandler<any> = {
-  get(t, k) {
+  get(t, k, view) {
     const kind = kindOf(t);
     if (kind) {
       if (typeof k === "string" && (WRITES[kind]?.has(k) || (kind === "Date" && k.startsWith("set")))) return () => refuse(`call ${kind}.${k}()`);
       const own = readers[kind]!(t);
       if (Object.hasOwn(own, k)) return own[k];
       const v = t[k];
-      return typeof v === "function" ? v.bind(t) : v;
+      if (typeof v !== "function") return v;
+      return (...args: unknown[]) => {
+        // Callbacks get the collection as an argument, and a set operation returns the members: work on a copy.
+        const on = kind === "Set" ? new Set([...t].map(wrap)) : kind === "Uint8Array" && typeof args[0] === "function" ? t.slice() : t;
+        const out = v.apply(on, args);
+        return out === t ? view : out; // valueOf()
+      };
     }
     // A map keyed by user input must not find `constructor` or `toString`.
     if (typeof k === "string" && !Object.hasOwn(t, k) && !Array.isArray(t) && plainProto(t)) return undefined;

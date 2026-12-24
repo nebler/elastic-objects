@@ -25,7 +25,7 @@ export function quantity(n: unknown, what: string, min = 1, max = Number.MAX_SAF
   throw new ElasticError("bad_argument", `${what} must be a whole number from ${min} to ${max}, got ${shown}`);
 }
 
-export const size = (rs: Range[]) => rs.reduce((s, [lo, hi]) => s + hi - lo, 0);
+export const size = (rs: Range[]) => rs.reduce((s, [lo, hi]) => s + (hi - lo), 0);
 
 export class Tokens {
   ranges: Range[] = [];

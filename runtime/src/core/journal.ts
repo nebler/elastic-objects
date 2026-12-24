@@ -192,7 +192,7 @@ export class Journal {
     const full = this.wantCheckpoint || this.logRows >= RING || this.logChars > Math.max(MIN_CHECKPOINT_BYTES, this.checkpointChars);
     const names = full ? Object.keys(sections) : [...this.dirty];
     const s = Object.fromEntries(names.map((n) => [n, sections[n]!()]));
-    const data = encode(full ? { v: FORMAT, sig: this.source.sig, s, b: base.call(this.source) } : { s, e: this.entries });
+    const data = encode(full ? { v: FORMAT, sig: this.source.sig, s, b: base.call(this.source), slotParts: this.slotParts } : { s, e: this.entries });
     this.entries = [];
     this.dirty.clear();
     this.hard = this.wantCheckpoint = false;
@@ -232,10 +232,11 @@ export class Journal {
     if (!this.enabled) return null;
     const ck = await this.read(CHECKPOINT, null);
     if (!ck) return null;
-    const { v, sig, s, b } = decode(ck.data) as { v?: number; sig?: Sig; s: Record<string, unknown>; b: unknown };
-    if ((v ?? 1) !== FORMAT) throw new ElasticError("version", `the journal has format ${v ?? 1}, and this code reads ${FORMAT} only`);
+    const { v, sig, s, b, slotParts = 1 } = decode(ck.data) as { v?: number; sig?: Sig; s: Record<string, unknown>; b: unknown; slotParts?: number };
+    if ((v ?? 1) !== FORMAT) throw new ElasticError("version", `the journal has format ${v ?? 1}, and this code reads ${FORMAT} only: this object was written by another release of the runtime (0.${v ?? 1}). Nothing was changed. Deploy that release again, or give the object a new name and copy its data over`);
     const out: Recovered = { sections: s, base: b, entries: [], sig };
     this.lsn = ck.lsn;
+    this.slotParts = slotParts; // of rows that the checkpoint has replaced, but not deleted
     // A node whose recovery failed (a read error, or code too old for this
     // state) loads again at the next message. Counting on from last time would
     // end the loop below early, and drop acknowledged changes.

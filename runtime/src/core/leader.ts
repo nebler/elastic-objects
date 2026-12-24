@@ -70,6 +70,8 @@ interface Contact {
   seen: number;
   /** All its writes acknowledged before this moment are in our state. */
   through: number;
+  /** It has told this leader every key it ran, and runs the same version of the code. So it runs no op that is exclusive here. */
+  aligned?: boolean;
   /** It did not answer a request for tokens: do not make buyers wait for it again until then. */
   silentUntil: number;
 }
@@ -103,6 +105,8 @@ interface LeaderImage {
   unlisted: string[];
   books: [string, Book][];
   keys?: KeyEntry[];
+  /** The clock that dated the keys, here and in the tail. */
+  now: number;
 }
 
 /** The latest grant made to a copy. A copy has at most one borrow outstanding. */
@@ -153,6 +157,9 @@ export interface TokenReturn {
 /** Runs of one method before the leader gives up on it: a method that asks for ever more units. */
 const MAX_RUNS = 50;
 const LOG_MAX = 4000;
+/** Look for something to compact after this many changes, and do it if at least so many entries go, and one in ten. */
+const COMPACT_EVERY = 2000;
+const COMPACT_MIN = 64;
 /** How long the leader waits for a copy's report before calling it unreachable. */
 const REPORT_TIMEOUT_MS = 2000;
 /** How long a copy that did not hand back tokens is left alone. */
@@ -166,6 +173,8 @@ export class Leader extends Replica {
   private gen: number;
   private active = false;
   private retired = false;
+  /** Retired: copies that have not confirmed that they stopped serving. */
+  private stopping = new Set<string>();
   /** Set when sealed by a handoff: every message is forwarded here. */
   private movedTo: string | null = null;
   /**
@@ -192,6 +201,8 @@ export class Leader extends Replica {
    */
   private logFloor = 0;
   private params: unknown;
+  /** Version at the last look for entries to compact. */
+  private compactedAt = 0;
 
   /** By quantity. One that this node's code does not know (a copy may be newer) is kept like any other. */
   private pools = new Map<string, Pool>();
@@ -255,7 +266,7 @@ export class Leader extends Replica {
     /** A finished leader keeps only its role: the rest is its successor's, or was destroyed. */
     const live = <T>(f: () => T) => () => (this.movedTo || this.retired ? null : f());
     return {
-      role: () => ({ active: this.active, retired: this.retired, movedTo: this.movedTo, handoffTo: this.handoffTo }),
+      role: () => ({ active: this.active, retired: this.retired, stopping: [...this.stopping], movedTo: this.movedTo, handoffTo: this.handoffTo }),
       bank: live(() => ({ pools: this.poolImage(), seq: this.seq, books: [...this.books] })),
       grants: live(() => [...this.grants]),
       returns: live(() => ({ applied: [...this.returnsApplied], floor: [...this.returnFloor] })),
@@ -282,6 +293,7 @@ export class Leader extends Replica {
     if (!rec) return;
     const { role, bank, grants, returns, copies, history } = rec.sections;
     ({ active: this.active, retired: this.retired, movedTo: this.movedTo, handoffTo: this.handoffTo } = role);
+    this.stopping = new Set(role.stopping ?? []);
     if (this.retired && this.handoffTo) void this.retireSuccessor(this.handoffTo);
     if (this.movedTo || this.retired || !this.active) return;
     const { clock } = this.deps;
@@ -422,15 +434,28 @@ export class Leader extends Replica {
     return { ok: true };
   }
 
-  private async retire() {
-    if (this.retired) return { ok: true };
-    this.retired = true;
-    this.journal.tombstone(); // outlives everything the epoch wrote
-    if (!this.handoffTo) this.deps.setTick(null);
-    // One try each, and nobody waits: a copy that misses it is told by the answer to its next gossip.
-    for (const c of [...this.copies.keys(), ...this.unlisted]) void this.send(c, "retire").catch(() => {});
-    this.copies.clear();
-    return { ok: true };
+  /**
+   * This epoch is over (`destroy`, or a reset). In this order: stop serving,
+   * stop every copy, and only then say so. Once the answer is out no call can
+   * be acknowledged any more, except by the nodes in `silent`: they did not
+   * confirm, and learn it from the answer to their next gossip at the latest.
+   */
+  private async retire(): Promise<{ ok: true; silent: string[] }> {
+    if (!this.retired) {
+      this.retired = true;
+      this.stopping = new Set([...this.copies.keys(), ...this.unlisted]);
+      this.copies.clear();
+      this.journal.tombstone(); // outlives everything the epoch wrote
+      if (!this.handoffTo) this.deps.setTick(null);
+    }
+    await Promise.all(
+      [...this.stopping].map(async (name) => {
+        if (!(await this.ask(name, "stop"))) return;
+        this.stopping.delete(name);
+        this.journal.markSoft("role"); // lost: it is asked once more, or never
+      }),
+    );
+    return { ok: true, silent: [...this.stopping, ...(this.handoffTo ? [this.handoffTo] : [])] };
   }
 
   /**
@@ -487,7 +512,8 @@ export class Leader extends Replica {
    * key it ran and every key gossip brought. If the key may have been sent
    * before (`first` is not set), a copy may also have run it and not said so
    * yet: ask them all, and have them promise not to run it later. Exclusive
-   * ops run nowhere else, so nobody needs to be asked.
+   * ops run nowhere else, so nobody needs to be asked, except copies on older
+   * code, where the op may have been a merge.
    */
   private keyed(req: OpRequest): Promise<Outcome> | Outcome {
     if (req.key === undefined || this.deps.def.classOf(req.op) === "read") return this.run(req);
@@ -496,8 +522,10 @@ export class Leader extends Replica {
     const key = req.key;
     const under = this.answering.get(key);
     if (under) return under.then((out) => this.answered(req) ? this.replay(this.answered(req)!, req) : out);
+    // Unless the caller says that this is the first attempt, a copy may have run it and not said so yet.
+    if (this.keys.full(this.deps.clock.now())) return this.noRoom(req.first || this.deps.def.classOf(req.op) === "exclusive" ? "no" : "unknown");
     const p = (async () => {
-      const missing = req.first || this.deps.def.classOf(req.op) === "exclusive" ? [] : await this.seekKey(key, req.op);
+      const missing = req.first ? [] : await this.seekKey(key, req.op, this.deps.def.classOf(req.op) === "exclusive" ? this.unaligned() : this.everyCopy());
       const found = this.answered(req);
       if (found) return this.replay(found, req);
       if (missing.length) return failure("unreachable", "unknown", `cannot tell whether this key already ran: no answer from ${missing.join(", ")}`, true);
@@ -508,16 +536,21 @@ export class Leader extends Replica {
   }
 
   /** Collect the answer for `key` from the copies, if one has it. Returns the copies that did not reply. */
-  private async seekKey(key: string, op: string): Promise<string[]> {
+  private async seekKey(key: string, op: string, copies: string[]): Promise<string[]> {
     const missing: string[] = [];
     await Promise.all(
-      this.everyCopy().map(async (name) => {
+      copies.map(async (name) => {
         const r = await this.ask<{ out: Outcome | null; op: string; a?: string }>(name, "seek", { key, op });
         if (!r) missing.push(name);
         else if (r.out) this.addKeys([[key, { op: r.op, at: 0, out: r.out, a: r.a }]], name);
       }),
     );
     return missing;
+  }
+
+  /** Copies that may have run, as a merge, an op that is exclusive here. A method changes its class only with a new version. */
+  private unaligned(): string[] {
+    return this.schema.sig.v > 1 ? this.everyCopy().filter((n) => !this.contacts.get(n)?.aligned) : [];
   }
 
   /** Remember keys that ran on a copy. */
@@ -532,7 +565,9 @@ export class Leader extends Replica {
     const { def, config } = this.deps;
     const cls = def.classOf(req.op);
     if (cls === undefined) return failure("unknown_op", "no", `unknown op ${req.op}`);
+    if (req.read && cls !== "read") return this.notARead(req);
     if (!(await this.cpu.run(config.cpuMs[cls], () => true))) return failure("overloaded", "no");
+    if (this.retired) return failure("retired", "no");
     this.stayUp();
     this.load.add(req.origin);
     if (cls === "read") return this.serveRead(req);
@@ -545,6 +580,7 @@ export class Leader extends Replica {
     }
     const none = new Map<string, number>();
     for (let i = 0; i < MAX_RUNS; i++) {
+      if (this.retired) return failure("retired", "no"); // destroyed while this op waited: nobody would keep the write
       // Each run is synchronous, so an exclusive op sees exactly the ops ordered before it.
       const out = this.transact(req, none, cls === "exclusive" ? this.seq + 1 : undefined);
       if (!isShort(out)) return out;
@@ -619,6 +655,14 @@ export class Leader extends Replica {
 
   private loadPools(image: LeaderImage["pools"]) {
     this.pools = new Map(image.map(([name, p]) => [name, { tokens: new Tokens(p.ranges), minted: p.minted, spent: p.spent }]));
+    // The units of a removed quantity are written off with its state: a later field of that name must not find them.
+    for (const name of this.deps.def.removed ?? []) {
+      const p = this.pools.get(name);
+      if (!p?.tokens.count) continue;
+      p.spent += p.tokens.count;
+      (p as { tokens: Tokens }).tokens = new Tokens();
+      this.journal.mark("bank");
+    }
   }
 
   protected age() {
@@ -666,7 +710,8 @@ export class Leader extends Replica {
       applied.push(r.seq);
       const { held } = this.book(from);
       for (const [pool, ranges] of Object.entries(r.ranges)) {
-        this.pool(pool).addAll(ranges);
+        if (this.deps.def.removed?.includes(pool)) this.poolOf(pool).spent += size(ranges);
+        else this.pool(pool).addAll(ranges);
         held[pool] = (held[pool] ?? 0) - size(ranges);
       }
       n += bundleSize(r.ranges);
@@ -735,6 +780,8 @@ export class Leader extends Replica {
       sinceVer: number;
       topoVer?: number;
       delta?: unknown;
+      /** The copy keeps back writes that this leader's code cannot store. */
+      held?: boolean;
       keys?: KeyEntry[];
       returns?: TokenReturn[];
       returnFloor?: number;
@@ -756,15 +803,19 @@ export class Leader extends Replica {
   ): Promise<GossipReply> {
     return this.guarded("gossip", m, meta, async () => {
       await this.cpu.run(this.deps.config.cpuMs.gossip, () => true);
-      // Acknowledging a delta we would garble loses writes a client was told are safe.
-      const refused = this.takeDelta(m.delta, m.keys ?? [], m.from, meta.s);
       const rec = this.copies.get(m.from);
+      // A copy that is finished has told us everything: this is a late or repeated
+      // message, and its slots may have been compacted. Joining it would count them twice.
+      const known = rec !== undefined || this.unlisted.has(m.from);
+      // Acknowledging a delta we would garble loses writes a client was told are safe.
+      const refused = known ? this.takeDelta(m.delta, m.keys ?? [], m.from, meta.s) : null;
       if (rec || this.unlisted.has(m.from)) {
         const c = this.contacts.get(m.from) ?? { seen: 0, through: -Infinity, silentUntil: 0 };
         this.contacts.set(m.from, c);
         c.seen = this.deps.clock.now();
         c.silentUntil = 0;
-        if (!refused && m.echo?.leader === this.name) c.through = Math.max(c.through, m.echo.at + m.echo.held);
+        if (!refused) c.aligned = (meta.s?.v ?? 0) === this.schema.sig.v;
+        if (!refused && !m.held && m.echo?.leader === this.name) c.through = Math.max(c.through, m.echo.at + m.echo.held);
         if (m.returns) this.applyReturns(m.from, m.returns, m.returnFloor);
         if (m.spent) this.noteSpent(m.from, m.spent);
         if (m.put) this.notePut(m.from, m.put);
@@ -775,12 +826,15 @@ export class Leader extends Replica {
 
       const reply: GossipReply = { ver: this.ver, at: this.deps.clock.now(), leader: this.name, sig: this.schema.sig, age: this.behind(m.from) };
       if (refused) reply.refused = refused;
+      if (this.keys.full(this.deps.clock.now())) reply.keysFull = true;
       if (!rec && !this.starting.has(m.from)) reply.retire = true;
       if (m.topoVer !== undefined && m.topoVer < this.topoVersion) reply.topo = this.topology();
       if (m.sinceVer >= this.logFloor) {
         // Delta-state reply: join every entry this copy has not seen (skip its own).
         let acc: unknown = null;
-        for (let i = this.log.length - 1; i >= 0 && this.log[i]!.ver > m.sinceVer; i--) {
+        let i = this.log.length;
+        while (i > 0 && this.log[i - 1]!.ver > m.sinceVer) i--;
+        for (; i < this.log.length; i++) {
           const e = this.log[i]!;
           if (e.from !== m.from && e.delta !== undefined) acc = this.schema.join(acc ?? this.deps.def.state(), e.delta);
         }
@@ -992,7 +1046,32 @@ export class Leader extends Replica {
     for (const r of d.spawn) this.spawnSoon(r, now);
     // A move strands copies that are just being started, so let those finish, but not for ever.
     const starting = [...this.spawning.values()].some((t) => now - t < config.rpcTimeoutMs);
+    if (this.ver - this.compactedAt >= COMPACT_EVERY) this.compact();
     if (d.moveLeaderTo && !starting) await this.handoff(d.moveLeaderTo);
+  }
+
+  /**
+   * Drop what the state no longer needs: slots of copies and leaders that are
+   * finished, and markers of deleted rows. A compacted state must never meet
+   * the old one in a `join`, or finished writers count twice. It cannot:
+   *  - copies only ever hear from the leader, and because the log starts anew
+   *    each of them gets the whole state next, which replaces its own;
+   *  - a copy's own writes are in its own slots, and it is not finished until
+   *    we have forgotten it. It runs nothing after its final message, and
+   *    `gossip` ignores what comes from it later;
+   *  - a handoff runs under the same lock, so it sees one form or the other;
+   *  - the journal starts again with a checkpoint.
+   */
+  compact(min = COMPACT_MIN): number {
+    this.compactedAt = this.ver;
+    const live = new Set([this.name, ...this.copies.keys(), ...this.unlisted]);
+    const c = this.deps.def.compact?.(this.state, (w) => !live.has(w));
+    if (!c || c.removed < min || c.removed * 10 < c.entries) return 0;
+    this.state = this.schema.fill(c.state);
+    this.log = [];
+    this.logFloor = this.compactedAt = ++this.ver;
+    this.journal.checkpoint();
+    return c.removed;
   }
 
   /** Start a copy for the policy: one at a time per region, less and less often if it fails. */
@@ -1130,6 +1209,7 @@ export class Leader extends Replica {
   private image(): LeaderImage {
     const now = this.deps.clock.now();
     return {
+      now,
       state: this.schema.sparse(this.state),
       ver: this.ver,
       seq: this.seq,
@@ -1272,7 +1352,8 @@ export class Leader extends Replica {
     const refused = this.schema.refuses(img.state, meta.s);
     if (refused) return { ok: false, refused };
     this.state = this.schema.adopt(img.state, meta.s);
-    this.keys.load(img.keys ?? [], this.deps.clock.now());
+    // Without the time the message travelled, so keys look a little younger than they are.
+    this.keys.load(img.keys ?? [], this.deps.clock.now() - img.now);
     this.ver = this.preparedVer = img.ver;
     this.preparedSig = meta.s;
     return { ok: true, at: this.deps.clock.now() };
@@ -1290,10 +1371,10 @@ export class Leader extends Replica {
     }
     const now = clock.now();
     if (img.state !== undefined) this.state = this.schema.adopt(img.state, meta.s);
-    if (img.keys) this.keys.load(img.keys, now);
+    if (img.keys) this.keys.load(img.keys, now - img.now);
     for (const e of m.tail) {
       if (e.delta !== undefined) this.state = this.schema.join(this.state, (e.delta = this.schema.adopt(e.delta, meta.s)));
-      if (e.k) this.keys.load(e.k, now);
+      if (e.k) this.keys.load((e.k = e.k.map(([k, r]) => [k, { ...r, at: r.at + now - img.now }])));
     }
     this.log = m.tail;
     // Copies that synced before `base` must get a snapshot: this log starts there.
@@ -1394,7 +1475,9 @@ export class Leader extends Replica {
     await Promise.all(
       this.everyCopy().map(async (name) => {
         const r = await this.ask<CopyReport>(name, "report");
-        if (!r || this.takeDelta(r.delta, r.keys, name, r.sig)) missing.push(name);
+        if (!r || this.takeDelta(r.delta, r.keys, name, r.sig)) return void missing.push(name);
+        // What the state now shows as put must be there to take.
+        if (this.copies.has(name) || this.unlisted.has(name)) this.noteSpent(name, r.spent), this.notePut(name, r.put);
       }),
     );
     return missing;

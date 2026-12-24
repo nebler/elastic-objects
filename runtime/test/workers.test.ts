@@ -229,7 +229,7 @@ describe("elastic objects on Durable Objects", () => {
     expect(a.problems).toEqual([]);
     expect(a.quantities.stock).toMatchObject({ minted: 32, spent: 30 });
     expect(a.state.sales.value()).toHaveLength(30);
-    expect(await sales.destroy("typed")).toEqual({ destroyed: true });
+    expect(await sales.destroy("typed")).toEqual({ destroyed: true, silent: [] });
     await expect(at("eu").stock()).rejects.toMatchObject({ code: "not_found", ran: "no" });
   });
 });

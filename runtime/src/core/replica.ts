@@ -7,7 +7,7 @@ import { type Purse, type Short, Till } from "./escrow.js";
 import { RateMeter } from "./events.js";
 import { detach } from "./guard.js";
 import { KeyTable, type KeyEntry, type KeyRecord, fingerprint, replay } from "./keys.js";
-import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, names } from "./node.js";
+import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, keepKeysMs, names } from "./node.js";
 
 /** Reported when the age of the state has no known bound, e.g. right after a restart. */
 export const STALE_UNKNOWN = 2 ** 31;
@@ -28,7 +28,7 @@ export abstract class Replica extends DurableNode {
     this.id = names.parse(name).id;
     this.state = deps.def.state();
     this.cpu = new VirtualCpu(deps.clock, deps.config.maxQueueMs);
-    this.keys = new KeyTable(deps.config.keys);
+    this.keys = new KeyTable({ ...deps.config.keys, keepMs: keepKeysMs(deps.config) });
   }
 
   protected ctx(req: OpRequest): Ctx {
@@ -89,7 +89,9 @@ export abstract class Replica extends DurableNode {
     let out: Outcome;
     let delta: unknown;
     try {
-      const r = settled(this.deps.def.write(req.op, this.state, req.args, seq === undefined ? this.ctx(req) : { ...this.ctx(req), seq }, till), req.op);
+      // A copy for each run: a method that changes its arguments must not change them for the next run, or for the key.
+      const args = detach(req.args, false);
+      const r = settled(this.deps.def.write(req.op, this.state, args, seq === undefined ? this.ctx(req) : { ...this.ctx(req), seq }, till), req.op);
       if (till.short) return till.short;
       out = { ok: true, value: detach(settled(r.result, req.op), req.key !== undefined), served: this.name };
       delta = r.delta === undefined || r.delta === null ? undefined : this.schema.sparse(detach(settled(r.delta, req.op)));
@@ -121,6 +123,16 @@ export abstract class Replica extends DurableNode {
   /** The recorded answer for this op's key, if there is one. */
   protected answered(req: OpRequest): KeyRecord | undefined {
     return req.key === undefined ? undefined : this.keys.get(req.key, this.deps.clock.now());
+  }
+
+  /** Refuse a call with a new key while there is no room to remember it: it must not run unremembered. */
+  protected noRoom(ran: "no" | "unknown" = "no"): Failure {
+    return failure("overloaded", ran, "too many calls with an idempotency key in a short time: they cannot all be remembered (config.keys.max)", true);
+  }
+
+  /** A router that takes this op for a read repeats it when an answer is lost. So it must not run for that router, not even once. */
+  protected notARead(req: OpRequest): Failure {
+    return failure("version", "no", `${req.op} is not a read any more: the caller runs older code than the object`);
   }
 
   protected replay(rec: KeyRecord, req: OpRequest): Outcome {

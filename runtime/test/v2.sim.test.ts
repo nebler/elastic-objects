@@ -365,7 +365,7 @@ describe("versions", () => {
   const methods = ({ merge, read }: any) => ({ hit: merge((s: any) => s.hits.add(1)), get: read((s: any) => s.hits.peek()) });
   const V1 = defineElastic({ name: "Page", state: { count: counter(), junk: log<string>() }, create() {}, methods: ({ merge, read }) => ({ hit: merge((s) => (s.count.add(1), s.junk.append("x"))), get: read((s) => s.count.peek()) }) });
   /** `count` is renamed and `junk` is gone. */
-  const V2 = defineElastic({ name: "Page", version: 2, renamed: { hits: "count" }, state: { hits: counter(), left: quantity() }, create() {}, methods });
+  const V2 = defineElastic({ name: "Page", version: 2, renamed: { hits: "count" }, removed: ["junk"], state: { hits: counter(), left: quantity() }, create() {}, methods });
   const Changed = defineElastic({ name: "Page", version: 2, state: { count: max(), junk: log<string>() }, create() {}, methods: ({ read }) => ({ get: read((s) => s.count.peek()) }) });
 
   it("a field is added, renamed and removed in a rolling deploy, and no acknowledged write is lost", async () => {
@@ -442,7 +442,7 @@ describe("the test kit", () => {
       const got = await Promise.all(w.regions.map((region) => w.get("a", { region }).buy({ userId: "x" })));
       await expect(w.get("nobody", { region: "eu" }).stock()).rejects.toBeInstanceOf(ElasticError);
       await expect(w.get("a", { region: "mars" }).stock()).rejects.toMatchObject({ code: "bad_argument", ran: "no", detail: "unknown region mars" });
-      expect(await w.destroy("b")).toEqual({ destroyed: true });
+      expect(await w.destroy("b")).toEqual({ destroyed: true, silent: [] });
       return JSON.stringify([got, (await w.exact("a")).sales.value()]);
     };
     expect(await run()).toBe(await run());

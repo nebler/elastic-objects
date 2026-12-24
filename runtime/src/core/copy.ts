@@ -43,6 +43,8 @@ export interface GossipReply {
   delta?: unknown;
   snapshot?: unknown;
   topo?: Topology;
+  /** The leader has no room for more idempotency keys: refuse calls with a new one until the next reply. */
+  keysFull?: boolean;
   /** The leader no longer lists this copy: stop. */
   retire?: boolean;
 }
@@ -98,6 +100,8 @@ export class Copy extends Replica {
   /** Retired, and the leader has acknowledged every delta and token. */
   private drained = false;
   private draining: Promise<void> | null = null;
+  /** The final message has been put together: whatever ran here now would never be collected. */
+  private sealed = false;
   /** Restarted: leader state (and our own acknowledged deltas) must be fetched before serving. */
   private needSync = false;
   private sinceVer = 0;
@@ -113,6 +117,7 @@ export class Copy extends Replica {
   private pending: unknown = null;
   private pendingCount = 0;
   private pendingKeys: KeyEntry[] = [];
+  private leaderKeysFull = false;
   /** The delta and keys of the gossip round in flight (null if none, or if it failed). */
   private sending: unknown = null;
   private sendingKeys: KeyEntry[] = [];
@@ -240,6 +245,7 @@ export class Copy extends Replica {
       case "report": return this.report();
       case "seek": return this.seek(args);
       case "retire": return this.retire();
+      case "stop": return this.stop();
       default: throw new Error(`copy: unknown method ${method}`);
     }
   }
@@ -282,15 +288,18 @@ export class Copy extends Replica {
       if (this.needSync || this.retired) return this.forward(req);
     }
     if (cls === "merge" && this.pendingCount >= config.maxPendingDeltas) return failure("overloaded", "no");
+    if (cls === "merge" && req.key !== undefined && !this.answered(req) && (this.leaderKeysFull || this.keys.full(this.deps.clock.now()))) return this.noRoom();
 
     if (!(await this.cpu.run(config.cpuMs[cls], () => true))) return failure("overloaded", "no");
     this.load.add(req.origin);
     this.servedSinceGossip++;
 
+    if (req.read && cls !== "read") return this.notARead(req);
     if (cls === "read") {
       // Out of contact: sync first, but never hold a read longer than a quarter
       // of the bound; if the leader is slow the reply says how stale it is.
       if (this.age().sync > config.maxStalenessMs) await this.syncBriefly();
+      if (this.drained) return this.forward(req);
       return this.serveRead(req);
     }
     return this.instead(req) ?? this.serveMerge(req);
@@ -307,7 +316,7 @@ export class Copy extends Replica {
    * while the op waited.
    */
   private instead(req: OpRequest): Outcome | Promise<Outcome> | null {
-    if (this.drained) return this.forward(req); // nobody would collect the delta
+    if (this.drained || this.sealed) return this.forward(req); // nobody would collect the delta
     const rec = this.answered(req);
     if (!rec) return null;
     return rec.out ? this.replay(rec, req) : this.forward(req);
@@ -354,7 +363,7 @@ export class Copy extends Replica {
       if (done) return done;
       if (lease || d.share.count >= need) continue;
       // If somebody who may hold tokens did not answer, refuse instead of guessing.
-      if (d.incomplete) return failure("unreachable", "no", `not enough ${pool} here, and ${d.incomplete}`);
+      if (d.incomplete) return { ...failure("unreachable", "no", `not enough ${pool} here, and ${d.incomplete}`), ...(d.put > d.issued && { here: true as const }) };
       // The leader does not have enough either. Let it collect what copies hold, us included.
       if (d.short && clock.now() >= d.exhaustedUntil) return this.forward(req);
     }
@@ -498,6 +507,7 @@ export class Copy extends Replica {
         sinceVer: this.sinceVer,
         topoVer: this.topo?.version ?? -1,
         delta: delta ?? undefined,
+        held: later !== null,
         keys: this.sendingKeys,
         returns,
         returnFloor: returns[0]?.seq ?? this.returnSeq + 1,
@@ -577,6 +587,7 @@ export class Copy extends Replica {
     this.sinceVer = r.ver;
     this.syncedAt = sentAt;
     this.leaderAge = r.age;
+    this.leaderKeysFull = r.keysFull === true;
     if (resynced && !this.retired) this.refillAll(); // also fetches a grant the restart lost
     if (r.retire && !this.retired) void this.retire();
     return !r.refused && !later;
@@ -665,6 +676,7 @@ export class Copy extends Replica {
     // Units put here count for this caller at once, so the leader must know of them first.
     // Twice, because a round that is under way may have left before the put.
     for (let i = 0; i < 2 && pools.some((p) => this.desk(p).put > this.desk(p).issued); i++) await this.gossip();
+    if (this.drained) return;
     const want: Amounts = {};
     const need: Amounts = {};
     for (const p of pools) {
@@ -691,7 +703,10 @@ export class Copy extends Replica {
       const d = this.desk(p);
       d.incomplete = answered ? (res!.missing[p] ?? "") : "the leader is unreachable";
       d.short = answered && res!.short.includes(p);
-      if (answered && res!.exhausted.includes(p)) d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
+      if (!answered || !res!.exhausted.includes(p)) continue;
+      // The leader does not know of units that were put here: "none left" would be wrong.
+      if (d.put > d.issued) d.incomplete ||= "units that were put here have not reached the leader";
+      else d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
     }
     if (!answered) return;
     this.leader = res!.leader;
@@ -747,6 +762,14 @@ export class Copy extends Replica {
 
   // ---- lifecycle -----------------------------------------------------------
 
+  /** The object is gone: nobody would collect what we still have, so acknowledge nothing more. */
+  private stop() {
+    if (this.drained) return { ok: true };
+    this.retired = true;
+    this.finish();
+    return { ok: true };
+  }
+
   /** Stop serving: finish queued work, then push deltas and return every token. `blank`: there was nothing to finish. */
   private async retire(): Promise<{ ok: true; blank?: boolean }> {
     if (!this.ready) {
@@ -783,7 +806,9 @@ export class Copy extends Replica {
   private async drainOnce(): Promise<void> {
     await Promise.allSettled([this.borrowing?.done, this.nextBorrow?.done]);
     if (this.gossiping) await this.gossiping;
-    if (this.drained || !(await this.gossipOnce(true))) return;
+    if (this.drained) return;
+    this.sealed = true;
+    if (!(await this.gossipOnce(true))) return;
     if (this.drained || this.unacked() || this.pendingKeys.length > 0 || this.returning.length > 0 || [...this.desks.values()].some((d) => d.share.count > 0 || d.put > d.issued)) return;
     this.finish();
   }

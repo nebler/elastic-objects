@@ -4,7 +4,7 @@
  * The first ten are the ones of `reviews/api-sketch/call-sites.ts`.
  */
 import { elasticClient } from "../src/cloudflare.js";
-import { type Elastic, type Taken, counter, defineElastic, each, log, max, quantity, register, set, table } from "../src/index.js";
+import { type Elastic, counter, defineElastic, each, log, max, quantity, register, set, table } from "../src/index.js";
 import { explore } from "../src/testing.js";
 import { TicketSale } from "../examples/ticket-sale.js";
 
@@ -19,7 +19,7 @@ export async function callSites() {
   equal<typeof remaining, number>(true);
   equal<Awaited<ReturnType<typeof sale.join>>, void>(true);
   const audit = await sales.admin("x").audit();
-  equal<NonNullable<typeof audit>["state"]["sales"], { value(): readonly { ticketId: number; userId: string }[] }>(true);
+  equal<NonNullable<typeof audit>["state"]["sales"], { value(): readonly Readonly<{ ticketId: number; userId: string }>[] }>(true);
 
   // @ts-expect-error 1: no such method
   await sale.bought({ userId: "ann" });
@@ -63,11 +63,64 @@ export const Wrong = defineElastic({
     l: exclusive((s) => { s.owner = "me"; }),
     // @ts-expect-error a counter has no set: writes that overwrite each other are lost
     m: merge((s) => s.votes.set(3)),
-    n: merge((s): Taken | null => s.left.take(2)),
+    // @ts-expect-error what take() returned lives only in the method: return `first` or `count`
+    n: merge((s) => s.left.take(2)),
     // @ts-expect-error not built: it needs copies to hold their merges
     o: exclusive({ sees: "everything" }, (s) => s.votes.value()),
   }),
 });
+
+/** Mistakes of review round 2. Each one is on a line of its own, so that one error cannot hide another. */
+const r2 = { name: "R2", create() {}, state: { n: counter(), left: quantity(), rows: table<{ done: boolean }>(), order: register<string[]>([]), all: log<{ text: string }>() } };
+export const Round2 = defineElastic({
+  ...r2,
+  methods: ({ read, merge, exclusive }) => ({
+    // @ts-expect-error forgot to call peek
+    a: read((s) => s.n.peek),
+    // @ts-expect-error a handle is not a result
+    b: read((s) => s.n),
+    // @ts-expect-error nor inside a result
+    c: read((s) => ({ votes: s.n })),
+    // @ts-expect-error an iterator is not one either: spread it
+    d: read((s) => s.rows.peekEntries()),
+    // @ts-expect-error a stored row is not changed in place
+    e: exclusive((s, { id }: { id: string }) => { s.rows.get(id)!.done = true; }),
+    // @ts-expect-error nor is an array in a register
+    f: exclusive((s) => { s.order.value().push("x"); }),
+    // @ts-expect-error nor a record of a log
+    g: merge((s) => { s.all.peek()[0]!.text = "x"; }),
+    // @ts-expect-error take can return null
+    h: merge((s) => s.left.take(1).first),
+    // @ts-expect-error a merge cannot delete a row
+    i: merge((s) => s.rows.delete("x")),
+    // @ts-expect-error units are counted, not described
+    j: merge((s) => s.left.put("5")),
+    // @ts-expect-error `key` orders calls by a string
+    k: exclusive({ key: "id" }, (_s, { id }: { id: number }) => id),
+    // @ts-expect-error a method that sees everything has no key: it depends on all of them
+    l: exclusive({ key: "id", sees: "acknowledged" }, (_s, { id }: { id: string }) => id),
+    // @ts-expect-error only exclusive methods can drop records
+    m: merge((s) => s.all.dropWhile(() => true)),
+    // These are right.
+    x: exclusive((s, { id }: { id: string }) => { const row = s.rows.get(id); if (row) s.rows.set(id, { ...row, done: true }); return row; }),
+    y: exclusive((s) => { s.order.set([...s.order.value(), "x"]); return s.order.value(); }),
+    z: read((s): { at: Date; seen: Set<string>; ids: string[]; none: null } => ({ at: new Date(s.n.peek()), seen: new Set(), ids: [], none: null })),
+  }),
+});
+// @ts-expect-error forgot to call counter
+defineElastic({ ...r2, state: { n: counter }, methods: () => ({}) });
+// @ts-expect-error a method needs a class
+defineElastic({ ...r2, methods: () => ({ a: () => 1 }) });
+// @ts-expect-error a misspelled option
+defineElastic({ name: "R2", create() {}, state: { n: counter() }, verison: 2, methods: () => ({}) });
+export const round2Calls = async (s: ReturnType<typeof elasticClient<(typeof TicketSale)["state"], { tickets: number }, (typeof TicketSale)["methods"]>>) => {
+  // @ts-expect-error the caller's region is not optional
+  s.get("x");
+  // @ts-expect-error a misspelled call option
+  await s.get("x", { region: "eu" }).buy({ userId: "ann" }, { idempotencyKey: "k" });
+  // @ts-expect-error creation parameters are not optional
+  await s.create("x");
+};
 
 // @ts-expect-error one pool per key is not supported
 each(quantity());

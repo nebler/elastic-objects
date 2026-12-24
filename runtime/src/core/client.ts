@@ -109,17 +109,17 @@ export class ElasticClient {
    * The newest topology this router knows, or null if there is no object.
    * `force` asks the directory now and returns its answer.
    */
-  async topology(force = false, from: Region = this.deps.config.home): Promise<Topology | null> {
+  async topology(force = false, from: Region = this.deps.config.home, ms?: number): Promise<Topology | null> {
     if (!force && this.topo?.leader.name) {
       if (this.deps.clock.now() - this.fetchedAt >= this.deps.config.topologyTtlMs) this.refreshSoon(from);
       return this.topo;
     }
-    return this.fetchTopology(from);
+    return this.fetchTopology(from, ms);
   }
 
-  private async fetchTopology(from: Region): Promise<Topology | null> {
+  private async fetchTopology(from: Region, ms = this.deps.config.rpcTimeoutMs): Promise<Topology | null> {
     this.fetchedAt = this.deps.clock.now();
-    const t = await this.send<Topology | null>(from, this.dir, "topology", null, this.deps.config.rpcTimeoutMs);
+    const t = await this.send<Topology | null>(from, this.dir, "topology", null, Math.min(ms, this.deps.config.rpcTimeoutMs));
     if (!t) this.topo = null;
     else this.adopt(t);
     return t;
@@ -171,18 +171,23 @@ export class ElasticClient {
   private async dispatch(origin: Region, op: string, args: unknown, cls: OpClass, opts: CallOptions): Promise<Outcome> {
     const { clock, config } = this.deps;
     const until = clock.now() + (opts.timeoutMs ?? config.opTimeoutMs);
+    // Keys are kept long enough for repeats within this time, and no longer for sure.
+    const repeatUntil = Math.min(until, clock.now() + config.opTimeoutMs);
     let t: Topology | null;
     try {
-      t = await this.topology(false, origin);
+      t = await this.topology(false, origin, until - clock.now());
     } catch (e) {
+      if (clock.now() >= until) return failure("timeout", "no", "the time was over before the object's directory answered");
       return failure("unreachable", "no", `the object's directory is unreachable: ${e}`);
     }
-    if (!t || t.destroyed) return failure("not_found", "no", t ? "the object was destroyed" : "object not initialised: call create() first");
+    if (!t || t.destroyed) return failure("not_found", "no", t ? "the object was destroyed" : "there is no object with this id: call create() first");
     if (!t.leader.name) return failure("unreachable", "no", "the object is being created");
 
     const read = cls === "read";
+    /** The object this call is for. Another one may be made under the same id while we repeat it. */
+    let life = t.epoch;
     // A read with a key is just a read.
-    const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
+    const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(read && { read }), ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
     const pick = (avoid?: string) => (cls === "exclusive" || (req.key !== undefined && !req.first) ? t!.leader.name : this.route(origin, t!, avoid));
     let target = pick();
     /** Some attempt may have run, so a later "no" is only about the later one. */
@@ -194,7 +199,8 @@ export class ElasticClient {
       const left = Math.max(0, until - clock.now());
       try {
         // A node that hangs must leave a keyed call time to ask again.
-        out = await this.send<Reply>(origin, target, "op", req, req.key !== undefined && attempt < KEYED_ATTEMPTS ? Math.max(left / 2, Math.min(left, 500)) : left);
+        const share = Math.max(0, repeatUntil - clock.now());
+        out = await this.send<Reply>(origin, target, "op", req, req.key !== undefined && attempt < KEYED_ATTEMPTS && share > 0 ? Math.max(share / 2, Math.min(share, 500)) : left);
       } catch (e) {
         // A thrown RPC may have run on the far side (only the reply was lost).
         out = failureOf(e);
@@ -215,13 +221,15 @@ export class ElasticClient {
         // It may have run. The key makes another attempt safe: the leader finds
         // the first one's answer, or makes sure that it never runs.
         doubt = true;
-        const again = attempt < KEYED_ATTEMPTS && clock.now() < until && (out.ran === "unknown" || out.retryable);
+        const again = attempt < KEYED_ATTEMPTS && clock.now() < repeatUntil && (out.ran === "unknown" || out.retryable);
         if (!again) return verdict(out);
         const wait = Math.min(1000, config.gossipMs * 2 ** attempt) * (0.5 + this.deps.rand());
-        await clock.sleep(Math.min(wait, Math.max(0, until - clock.now())));
-        const asked = await this.fetchTopology(origin).catch(() => null);
+        await clock.sleep(Math.min(wait, Math.max(0, repeatUntil - clock.now())));
+        const asked = await this.fetchTopology(origin, Math.max(1, until - clock.now())).catch(() => null);
         if (asked?.destroyed) return verdict(failure("not_found", "no", "the object was destroyed"));
         t = this.topo?.leader.name ? this.topo : t;
+        // The object that may have run it is gone, and its keys with it: here it would run a second time.
+        if (t.epoch !== life) return failure("not_found", "unknown", "the object was destroyed, and another one made");
         req.first = undefined;
         target = pick();
         continue;
@@ -235,15 +243,16 @@ export class ElasticClient {
         target = pick(last);
       } else if (out.code === "retired") {
         // Stale route. The op did not run, but it is no longer the first attempt: another copy may be asked next.
-        const asked = await this.topology(true, origin).catch(() => null);
+        const asked = await this.topology(true, origin, Math.max(1, until - clock.now())).catch(() => null);
         if (asked?.destroyed) return failure("not_found", "no", "the object was destroyed");
         t = this.topo?.leader.name ? this.topo : t;
+        life = t.epoch;
         req.first = undefined;
         target = pick();
       } else if (out.ran === "no" && out.retryable && cls !== "exclusive" && req.key === undefined) {
         // The leader has already asked everybody: a copy knows no better, and if
         // it does not answer, a clear "did not run" would become "unknown".
-        if (out.code === "unreachable" && last === t.leader.name) return out;
+        if (out.here || (out.code === "unreachable" && last === t.leader.name)) return out;
         target = pick(last); // try one other copy
         if (target === last) return out;
       } else return out;
@@ -286,11 +295,15 @@ export class ElasticClient {
    * Remove the object and its data. Calls fail with `not_found` until it is
    * created again. It removes the object that exists now: if somebody makes a
    * new one before this message arrives, that one stays.
+   *
+   * When it returns, no node acknowledges calls any more. `silent` lists the
+   * nodes that did not confirm this: they were unreachable, and until they are
+   * back a router with an old route may get answers from them, which are lost.
    */
-  async destroy(): Promise<{ destroyed: boolean }> {
+  async destroy(): Promise<{ destroyed: boolean; silent: string[] }> {
     const t = await this.admin<Topology | null>(this.dir, "topology", null);
-    if (!t || t.destroyed) return { destroyed: false };
-    const r = await this.admin<{ destroyed: boolean }>(this.dir, "destroy", { epoch: t.epoch });
+    if (!t || t.destroyed) return { destroyed: false, silent: [] };
+    const r = await this.admin<{ destroyed: boolean; silent: string[] }>(this.dir, "destroy", { epoch: t.epoch });
     await this.refresh();
     return r;
   }

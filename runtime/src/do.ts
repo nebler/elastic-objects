@@ -4,7 +4,7 @@
  *
  * Locally all DOs live in one workerd process, so `DoNet` injects the
  * latency of the regions involved before and after each RPC. In production
- * set `latencyScale: 0` and `locationHints: true` and let the network be real.
+ * set `latency: { scale: 0 }` and `config: { locationHints: true }` and let the network be real.
  */
 import { DurableObject, waitUntil } from "cloudflare:workers";
 import { coalescingClock, realClock } from "./core/clock.js";
@@ -95,6 +95,7 @@ export function elasticObject(
     #build(name: string): ElasticNode {
       // An object cannot see its own name. Believing the caller would let the
       // first message after an eviction turn this node into another one.
+      if (!this.env[binding]) throw new ElasticError("bad_argument", `the environment has no Durable Object binding ${JSON.stringify(binding)}: it is the second argument of elasticObject() and must be a binding's name in the wrangler config`);
       if (!this.env[binding].idFromName(name).equals(this.ctx.id)) throw new ElasticError("bad_argument", `this object is not ${name}`);
       const opts = options(this.env);
       const config = withConfig(opts.config);
@@ -232,6 +233,7 @@ export function elasticClient<S extends Shape, P, M extends Methods>(def: Elasti
 
 /** The untyped router under it. Not exported from the package. */
 export function elasticRouter(def: Pick<Elastic, "core">, ns: DurableObjectNamespace<any>, opts: RuntimeOptions = {}): ElasticClient {
+  if (typeof ns?.idFromName !== "function") throw new Error(`elasticClient(${def.core.name}): the second argument must be a Durable Object binding, e.g. env.TICKETS; is it in the wrangler config?`);
   const config = withConfig(opts.config);
   const latency = new Latency(opts.latency);
   const net = new DoNet(ns, latency, config.locationHints, false);

@@ -16,6 +16,23 @@ A new API. State is made of typed fields, and escrow is a kind of field instead 
 - `stats()` and `audit()` report each quantity (`pools`), and `stats().client` counts calls per method.
 - **Breaking, for hosts:** messages (protocol 3) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
 
+Fixes from review round 2 (`reviews/round2.md`).
+
+- A key is never forgotten within twice `opTimeoutMs`. A node without room refuses new keyed calls (`overloaded`). **Breaking:** `keys.ttlMs` must be at least twice `opTimeoutMs`. Keys keep their age in a leader move.
+- `destroy` stops every node before it returns, and returns `silent`: the nodes it could not reach.
+- New: `log.dropWhile`. The leader compacts slots of finished copies and markers of deleted rows.
+- **Breaking:** a removed field must be listed in `removed`. `renamed` may list several old names. A deploy that skipped a version used to drop renamed fields silently.
+- Types: rows, registers and records are `Readonly`. A method cannot return a handle, a function, an iterator or the result of `take`. An `async` method or `create` is refused when the object is defined.
+- Data loss: after a restart, a key that was forgotten and used again could be dropped too early, and a retry ran twice.
+- A router on older code that takes a write for a read is refused. It used to repeat the call.
+- A keyed merge that a copy had not reported ran again if the method had become exclusive.
+- One call is never repeated into a new object under the same id. The deadline covers the first directory lookup.
+- A method that changes its arguments no longer changes them for its next run. Object and array arguments have different fingerprints.
+- Units put on a copy that cannot reach the leader are no longer reported as "none left" there. `sees: "acknowledged"` can take the units it sees.
+- An idle heartbeat from an older leader made an upgraded copy forward everything. Writes that a copy keeps back count in `stalenessMs`.
+- `destroy` left parts of large log rows on disk after a checkpoint and a restart.
+- `explore` failed on `bigint` records. Callbacks on a stored `Uint8Array` could write to it.
+
 Fixes from review round 1 (`reviews/round1.md`).
 
 - **Data loss:** a node whose recovery failed several times (a read error, or a rollback to older code that kept being called) could start on part of its log. It then forgot acknowledged ops and ran keyed ops again.

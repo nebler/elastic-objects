@@ -58,12 +58,16 @@ export interface ElasticDef<S = any> {
   readonly migrate?: (old: any, fromVersion: number) => S;
   /** What each top-level field is, e.g. "counter". Nodes that disagree do not join each other's state. */
   readonly kinds?: Record<string, string>;
-  /** New field name -> its name in older versions. */
-  readonly renamed?: Record<string, string>;
+  /** New field name -> its names in older versions. */
+  readonly renamed?: Record<string, readonly string[]>;
+  /** Fields of older versions whose content `migrate` drops. If it is not given, nobody checks what `migrate` drops. */
+  readonly removed?: readonly string[];
   /** The bottom element of the lattice. Lists every top-level field: that is how nodes detect a new one. */
   state(): S;
   /** Join `from` into `into` and return it. May mutate `into`; keeps no reference to mutable parts of `from`. */
   join(into: S, from: S): S;
+  /** The same state in fewer entries. It replaces the old one and must not be joined with it. `finished`: this node will never write again. */
+  compact?(state: S, finished: (writer: string) => boolean): { state: S; entries: number; removed: number };
   /** The object's quantities. Each has its own tokens. */
   readonly pools: Record<string, PoolSpec>;
   /** First delta of a fresh object; its first units go through `till`. */

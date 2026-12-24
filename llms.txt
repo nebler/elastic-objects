@@ -11,6 +11,7 @@ Paths are relative to the repository root. If you are going to change code, read
 - [SYNTHESIS.md](SYNTHESIS.md): the main findings, with numbers and limits
 - [runtime/README.md](runtime/README.md): quick start, the API, operations, the design, tests and known gaps
 - [runtime/CONTRACT.md](runtime/CONTRACT.md): what is promised, with a test for each sentence
+- [runtime/examples/quick-start/](runtime/examples/quick-start/): the smallest complete object, its test and its Worker
 - [runtime/examples/ticket-sale.ts](runtime/examples/ticket-sale.ts): the reference object, with all three classes
 
 ## Code
@@ -55,6 +56,7 @@ Paths are relative to the repository root. If you are going to change code, read
 ## Evidence and review
 
 - [REVIEW.md](REVIEW.md): bugs found by fault injection, fixed and open
+- [reviews/round1.md](reviews/round1.md), [reviews/round2.md](reviews/round2.md): two reviews of the runtime, the second of the typed API
 - [runtime/V2-NOTES.md](runtime/V2-NOTES.md): how the API differs from the reviewers' sketch
 - [experiments/simulation/RESULTS.md](experiments/simulation/RESULTS.md): five-region simulation
 - [experiments/elastic-prototype/RESULTS.md](experiments/elastic-prototype/RESULTS.md): Rust prototype

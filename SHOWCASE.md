@@ -34,11 +34,10 @@ The captions carry the story, so say less than they do. Times are from the recor
 ## The 5-minute version
 
 1. **The problem (45 s, before pressing play).** "A Durable Object is one small computer that owns one thing: a chat room, a cart, a sale. It is easy to reason about because there is only one. That is also its limit: one place, about a thousand requests a second. If the thing gets popular, you redesign."
-2. **The idea (45 s).** "What if the platform copied it for you? It can, if it knows what each method does. There are four kinds." Show the `TicketSale` definition in `runtime/README.md`:
+2. **The idea (45 s).** "What if the platform copied it for you? It can, if it knows what each method does. There are three kinds." Show the `TicketSale` definition in `runtime/README.md`:
    - *read*, how many are left: any nearby copy can answer, slightly out of date.
-   - *merge*, join the queue: any copy can take it, because the order does not matter.
+   - *merge*, join the queue: any copy can take it, because the order does not matter. Buying is a merge too: the stock is a `quantity`, and each copy spends tickets it already holds.
    - *exclusive*, add more tickets: only the leader.
-   - *escrow*, buy: each copy spends tickets it already holds.
 3. **Play the story (90 s).** Use the lines above.
 4. **Break it (60 s).** Switch to **Break it yourself** and click **Steady**.
    - Force the leader to South America. "I just moved the one part that must be unique, mid-sale."
@@ -59,7 +58,7 @@ If someone asks "isn't the left side just slow because you made it slow?": yes, 
 | distance between regions | latency added to each message, e.g. 150 ms us-east to Asia and back | modelled |
 | copies, leader, tickets held, borrowed, taken back | the elastic object's own stats and event log | real protocol state |
 | "pausing hand-outs for N ms" | the leader's `leader_move` event | real, including added latency |
-| "copies kept selling" | a copy sells from its own share without calling the leader (`copy.escrowOp`) | by design; a copy that runs out during the pause waits |
+| "copies kept selling" | a copy sells from its own share without calling the leader (`copy.serveMerge`) | by design; a copy that runs out during the pause waits |
 | tickets sold, buyers, duplicates, oversold | `/api/:mode/audit` on each backend | real |
 | "counted twice" | the load generator compares ticket numbers from the replies; shown only if the counts match | real |
 
@@ -91,8 +90,8 @@ Ranked by how much each would add to this showcase. Effort is a rough guess: sma
 | # | idea | method classes | why it would impress | why it might not | effort |
 |---|---|---|---|---|---|
 | 1 | **Multiplayer canvas**, everyone paints one shared picture | merge (paint a cell), read (view), exclusive (clear, freeze) | The audience takes part from their phones, and copies visibly converge on the same picture | It needs live updates pushed to browsers; two people on one cell need a simple rule (last one wins) | medium |
-| 2 | **Rate limiter**, one API key used worldwide | escrow (spend from the budget), exclusive (change the limit), read (usage) | Every backend developer has needed one; "1,000 a minute worldwide, checked nearby, never exceeded" is easy to test | Less visual, and the budget must refill, which escrow does not do yet | medium |
-| 3 | **Warehouse inventory** | escrow per item, exclusive (restock), read (stock) | Closest to money, and borrowing between places is easy to picture | Looks like ticket sales again; real warehouses hold real goods that cannot be lent | small |
+| 2 | **Rate limiter**, one API key used worldwide | merge (spend from a `quantity`), exclusive (refill, change the limit), read (usage) | Every backend developer has needed one; "1,000 a minute worldwide, checked nearby, never exceeded" is easy to test | Less visual, and something must call a method to refill the budget, because an object has no timer | medium |
+| 3 | **Warehouse inventory** | merge (take from a `quantity`), exclusive (restock), read (stock). One object per item, because `each(quantity())` does not exist | Closest to money, and borrowing between places is easy to picture | Looks like ticket sales again; real warehouses hold real goods that cannot be lent | small |
 | 4 | **Live auction** | exclusive (bid), read (current price), merge (watchers) | Shows the leader following the bidders, with a real winner | Bids are the hard case: they all go to one leader, so it does not scale. Good for an honest talk about limits | medium |
 | 5 | **Global like counter** | merge (like), read (count) | The simplest explanation, a few lines of code | Existing sharded counters already do this, so nobody is surprised | small |
 | 6 | **Live poll with a closing time** | merge (vote), read (tally), exclusive (close) | Interactive, and "no vote counted after closing" is a sharp question | Closing correctly needs every copy to stop first, which the runtime does not support | large |

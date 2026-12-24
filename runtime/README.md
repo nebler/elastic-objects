@@ -10,7 +10,22 @@ This is a research prototype. State is durable: an acknowledged call survives th
 
 ## Quick start
 
-**1. Define the object.** The whole of `examples/ticket-sale.ts`, minus the audit:
+The files below are in [`examples/quick-start/`](examples/quick-start/), and a test keeps the two in step. To run them as they are:
+
+```sh
+cd runtime && npm ci
+npx vitest run --project sim examples/quick-start
+npx wrangler dev -c examples/quick-start/wrangler.jsonc    # then: curl localhost:8787/create ; curl localhost:8787/
+```
+
+**In your own project.** The package is not on npm, and it ships TypeScript source. Install it from a clone, with the types that its source needs, and name them in `tsconfig.json` (`"types": ["node", "@cloudflare/workers-types"]`, `"moduleResolution": "bundler"`):
+
+```sh
+npm i ../elastic-objects/runtime
+npm i -D @cloudflare/workers-types @types/node typescript vitest wrangler
+```
+
+**1. Define the object** (`ticket-sale.ts`):
 
 ```ts
 import { counter, defineElastic, log, quantity, register } from "@elastic-objects/runtime";
@@ -40,34 +55,52 @@ export const TicketSale = defineElastic({
 });
 ```
 
-**2. Test it.** In Node, with a copy in every region from the start:
+Annotate the arguments of every method (`{ userId }: { userId: string }`). Without the type TypeScript takes them for `any` and says nothing.
+
+**2. Test it** (`ticket-sale.test.ts`). In Node, with a copy in every region from the start:
 
 ```ts
-import { explore, simulate } from "@elastic-objects/runtime/test";
+import { simulate } from "@elastic-objects/runtime/test";
+import { expect, test } from "vitest";
+import { TicketSale } from "./ticket-sale";
 
-const w = simulate(TicketSale, { seed: 1 });
-await w.create("s", { tickets: 100 });
-const out = await Promise.all(Array.from({ length: 150 }, (_, i) => w.get("s", { region: w.regions[i % 5]! }).buy({ userId: `u${i}` })));
-const ids = out.flatMap((r) => (r.soldOut ? [] : [r.ticketId]));
-expect(new Set(ids).size).toBe(100);
-expect((await w.exact("s")).sales.value()).toHaveLength(100);
+test("150 buyers in 5 regions get 100 tickets", async () => {
+  const w = simulate(TicketSale, { seed: 1 });
+  await w.create("s", { tickets: 100 });
+  const out = await Promise.all(Array.from({ length: 150 }, (_, i) => w.get("s", { region: w.regions[i % 5]! }).buy({ userId: `u${i}` })));
+  const ids = out.flatMap((r) => (r.soldOut ? [] : [r.ticketId]));
+  expect(new Set(ids).size).toBe(100);
+  expect((await w.exact("s")).sales.value()).toHaveLength(100);
+});
 ```
 
-**3. Host it and call it.**
+| `simulate` returns | |
+|---|---|
+| `create`, `get`, `destroy`, `admin` | the same client as in a Worker |
+| `regions` | the names of the five regions |
+| `settle()` | let every copy hear everything |
+| `sleep(ms)` | let virtual time pass. It starts near 0, not at today's date, and moves only while a call is waiting |
+| `exact(id)` | the state with every write in it. Throws if units are missing |
+
+**3. Host it and call it** (`worker.ts`):
 
 ```ts
-// worker.ts
 import { ElasticError } from "@elastic-objects/runtime";
 import { elasticClient, elasticObject } from "@elastic-objects/runtime/cloudflare";
-export const TicketSaleDO = elasticObject(TicketSale, "TICKETS");
-const connect = (env) => elasticClient(TicketSale, env.TICKETS);
-let sales: ReturnType<typeof connect> | undefined;                 // one per isolate
+import { TicketSale } from "./ticket-sale";
+
+interface Env { TICKETS: DurableObjectNamespace }
+export const TicketSaleDO = elasticObject(TicketSale, "TICKETS"); // "TICKETS" is the binding's name
+const connect = (env: Env) => elasticClient(TicketSale, env.TICKETS);
+let sales: ReturnType<typeof connect> | undefined; // one per isolate
 
 export default {
-  async fetch(req, env) {
+  async fetch(req: Request, env: Env): Promise<Response> {
     sales ??= connect(env);
-    const sale = sales.get("show-7", { region: "eu" });            // nothing is sent
+    const { pathname, searchParams } = new URL(req.url);
     try {
+      if (pathname === "/create") return Response.json(await sales.create("show-7", { tickets: 100 })); // again: changes nothing
+      const sale = sales.get("show-7", { region: searchParams.get("region") ?? "eu" }); // nothing is sent
       const r = await sale.buy({ userId: "ann" }, { key: req.headers.get("idempotency-key") ?? undefined });
       return Response.json(r.soldOut ? { reason: "sold_out" } : { ticketId: r.ticketId });
     } catch (e) {
@@ -80,11 +113,14 @@ export default {
 
 ```jsonc
 // wrangler.jsonc
-"durable_objects": { "bindings": [{ "name": "TICKETS", "class_name": "TicketSaleDO" }] },
-"migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketSaleDO"] }]
+{
+  "name": "quick-start",
+  "main": "worker.ts",
+  "compatibility_date": "2026-07-01",
+  "durable_objects": { "bindings": [{ "name": "TICKETS", "class_name": "TicketSaleDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketSaleDO"] }]
+}
 ```
-
-Make the object once with `await sales.create("show-7", { tickets: 100 })`. Creating it again changes nothing.
 
 | entry point | for |
 |---|---|
@@ -115,7 +151,7 @@ The context `ctx` has `now` (the clock of the machine), `region` (the caller's) 
 | `counter()` | a sum, negative amounts allowed | `peek` | `add(n)` | |
 | `max(floor = 0)` | the highest value seen | `peek` | `raise(n)` | |
 | `set<T>()` | strings or numbers, grow-only | `peek`, `peekHas`, `peekSize` | `add(v)` | |
-| `log<T>()` | records, each kept once, in no fixed order | `peek`, `peekSize` | `append(v)` | |
+| `log<T>()` | records, each kept once, in no fixed order | `peek`, `peekSize` | `append(v)` | `dropWhile(test)` |
 | `register(initial)` | one value | `peek` | | `value`, `set` |
 | `table<Row>()` | rows by string key | `peek(key)`, `peekEntries` | | `get`, `entries`, `set`, `delete` |
 | `each(field)` | one counter, max, set, log or `each` per string key | `at(key)`, `peekEntries` | | |
@@ -126,7 +162,11 @@ The context `ctx` has `now` (the clock of the machine), `region` (the caller's) 
 exclusive({ sees: "acknowledged" }, (s) => s.votes.value() > 900)   // asks every copy first: one round trip to the farthest
 ```
 
-A field never changes its kind. Records and rows may hold what JSON can, plus `Map`, `Set`, `Date`, `bigint`, `Uint8Array`, `undefined` and non-finite numbers. What a handle returns is read-only. Any string works as a key, `__proto__` included.
+With `sees`, `value()` works on every field, quantities included. `sees` cannot be combined with `key`.
+
+`dropWhile(test)` makes a log forget its oldest records: those that each copy appended are looked at from the oldest on, until `test` says no. It suits an expiry time. Nothing else but `table` rows can be removed: counters, sets and the keys of `each` stay.
+
+A field never changes its kind. Records and rows may hold what JSON can, plus `Map`, `Set`, `Date`, `bigint`, `Uint8Array`, `undefined` and non-finite numbers. What a handle returns is read-only: to change a row, `set` a changed copy (`{ ...row, done: true }`). A method returns plain values, not a handle and not what `take` returned. Any string works as a key, `__proto__` included.
 
 ### Quantities
 
@@ -139,6 +179,22 @@ if (!seat || !paid) throw new Error("no deal");   // both go back
 ```
 
 `put(n)` adds units: new stock, a refund, an unused reservation. The method that puts them cannot take them itself. Set `typicalTake` if one take is usually more than a few units (cents, for example). It sizes the shares.
+
+### Budgets that refill, and reservations that expire
+
+There is no built-in support for either, because an object has no timer. Both can be written with a method that somebody must call, such as a cron trigger or a caller who was refused:
+
+```ts
+// once per window; unused budget does not carry over
+refill: exclusive({ sees: "acknowledged" }, (s, _: {}, ctx) => {
+  const w = Math.floor(ctx.now / 60_000);
+  if (w <= s.window.value()) return;
+  s.window.set(w);
+  s.budget.put(Math.max(0, s.limit.value() - s.budget.value()));
+}),
+```
+
+A reservation is a `take` plus a record of it. Settling it and letting it expire compete, so both are exclusive, and both cost a round trip to the farthest copy. `reviews/round2/spend-budget.ts` in the repository is a complete example with holds, a refill and a sweep, tested in the simulator.
 
 ### What the types cannot catch
 
@@ -163,7 +219,7 @@ It runs every pair of methods on two copies that do not see each other and compa
 |---|---|
 | `create(id, params)` | makes the object unless it exists, and returns `{ created }`. Repeat it, race it, retry it: nothing is erased. Bad parameters are refused before anything is made |
 | `get(id, { region })` | the object's methods. `region` is where the caller is |
-| `destroy(id)` | removes the object. Its nodes keep only a tombstone, which fences late messages. A router that has not heard of it can still get calls answered by a copy for about a gossip round, or for as long as that copy is cut off. Those calls are lost |
+| `destroy(id)` | stops the leader and every copy, removes the object, and returns `{ destroyed, silent }`. After that no call to it is answered, whatever route the caller has. The exception is a node listed in `silent`: it could not be reached, and what it accepts until it is back is lost. Nodes keep only a tombstone, which fences late messages. It takes a round trip to the farthest copy, and up to about 15 s if nodes do not answer |
 | `admin(id)` | `audit()`, `stats()`, `topology()`, `moveLeader(region)` and `reset(params)`, which **erases** a live object. For operators, tests and dashboards; not part of the contract |
 
 An id is any non-empty string of up to 256 characters. `config.home` is part of an object's address: changing it makes existing objects unreachable.
@@ -177,13 +233,14 @@ Every failure is thrown as an `ElasticError` with `code`, `ran` and `retryable`.
 
 | code | ran | meaning |
 |---|---|---|
-| `overloaded`, `retired` | no | too much queued work; the route was stale twice |
+| `overloaded` | no | too much queued work, or no room to remember another key (`unknown` if an earlier attempt may have run) |
+| `retired` | no | the route was stale twice |
 | `unreachable` | either | a node that had to answer did not |
 | `timeout` | unknown | the deadline passed (`timeoutMs`, default 10 s) |
-| `not_found` | no | never created, or destroyed |
+| `not_found` | no | never created, or destroyed. `unknown` if the object was replaced while the call was being repeated |
 | `bad_argument` | no | not a whole number of units, an unknown region, a value state cannot hold, a key used for another call |
 | `threw` | no | your method threw. Its changes were discarded |
-| `unknown_op`, `version` | no | the node runs older code than the caller, or than its peer |
+| `unknown_op`, `version` | no | the caller and the node, or two nodes, run code that does not fit together |
 | `unauthorized` | no | the secret is missing or wrong |
 | `storage` | no | the node could not read its disk |
 
@@ -200,10 +257,12 @@ await sale.buy(args, { key, first: attempt === 1 });  // the same, and the first
 
 Calls with the same key run at most once, across copies, leader moves and restarts, and get the same answer. **After a lost answer the router repeats a keyed call by itself**, up to 5 attempts within the deadline. It never repeats a write without a key. A call that failed with `ran: "no"` does not use up its key.
 
-- **Same key, same arguments.** A key that comes back with another method or other arguments is refused as `bad_argument`. Leave out what changes between attempts, such as a timestamp.
-- **Without `first`** the leader runs the call, after asking every copy whether it has seen the key. That costs a round trip to the leader and one to the farthest copy, and a row on every copy. (Exclusive calls go to the leader anyway, so for them a key is free.) If a copy does not answer, the result is `ran: "unknown"` and the call does not run. This is the default, because it is right even if you do not know whether the key was used.
+- **Same key, same arguments.** A key that comes back with another method or other arguments is refused as `bad_argument`, if the leader has heard of it: a merge that a copy has not reported yet is not looked up for an exclusive call. Leave out what changes between attempts, such as a timestamp.
+- **Without `first`** the leader runs the call, after asking every copy whether it has seen the key. That costs a round trip to the leader and one to the farthest copy, and a row on every copy. (Exclusive calls go to the leader anyway, so for them a key is free. If `version` is above 1, the leader first asks copies that have not yet shown that they run the same version.) If a copy does not answer, the result is `ran: "unknown"` and the call does not run. This is the default, because it is right even if you do not know whether the key was used.
 - **With `first: true`** you promise that the key was never sent before. The nearest copy runs the call at once.
-- **Retention.** An object remembers its last 20,000 keys for 10 minutes (`config.keys`), whichever limit is reached first. After that a retry runs again. Above 33 keyed writes a second the count comes first: at 1,000 a second a key lasts 20 seconds. `stats().leader.keys.evicted` counts keys dropped early. The router's own repeats need a key to live as long as a call (10 s): above 2,000 keyed writes a second to one object, raise `keys.max` or shorten `opTimeoutMs`. Keys belong to one life of an object. They are kept with the state, so they add to checkpoints and leader moves.
+- **Retention.** An object remembers a key for 10 minutes (`keys.ttlMs`), or until it has more than 20,000 (`keys.max`), but **never for less than 20 s** (twice `opTimeoutMs`). The router repeats a call for at most `opTimeoutMs`, so its own repeats always find the key. If 20,000 keys are younger than that, further calls with a new key are refused as `overloaded`. So one object takes about 1,000 new keys a second; raise `keys.max` for more, at a cost in memory, checkpoints and leader moves.
+- **Later than that** a retry runs again: after 10 minutes, or sooner above 33 keyed writes a second (at 1,000 a second after 20 s). `stats().leader.keys.evicted` counts keys dropped before their 10 minutes. A single message that the network delivers more than `opTimeoutMs` after it was sent can also find its key gone. Keys belong to one life of an object.
+- **Every node and router needs the same `opTimeoutMs`**, because the 20 s are computed from it.
 
 ### Changing a definition
 
@@ -212,13 +271,16 @@ During a rolling deploy, copies and leader run different versions. Every message
 | change | what to do |
 |---|---|
 | add a field or a method | nothing. A copy that is upgraded before the leader keeps writes to a new field on its own disk, and delivers them once the leader is upgraded. Until then other copies do not see them, and `audit()` is not `consistent` |
-| remove a field | raise `version`. Its content is dropped |
-| rename a field | raise `version` and say `renamed: { newName: "oldName" }`. Not for a `quantity`: copies hold units under its name |
-| change a method's class | raise `version` |
+| remove a field | raise `version` and list it: `removed: ["oldName"]`. Its content is dropped, units of a quantity included. Never use the name again |
+| rename a field | raise `version` and say `renamed: { newName: "oldName" }`, or a list if it had several names, because a deploy may skip a version. Not for a `quantity`: copies hold units under its name |
+| change a method's class | raise `version`. A router on older code that takes a write for a read is refused (`version`), because it would repeat the call |
+| forget to say any of this | state with a field that is neither known, renamed nor removed is refused, and nothing is lost |
 | change a field's kind | give it a new name. The old state is refused, not converted |
 | change what a record or row holds | the runtime does not look inside. Make methods accept both shapes |
 
 After `version` was raised, copies that are older than their leader forward every call to it and hand back their units, and copies that are newer keep their writes until the leader is upgraded. Rolling back past data that old code cannot read is refused with `version`, `ran: "no"`. Deploy the newer code again.
+
+**Releases of the runtime itself.** An object written by runtime 0.1 or 0.2 is refused, not converted: every call fails with `version`, `ran: "no"`, and its data stays as it is on disk. There is no migration tool. That is acceptable only because nothing was ever deployed on those releases. From 0.3 on, a change of the journal format needs a migration.
 
 ### Audit
 
@@ -368,7 +430,7 @@ Simulated, side by side on the same busy laptop: `bench/sim.ts`, 8 seeds, 2 ms c
 | 3000 | before | 3.6 / 6 | 5.6 / 7 | 5.6 / 8 | 101 / 213 | 1.04 | 1.03 | 93 µs |
 | 3000 | after | 3.6 / 6 | 5.6 / 8 | 5.6 / 8 | 107 / 336 | 1.07 | 1.03 | 117 µs |
 
-Nothing that matters changed. `addTickets` depends on where the leader happens to be, and the CPU figure is noisy.
+Nothing that matters changed. `addTickets` depends on where the leader happens to be, and the CPU figure is noisy. After review round 2 the same benchmark (2 seeds) gave the same simulated latencies, rows and messages as before it.
 
 ### Why a quantity makes "buy" local
 
@@ -377,7 +439,7 @@ An ordinary `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east
 1. The ranges are disjoint, so no number is sold twice.
 2. A number leaves the pool once (granted, or returned and granted again), so sales can never exceed what was minted.
 
-Near sell-out a copy can answer `sold_out` while another region still holds a few tickets. The leader asks every holder for everything it has before it says "exhausted". The answer can still be early by a few tickets that are on their way to a copy. It is never late. If a copy that may hold tickets does not answer, or a copy cannot reach the leader, nobody guesses: the op is refused with `unreachable`, `ran: "no"`. So while a region is cut off with unsold tickets, the others see refusals and not "sold out" at the end.
+Near sell-out a copy can answer `sold_out` while another region still holds a few tickets. The leader asks every holder for everything it has before it says "exhausted". The answer can still be early by a few tickets that are on their way to a copy. A copy that was told "exhausted" also repeats that for 100 ms (`escrow.exhaustedBackoffMs`), even if tickets were added meanwhile. It is never late. If a copy that may hold tickets does not answer, or a copy cannot reach the leader, nobody guesses: the op is refused with `unreachable`, `ran: "no"`. So while a region is cut off with unsold tickets, the others see refusals and not "sold out" at the end.
 
 **A copy that never comes back.** By default those refusals last for ever. With `config.escrow.leaseMs` (off by default, at least twice `idleGossipMs`), a copy sells only within that time of its last contact with the leader. After 1.1 times that time without contact, the leader calls the copy's tickets unsellable, and "sold out" can be said again. `stats().leader.lapsed` counts them.
 
@@ -388,7 +450,7 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
 
 ## Tests
 
-`npm test` runs two Vitest projects: 140 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 20 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
+`npm test` runs two Vitest projects: 172 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
 
 - **sim** (Node, deterministic, virtual time; `test/sim.test.ts`, `test/policy.test.ts`):
   - a ticket sale sells exactly the stock, from every region, with no duplicates, and conserves tokens;
@@ -404,6 +466,8 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
   - crash tests (`test/crash.sim.test.ts`): leader, copy and directory crashes during a sale; the old or the new leader crashing at every 15 ms of a handoff; a crash at the instant of a reply; a failed storage write; lost control messages; `audit()` under load; `fresh` ops; the journal itself; and a randomized harness with a crash every ~300 ms plus 3% of *all* messages lost, which checks that no acknowledged op is missing and that every token is accounted for.
   - round 2 tests (`test/round2.sim.test.ts`, mapped to findings in `REVIEW.md`): bad quantities, throwing and mutating methods, hostile map keys, what `audit()` can detect, object lifecycle, deadlines with a region that hangs, sleep, routing without the directory, honest staleness at any clock error, forged messages. Two more randomized harnesses: a rolling deploy in random order with crashes, loss and leader moves, which checks that no acknowledged write is lost; and clients that retry eagerly with keys through 5% loss, crashes and moves, which checks that every op ran exactly once and its answer never changed.
   - round 3 tests (`test/round3.sim.test.ts`, see `reviews/round1.md`): renamed fields, three versions at once, recovery that fails and is tried again, `leaseMs`, late `destroy`, keys with other arguments;
+  - round 4 tests (`test/round4.sim.test.ts`, see `reviews/round2.md`): keys under pressure, stale routers, skipped versions, refunds that could not be reported, `dropWhile`, and a randomized harness that compacts at random moments under loss, repeated gossip, crashes and leader moves;
+  - the quick start above, and that this file still shows it;
   - the typed API (`test/v2.sim.test.ts`): every field and handle, generated joins, two quantities under loss, crashes and leader moves, the router's own retries, a rolling deploy that adds, renames and removes fields, `simulate` and `explore`;
   - the contract (`test/contract.sim.test.ts`): every sentence of `CONTRACT.md` names a test that exists, and the ones nothing else covers are tested here;
   - the stress harness (`test/stress.sim.test.ts`): keys, create / destroy / create again, a rolling deploy through three versions with short rollbacks, crashes, lost, late and repeated messages, leader moves, sell-outs and naps, all at once. Each op leaves a mark for every time it ran, so it checks that nothing acknowledged is missing, that nothing ran twice, and that nothing reported as `ran: "no"` ran at all.
@@ -452,10 +516,12 @@ await w.run(async () => {
 - **Snapshots are whole.** A checkpoint, a handoff and a restarted copy each serialize the full state. Checkpoints are rare enough that the bytes stay proportional to the log, but each one blocks its node while it is encoded.
 - **Staleness.** `stalenessMs` is an honest upper bound, but nothing keeps it small: it grows while any copy is out of contact, and is 2^31 ("unknown") for a moment after a restart. `maxStalenessMs` only limits the time since the copy's own last sync. The bound ignores clock *drift* (two clocks that run at different speeds).
 - **One dead copy with unsold tokens blocks "sold out"** unless `escrow.leaseMs` is set, and even then its tokens are not sold again. Any dead copy also blocks `sees: "acknowledged"`, calls with a key that may have been sent before, and a consistent `audit()`, until it is back.
-- **A deploy that changes a method's class** has a window: until an old copy hears from the upgraded leader (one gossip), it still runs the method the old way. A key used for a merge just before it became exclusive may be missed in that window too.
+- **A deploy that changes a method's class** has a window: until an old copy hears from the upgraded leader (one gossip), it still runs the method the old way.
 - **Idempotence.** Merges are idempotent by construction (cumulative components). Borrows and token returns carry ids and are applied once. The router repeats a call when it knows that it did not run (`retired`, `overloaded`), when it is a read, or when it has a key; after an ambiguous failure an unkeyed write is reported as an error, not re-run. Keys work within the retention limits.
 - **Control-plane messages** are idempotent and retried: `retire` and `init` of a reset from the directory's durable outbox, `setTopology` by the leader's tick, `activate` until answered. A copy whose `retire` was lost learns it from its next gossip. If `prepare` is lost the handoff is abandoned, and the policy or the caller tries again. `create` and `reset` throw after 10 s without an answer from the new leader and go on trying in the background.
-- **State only grows.** A counter keeps a slot for every copy that ever wrote to it, a deleted row leaves a marker, and a log is never trimmed. There is no compaction.
+- **Some state only grows.** Logs shrink by `dropWhile`. The leader drops markers of deleted rows and merges the slots of finished copies by itself (every 2,000 changes, if at least 64 entries and a tenth of the state go; each copy then fetches the whole state once). Sets, and keys of `each`, are never removed.
+- **Compaction is per object and whole.** It looks at the full state in one step, which blocks the leader while it runs.
+- **Serials are finite.** A quantity can issue 2^53 units in its life. Units put on a copy beyond that are dropped, with a `warn` event.
 - **Two copies may add the floats of a counter in different orders**, and so differ in the last bit. Use whole numbers for money.
 - **Gossip** is a star through the leader. That is fine for a handful of copies and becomes a bottleneck with many.
 - **Defaults are for the demo.** Without options, `elasticObject` injects the latency of the simulated regions and charges 1 ms of virtual CPU per op. In production set `latency: { scale: 0 }` and `locationHints: true`.

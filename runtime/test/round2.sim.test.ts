@@ -160,7 +160,7 @@ describe("A2: handlers are atomic", () => {
   it("writing to state in place fails loudly, in every class of method", () =>
     on(Orders, {}, async (w) => {
       await w.client.create({ units: 1 });
-      expect(await w.client.call("eu", "bump", {})).toMatchObject({ ok: false, code: "threw", ran: "no", detail: expect.stringMatching(/read-only.*delta/) });
+      expect(await w.client.call("eu", "bump", {})).toMatchObject({ ok: false, code: "threw", ran: "no", detail: expect.stringMatching(/read-only.*handle/) });
       expect(await w.client.call("eu", "mutate", {})).toMatchObject({ ok: false, code: "threw" });
       expect(await w.client.call("eu", "asyncNote", {})).toMatchObject({ code: "threw", ran: "no", detail: expect.stringMatching(/synchronous/) });
       expect((await w.client.audit())!.state).toEqual(none());
@@ -512,8 +512,8 @@ describe("B6: identity and lifecycle", () => {
       for (let i = 0; i < 30; i++) await c.call("eu", "buy", { userId: "secret-user" });
       await stale.call("eu", "stock", {});
       await c.moveLeader("asia"); // leaves a sealed leader behind
-      expect(await c.destroy()).toEqual({ destroyed: true });
-      expect(await c.destroy()).toEqual({ destroyed: false });
+      expect(await c.destroy()).toEqual({ destroyed: true, silent: [] });
+      expect(await c.destroy()).toEqual({ destroyed: false, silent: [] });
       for (const r of [c, stale]) expect(await r.call("eu", "buy", { userId: "z" })).toMatchObject({ code: "not_found", ran: "no" });
       await w.clock.sleep(3000);
       for (const [name, d] of (w as any).disks as Map<string, Map<string, unknown>>) {
@@ -614,13 +614,13 @@ describe("B7: idempotency keys", () => {
     }));
 
   it("keys are forgotten after ttlMs, or when there are more than max", () =>
-    on(Register, { config: { ...PIN, keys: { ttlMs: 5000, max: 3 } } }, async (w) => {
+    on(Register, { config: { ...PIN, opTimeoutMs: 1000, keys: { ttlMs: 5000, max: 3 } } }, async (w) => {
       await w.client.create({});
       const incr = async (key: string) => values(await w.client.call("us-east", "incr", {}, { key })).result;
       expect([await incr("a"), await incr("a")]).toEqual([1, 1]);
       await w.clock.sleep(5001);
       expect(await incr("a")).toBe(2);
-      for (const k of ["b", "c", "d"]) await incr(k);
+      for (const k of ["b", "c", "d"]) (await w.clock.sleep(1000), await incr(k));
       expect(await incr("a")).toBe(6); // pushed out by three newer ones
       expect((await w.client.stats()).leader.keys.evicted).toBeGreaterThan(0);
     }));

@@ -17,18 +17,24 @@
  *   counter   { w: [adds, total] }                                      most adds wins
  *   max       [] or [n]                                                 highest wins
  *   set       { "s<text>" or "n<number>": 1 }                           union
- *   log       { "w#i": record, "#w": how many w has written }           union, max
+ *   log       { "w#i": record, "#w": how many w has written,            union, max;
+ *               "##w": how many of w's oldest are dropped }              dropped ones stay away
  *   register  [] or [revision, value]                                   highest revision wins
  *   table     { key: [revision, row] or [revision] if deleted }         highest revision wins
  *   each      { key: field }                                            joined per key
  *
  * A writer is one copy or leader. It alone writes its slot, and it sends the
  * new total, never "+1", so a delta that arrives twice counts once.
+ *
+ * `compact` rewrites a state into a shorter one that says the same: the slots
+ * of writers that are finished become one slot, "~", and markers of deleted
+ * rows go. The result must REPLACE the old state everywhere, never be joined
+ * with it. `Leader.compact` says why that is safe.
  */
 import { ElasticError } from "./errors.js";
 import { type Range, type Till, size } from "./escrow.js";
 import { lattice } from "./define.js";
-import { readonly } from "./guard.js";
+import { detach, readonly } from "./guard.js";
 
 // ---- where a method runs, and so what it may do ------------------------------
 
@@ -106,10 +112,21 @@ export interface Kind extends Field {
   /** May change `into`, and returns the result. */
   readonly join: (into: any, from: any) => any;
   readonly open: (slot: Slot) => any;
+  readonly compact?: (state: any, finished: (writer: string) => boolean, tally: Tally) => any;
   readonly nests: boolean;
   /** quantity only. */
   readonly typicalTake?: number;
 }
+
+/** What a compaction found: entries in all, and how many of them it removed. */
+export interface Tally {
+  entries: number;
+  removed: number;
+}
+/** The writer that stands for all finished ones. Real names contain a "/", or are "create". */
+const PAST = "~";
+/** `finished` is asked about real writers only. */
+const over = (w: string, finished: (writer: string) => boolean) => w !== PAST && finished(w);
 
 const WRITERS: Where[] = ["merge", "exclusive", "exact"];
 const LEADER: Where[] = ["exclusive", "exact"];
@@ -184,6 +201,17 @@ export function quantity(opts: { /** Usual size of one take. Sizes the shares th
     typicalTake,
     empty: () => ({}),
     join: highest,
+    compact(state, finished, tally) {
+      const out: Record<string, number> = {};
+      for (const k in state) {
+        tally.entries++;
+        const gone = over(k.slice(1), finished);
+        const to = gone ? k[0] + PAST : k;
+        if (gone) tally.removed++;
+        out[to] = (out[to] ?? 0) + state[k];
+      }
+      return out;
+    },
     open(s) {
       const pool = s.field;
       const total = (k: string): number => s.own()?.[k] ?? s.base[k] ?? 0;
@@ -229,6 +257,18 @@ export function counter(): Mergeable<number, { add(n: number): void }> {
       for (const w in from) if (!(into[w]?.[0] >= from[w][0])) into[w] = from[w];
       return into;
     },
+    compact(state, finished, tally) {
+      const out: Record<string, [number, number]> = {};
+      for (const w in state) {
+        tally.entries++;
+        const gone = over(w, finished);
+        const to = gone ? PAST : w;
+        if (gone) tally.removed++;
+        const [n, total] = out[to] ?? [0, 0];
+        out[to] = [n + state[w][0], total + state[w][1]];
+      }
+      return out;
+    },
     open(s) {
       const sum = () => {
         const mine = s.own()?.[s.run.writer];
@@ -253,6 +293,7 @@ export function counter(): Mergeable<number, { add(n: number): void }> {
 
 /** The highest value ever raised to, and never below `floor`. Safe to repeat. */
 export function max(floor = 0): Mergeable<number, { raise(n: number): void }> {
+  floor = finite(floor, "max()") + 0;
   const top = (a: number[] | undefined, b: number[] | undefined) => Math.max(floor, a?.[0] ?? floor, b?.[0] ?? floor);
   return make({
     kind: "max",
@@ -267,7 +308,7 @@ export function max(floor = 0): Mergeable<number, { raise(n: number): void }> {
         raise(n: number) {
           guard(s, "raise", WRITERS);
           finite(n, `${s.path}.raise()`);
-          if (n > top(s.base, own())) s.draft()[0] = n;
+          if (n > top(s.base, own())) s.draft()[0] = n + 0; // -0 + 0 is 0: two zeros would make copies differ
         },
       };
     },
@@ -322,29 +363,109 @@ export function set<T extends string | number>(): Mergeable<ReadonlySet<T>, { ad
   });
 }
 
-/** Append-only records, each kept exactly once. The order across copies is not defined. */
-export function log<T>(): Mergeable<readonly T[], { append(v: T): void }, { peekSize(): number }> {
+interface LogLook<T> extends Peek<readonly Readonly<T>[]> {
+  peekSize(): number;
+}
+interface LogOps<T> {
+  append(v: T): void;
+}
+interface LogDrop<T> {
+  /**
+   * Forget old records. The records that each copy has appended are looked at
+   * from the oldest on, and dropped until `test` says no; those after that one
+   * stay, whatever `test` would say. So it suits a condition that older records
+   * meet first, such as an expiry time. Returns how many were dropped. Records
+   * that have not reached the leader stay.
+   */
+  dropWhile(test: (v: Readonly<T>) => boolean): number;
+}
+
+const recordAt = (k: string): [writer: string, i: number] => {
+  const at = k.lastIndexOf("#");
+  return [k.slice(0, at), Number(k.slice(at + 1))];
+};
+
+/** Records, each kept exactly once. The order across copies is not defined. */
+export function log<T>(): Field<
+  {
+    read: LogLook<T>;
+    merge: LogLook<T> & LogOps<T>;
+    exclusive: LogLook<T> & LogOps<T> & LogDrop<T>;
+    exact: LogLook<T> & LogOps<T> & LogDrop<T> & Exact<readonly Readonly<T>[]>;
+    settled: Exact<readonly Readonly<T>[]>;
+  },
+  true
+> {
   return make({
     kind: "log",
     nests: true,
     empty: () => ({}),
     join(into, from) {
-      for (const k in from) if (k[0] === "#" ? !(into[k] >= from[k]) : !(k in into)) into[k] = from[k];
+      // Counts of dropped records first: they decide which records stay.
+      for (const k in from) {
+        if (!k.startsWith("##") || into[k] >= from[k]) continue;
+        const [w, old] = [k.slice(2), into[k] ?? 0];
+        into[k] = from[k];
+        const has = Object.keys(into);
+        if (from[k] - old < has.length) for (let i = old + 1; i <= from[k]; i++) delete into[`${w}#${i}`];
+        else for (const r of has) if (r[0] !== "#" && recordAt(r)[0] === w && recordAt(r)[1] <= from[k]) delete into[r];
+      }
+      for (const k in from) {
+        if (k in into && !(k[0] === "#" && from[k] > into[k])) continue;
+        if (k[0] !== "#") {
+          const [w, i] = recordAt(k);
+          if (i <= (into[`##${w}`] ?? 0)) continue;
+        }
+        into[k] = from[k];
+      }
       return into;
     },
+    compact(state, finished, tally) {
+      const out: Record<string, unknown> = {};
+      for (const k in state) {
+        tally.entries++;
+        const w = k.replace(/^##?/, "");
+        // Counts are needed as long as there are records. A finished writer whose records are all dropped can go.
+        if (k[0] === "#" && over(w, finished) && state[`#${w}`] === state[`##${w}`]) tally.removed++;
+        else out[k] = state[k];
+      }
+      return out;
+    },
     open(s) {
+      const get = (k: string): number => s.own()?.[k] ?? s.base[k] ?? 0;
       const all = () => {
         const out: T[] = [];
-        for (const m of [s.base, s.own()]) for (const k in m) if (k[0] !== "#") out.push(readonly(m[k]));
+        // What was dropped before this run is not in `base` any more.
+        const dropping = Object.keys(s.own() ?? {}).some((k) => k.startsWith("##"));
+        const dropped = (k: string) => recordAt(k)[1] <= get(`##${recordAt(k)[0]}`);
+        for (const m of [s.base, s.own()]) for (const k in m) if (k[0] !== "#" && !(dropping && dropped(k))) out.push(readonly(m[k]));
         return out;
       };
-      const written = () => s.own()?.[`#${s.run.writer}`] ?? s.base[`#${s.run.writer}`] ?? 0;
+      const written = () => get(`#${s.run.writer}`);
+      const writers = () => {
+        const out = new Set<string>();
+        for (const m of [s.base, s.own()]) for (const k in m) if (k[0] === "#" && k[1] !== "#") out.add(k.slice(1));
+        return out;
+      };
       return {
         peek: all,
         value: () => (guard(s, "value", EXACT), all()),
         peekSize: () => {
-          let n = written();
-          for (const k in s.base) if (k[0] === "#" && k !== `#${s.run.writer}`) n += s.base[k];
+          let n = 0;
+          for (const w of writers()) n += get(`#${w}`) - get(`##${w}`);
+          return n;
+        },
+        dropWhile(test: (v: T) => boolean) {
+          guard(s, "dropWhile", LEADER);
+          let n = 0;
+          for (const w of writers()) {
+            const [from, to] = [get(`##${w}`), get(`#${w}`)];
+            let i = from;
+            while (i < to && test(readonly(s.own()?.[`${w}#${i + 1}`] ?? s.base[`${w}#${i + 1}`]))) i++;
+            if (i === from) continue;
+            s.draft()[`##${w}`] = i;
+            n += i - from;
+          }
           return n;
         },
         append(v: T) {
@@ -364,12 +485,16 @@ export function log<T>(): Mergeable<readonly T[], { append(v: T): void }, { peek
 /** Revisions are given out by the one leader, in order, so two values never share one. */
 const latest = (into: any, from: any) => (from.length && !(into?.[0] >= from[0]) ? from : into);
 
+/** What is stored is read-only. To change a row, `set` a changed copy: `{ ...row, done: true }`. */
+type Row<T> = Readonly<T>;
+
 interface Settable<T> {
   set(v: T): void;
 }
 
 /** One value that only exclusive methods write. A merge can look, and has no `set`. */
-export function register<T>(initial: T): Field<{ read: Peek<T>; merge: Peek<T>; exclusive: Exact<T> & Settable<T>; exact: Exact<T> & Settable<T>; settled: Exact<T> }, false> {
+export function register<T>(initial: T): Field<{ read: Peek<Row<T>>; merge: Peek<Row<T>>; exclusive: Exact<Row<T>> & Settable<T>; exact: Exact<Row<T>> & Settable<T>; settled: Exact<Row<T>> }, false> {
+  initial = detach(initial); // refuses what state cannot hold, and later changes to the original do not matter
   return make({
     kind: "register",
     nests: false,
@@ -395,12 +520,12 @@ export function register<T>(initial: T): Field<{ read: Peek<T>; merge: Peek<T>; 
 }
 
 interface PeekRows<T> {
-  peek(key: string): T | undefined;
-  peekEntries(): Iterable<readonly [string, T]>;
+  peek(key: string): Row<T> | undefined;
+  peekEntries(): Iterable<readonly [string, Row<T>]>;
 }
 interface ReadRows<T> {
-  get(key: string): T | undefined;
-  entries(): Iterable<readonly [string, T]>;
+  get(key: string): Row<T> | undefined;
+  entries(): Iterable<readonly [string, Row<T>]>;
 }
 interface Rows<T> extends ReadRows<T> {
   set(key: string, row: T): void;
@@ -419,6 +544,15 @@ export function table<T>(): Field<{ read: PeekRows<T>; merge: PeekRows<T>; exclu
         if (!(had?.[0] >= from[k][0])) lattice.put(into, k, from[k]);
       }
       return into;
+    },
+    compact(state, _finished, tally) {
+      const out = {};
+      for (const k in state) {
+        tally.entries++;
+        if (state[k].length > 1) lattice.put(out, k, state[k]);
+        else tally.removed++;
+      }
+      return out;
     },
     open(s) {
       const cell = (k: string): any[] | undefined => {
@@ -484,6 +618,14 @@ export function each<H extends Record<Where, unknown>>(
     join(into, from) {
       for (const k in from) lattice.put(into, k, inner.join(lattice.get<any>(into, k) ?? inner.empty(), from[k]));
       return into;
+    },
+    compact(state, finished, tally) {
+      const out = {};
+      for (const k in state) {
+        if (!inner.compact) tally.entries++;
+        lattice.put(out, k, inner.compact ? inner.compact(state[k], finished, tally) : state[k]);
+      }
+      return out;
     },
     open(s) {
       const known = new Map<string, unknown>();

@@ -27,6 +27,8 @@ export interface Failure {
   /** The same call may succeed later, and repeating it cannot do harm. */
   retryable: boolean;
   detail?: string;
+  /** Asking another node would give a wrong answer: this one knows of units that nobody else has heard of. */
+  here?: true;
 }
 
 const TRANSIENT = new Set<FailureCode>(["overloaded", "retired", "unreachable", "timeout", "version", "storage"]);

@@ -168,6 +168,8 @@ The tests were checked by breaking 13 safety mechanisms one at a time (output ga
 
 ## Round 2
 
+> **And again in [review round 2](reviews/round2.md)**, after the typed API. It found that a restart could forget a recently used key, that a stale router could repeat a write, and that a deploy which skips a version dropped renamed fields.
+>
 > **Checked again in [review round 1](reviews/round1.md).** Some rows below claimed too much. That review found one way to lose acknowledged ops and several gaps in version skew, idempotency keys and the `secret`. The rows it corrects say so.
 
 Findings of `reviews/api-and-primitive.md` ("API"), `reviews/platform.md` ("P1"–"P14") and `experiments/limits/BUGS.md` ("B1"–"B13"), and what happened to them in `runtime/`. Tests are in `runtime/test/round2.sim.test.ts` unless another file is named; the group is the `describe` block. To see whether the tests can fail, 26 mechanisms were broken one at a time. Three slipped through at first and each now has its own test; all 26 are caught.

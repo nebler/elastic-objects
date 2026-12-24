@@ -49,7 +49,7 @@ export interface Config {
   topologyTtlMs: number;
   /** Deadline of every message between nodes. */
   rpcTimeoutMs: number;
-  /** Deadline of a client call, retries included. */
+  /** Deadline of a client call, retries included. A caller may give one call more time, but the router repeats it only this long. The same on every node and router. */
   opTimeoutMs: number;
   /** How long a purchase waits for other copies to hand tokens back. */
   releaseTimeoutMs: number;
@@ -59,7 +59,13 @@ export interface Config {
   suspectMs: number;
   /** A leader with no copies and nothing owed stops its timers after this long without an op. */
   sleepAfterMs: number;
-  /** Idempotency keys are remembered this long, and at most this many per object. */
+  /**
+   * Idempotency keys are remembered for `ttlMs`, or until an object has more
+   * than `max` of them, but never for less than twice `opTimeoutMs`. If all of
+   * `max` are younger than that, new calls with a key are refused as
+   * "overloaded", `ran: "no"`. So one object takes at most
+   * `max / (2 * opTimeoutMs)` new keys a second: 1,000 with the defaults.
+   */
   keys: { ttlMs: number; max: number };
   escrow: {
     /** Smallest share of a quantity that a copy borrows, in units of its `typicalTake`. */
@@ -139,8 +145,15 @@ export function withConfig(over: DeepPartial<Config> = {}): Config {
   } as Config;
   const lease = config.escrow.leaseMs;
   if (lease !== 0 && !(lease >= 2 * config.idleGossipMs)) throw new Error("escrow.leaseMs must be 0 or at least twice idleGossipMs");
+  if (config.keys.ttlMs < keepKeysMs(config)) throw new Error("keys.ttlMs must be at least twice opTimeoutMs: the router may repeat a call for that long");
   return config;
 }
+
+/**
+ * No key is forgotten sooner. The router sends its last repeat within
+ * `opTimeoutMs`; the rest is for that message to arrive, wait and be looked up.
+ */
+export const keepKeysMs = (c: Config) => 2 * c.opTimeoutMs;
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? Partial<T[K]> : T[K] };
 
@@ -211,6 +224,8 @@ export interface OpRequest {
   key?: string;
   /** The caller has never sent this key before, so a copy may run it at once. */
   first?: boolean;
+  /** The router takes this op for a read, and may repeat it. */
+  read?: true;
   /** The topology the router has, as [epoch, version]. */
   tv?: [number, number];
 }

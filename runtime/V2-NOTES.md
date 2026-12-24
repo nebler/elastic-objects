@@ -41,7 +41,8 @@ Done, and contained. Shares, grants, returns, spent and minted counts are kept p
 
 - A method that takes in a loop (`while (s.stock.take(1))`) asks for one unit more each time. A copy gives up after three borrows and lets the leader run it. The leader gives up after 50 runs (`overloaded`).
 - "None left" can be a few units early, as before: while units are on their way to a copy, or while a merge elsewhere has put some back.
-- State only grows: a slot per copy and counter, a marker per deleted row, no trimming of logs.
-- Keys are limited by number. Above about 2,000 keyed writes a second to one object, a key can be forgotten within the 10 s in which the router may repeat the call, and it would run again. Raise `keys.max` there.
+- Sets and the keys of `each` only grow. Logs, deleted rows and slots of finished copies are taken care of since review round 2 (`reviews/round2.md`).
+- About 1,000 new keys a second per object, by default. More are refused.
+- No refill, no expiry and no timer. `reviews/round2/spend-budget.ts` shows what that costs.
 - `explore` runs on two copies and in virtual time. It cannot find a mistake that needs three.
 - `reviews/api-sketch/probes.ts`, `reviews/round1/` and `reviews/platform-probes/` were written against v1 and run only at the commits they name.

@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     projects: [
       {
-        test: { name: "sim", include: ["test/**/*.sim.test.ts", "test/sim.test.ts", "test/policy.test.ts"], environment: "node", testTimeout: 120_000 },
+        test: { name: "sim", include: ["test/**/*.sim.test.ts", "test/sim.test.ts", "test/policy.test.ts", "examples/quick-start/*.test.ts"], environment: "node", testTimeout: 120_000 },
       },
       {
         plugins: [cloudflareTest({ wrangler: { configPath: "./test/worker/wrangler.jsonc" } })],

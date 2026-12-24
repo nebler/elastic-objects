@@ -1,9 +1,12 @@
 /**
  * Idempotency keys: what a call with this key answered.
  *
- * Retention is bounded by age and by count, whichever ends first. After that
- * a key is forgotten and a retry runs again; `evicted` counts keys dropped by
- * the count limit before their time.
+ * A key is kept for `ttlMs`, or until there are more than `max`, but never for
+ * less than `keepMs`: the router may repeat a call that long, and a key that is
+ * gone would let it run twice. A table that is full of younger keys is `full`,
+ * and its node refuses new keyed calls instead of forgetting. After a key is
+ * forgotten a retry runs again; `evicted` counts keys dropped by the count
+ * limit before their `ttlMs`.
  */
 import type { OpRequest, Outcome } from "./node.js";
 import { failure } from "./errors.js";
@@ -24,7 +27,15 @@ export class KeyTable {
   private map = new Map<string, KeyRecord>();
   evicted = 0;
 
-  constructor(private opts: { ttlMs: number; max: number }) {}
+  constructor(private opts: { ttlMs: number; max: number; keepMs: number }) {}
+
+  /** There is no room for another key, because none is old enough to be dropped. */
+  full(now: number): boolean {
+    this.sweep(now);
+    if (this.map.size < this.opts.max) return false;
+    const [oldest] = this.map.values();
+    return oldest !== undefined && now - oldest.at < this.opts.keepMs;
+  }
 
   get size() {
     return this.map.size;
@@ -50,14 +61,21 @@ export class KeyTable {
     return [...this.map];
   }
 
-  load(entries: KeyEntry[], now?: number): void {
-    for (const [k, r] of entries) this.map.set(k, now === undefined ? r : { ...r, at: now });
+  /**
+   * `shift` puts times of another node's clock on ours. Ages must survive a
+   * move of the leader: keys that all look new would fill the table.
+   */
+  load(entries: KeyEntry[], shift = 0): void {
+    for (const [k, r] of entries) {
+      this.map.delete(k); // a key that was forgotten and used again belongs at the end
+      this.map.set(k, shift ? { ...r, at: r.at + shift } : r);
+    }
   }
 
   private sweep(now: number) {
     for (const [k, r] of this.map) {
       const old = now - r.at > this.opts.ttlMs;
-      if (!old && this.map.size <= this.opts.max) break;
+      if (!old && (this.map.size <= this.opts.max || now - r.at < this.opts.keepMs)) break;
       if (!old) this.evicted++;
       this.map.delete(k);
     }
@@ -72,7 +90,7 @@ export function fingerprint(args: unknown): string | undefined {
     if (typeof x !== "object" || x === null) return x;
     if (Array.isArray(x)) return x.map(sorted);
     if (Object.getPrototypeOf(x) !== Object.prototype) return x;
-    return Object.keys(x).sort().map((k) => [k, sorted(x[k])]);
+    return { o: Object.keys(x).sort().map((k) => [k, sorted(x[k])]) }; // not the same as an array of pairs
   };
   let s: string;
   try {

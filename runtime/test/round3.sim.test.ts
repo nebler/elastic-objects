@@ -320,7 +320,7 @@ describe("lifecycle", () => {
         return Promise.reject(new Error("gave up"));
       };
       await expect(w.client.destroy()).rejects.toMatchObject({ ran: "unknown" });
-      expect(await w.client.destroy()).toEqual({ destroyed: true });
+      expect(await w.client.destroy()).toEqual({ destroyed: true, silent: [] });
       await w.client.create({ tickets: 20 });
       expect((await w.client.call("us-east", "buy", { userId: "ann" })).ok).toBe(true);
       await late;

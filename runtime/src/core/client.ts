@@ -10,6 +10,7 @@
  */
 import type { Clock, Rand } from "./clock.js";
 import type { ElasticDef, OpClass } from "./define.js";
+import type { Audit } from "./leader.js";
 import { Window } from "./events.js";
 import { type Config, type Net, type Outcome, type Topology, names } from "./node.js";
 import type { Latency, Region } from "./regions.js";
@@ -42,7 +43,14 @@ export class ElasticClient {
     const fresh = this.deps.clock.now() - this.fetchedAt < this.deps.config.topologyTtlMs;
     if (this.topo && fresh && !force) return this.topo;
     this.fetchedAt = this.deps.clock.now(); // others keep using the old copy meanwhile
-    const t = await this.deps.net.call<Topology | null>(this.deps.config.home, this.dir, "topology");
+    let t: Topology | null;
+    try {
+      t = await this.deps.net.call<Topology | null>(this.deps.config.home, this.dir, "topology");
+    } catch (e) {
+      // The directory is not on the data path: route by the last known topology.
+      if (this.topo && !force) return this.topo;
+      throw e;
+    }
     if (!this.topo || !t || t.epoch > this.topo.epoch || (t.epoch === this.topo.epoch && t.version >= this.topo.version) || force) this.topo = t;
     this.fetchedAt = this.deps.clock.now();
     return this.topo;
@@ -51,7 +59,7 @@ export class ElasticClient {
   /** Start a new sale / object generation. */
   async reset(params: unknown): Promise<void> {
     await this.deps.net.call(this.deps.config.home, this.dir, "reset", params);
-    await this.topology(true);
+    await this.refresh();
   }
 
   /** Pick where a non-exclusive op from `origin` should run. */
@@ -76,8 +84,8 @@ export class ElasticClient {
   }
 
   private async dispatch(origin: Region, op: string, args: unknown, cls: OpClass): Promise<Outcome> {
-    let t = await this.topology();
-    if (!t || !t.leader.name) return { ok: false, reason: "error", detail: "object not initialised" };
+    let t = await this.topology().catch(() => null);
+    if (!t || !t.leader.name) return { ok: false, reason: "error", detail: "object not initialised, or its directory is unreachable" };
     const req = { op, args, origin };
     let target = cls === "exclusive" ? t.leader.name : this.route(origin, t);
     for (let attempt = 0; ; attempt++) {
@@ -98,7 +106,7 @@ export class ElasticClient {
         return out;
       }
       if (out.reason === "retired" || out.reason === "error") {
-        t = (await this.topology(true)) ?? t; // stale route: refresh and retry once
+        t = (await this.topology(true).catch(() => null)) ?? t; // stale route: refresh and retry once
         target = cls === "exclusive" ? t.leader.name : this.route(origin, t);
       } else if (out.reason === "overloaded" && cls !== "exclusive") {
         target = this.route(origin, t, target); // try one other copy
@@ -129,8 +137,12 @@ export class ElasticClient {
     return { leader, client: this.window.summary(this.deps.clock.now()) };
   }
 
-  /** Flush all copies and return the authoritative state, for invariant checks. */
-  async audit(): Promise<{ state: any; pool: number; shares: Record<string, number>; minted: number } | null> {
+  /**
+   * A consistent snapshot of the state and of where every escrow token is, for
+   * invariant checks. Ops at the leader pause while it is taken. Check
+   * `consistent`: if a copy was unreachable, the numbers are a lower bound.
+   */
+  async audit(): Promise<Audit | null> {
     const t = await this.topology(true);
     if (!t?.leader.name) return null;
     return this.deps.net.call(this.deps.config.home, t.leader.name, "audit");
@@ -140,6 +152,11 @@ export class ElasticClient {
   async moveLeader(region: Region): Promise<void> {
     const t = await this.topology(true);
     if (t?.leader.name) await this.deps.net.call(this.deps.config.home, t.leader.name, "moveTo", { region });
-    await this.topology(true);
+    await this.refresh();
+  }
+
+  /** Fetch the topology now, or on the next call if that fails. */
+  private async refresh(): Promise<void> {
+    await this.topology(true).catch(() => (this.fetchedAt = -Infinity));
   }
 }

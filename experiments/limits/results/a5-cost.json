@@ -1,0 +1,341 @@
+{
+ "gossip": [
+  {
+   "copies": 1,
+   "load": "busy",
+   "gossip RPC/s": 19,
+   "RPC/month (star)": "49.2M",
+   "$/month": "$7.39",
+   "KB/s": 5.5,
+   "cross-region KB/s": 0,
+   "bytes per gossip": 297,
+   "leader CPU % (0.05 ms each)": 0.1,
+   "full mesh would be": "0M",
+   "read staleness p99 ms": 57
+  },
+  {
+   "copies": 1,
+   "load": "idle",
+   "gossip RPC/s": 1,
+   "RPC/month (star)": "2.6M",
+   "$/month": "$0.39",
+   "KB/s": 0.2,
+   "cross-region KB/s": 0,
+   "bytes per gossip": 214,
+   "leader CPU % (0.05 ms each)": 0,
+   "full mesh would be": "0M",
+   "read staleness p99 ms": "–"
+  },
+  {
+   "copies": 5,
+   "load": "busy",
+   "gossip RPC/s": 40.2,
+   "RPC/month (star)": "104.2M",
+   "$/month": "$15.63",
+   "KB/s": 13,
+   "cross-region KB/s": 8,
+   "bytes per gossip": 331,
+   "leader CPU % (0.05 ms each)": 0.2,
+   "full mesh would be": "1036.8M",
+   "read staleness p99 ms": 326
+  },
+  {
+   "copies": 5,
+   "load": "idle",
+   "gossip RPC/s": 4.6,
+   "RPC/month (star)": "11.9M",
+   "$/month": "$1.79",
+   "KB/s": 0.9,
+   "cross-region KB/s": 0.7,
+   "bytes per gossip": 206,
+   "leader CPU % (0.05 ms each)": 0,
+   "full mesh would be": "1036.8M",
+   "read staleness p99 ms": "–"
+  },
+  {
+   "copies": 10,
+   "load": "busy",
+   "gossip RPC/s": 80,
+   "RPC/month (star)": "207.4M",
+   "$/month": "$31.10",
+   "KB/s": 30.5,
+   "cross-region KB/s": 19.6,
+   "bytes per gossip": 390,
+   "leader CPU % (0.05 ms each)": 0.4,
+   "full mesh would be": "4665.6M",
+   "read staleness p99 ms": 322
+  },
+  {
+   "copies": 10,
+   "load": "idle",
+   "gossip RPC/s": 9.4,
+   "RPC/month (star)": "24.4M",
+   "$/month": "$3.65",
+   "KB/s": 1.9,
+   "cross-region KB/s": 1.5,
+   "bytes per gossip": 208,
+   "leader CPU % (0.05 ms each)": 0,
+   "full mesh would be": "4665.6M",
+   "read staleness p99 ms": "–"
+  },
+  {
+   "copies": 20,
+   "load": "busy",
+   "gossip RPC/s": 161.4,
+   "RPC/month (star)": "418.3M",
+   "$/month": "$62.75",
+   "KB/s": 82.4,
+   "cross-region KB/s": 55.7,
+   "bytes per gossip": 523,
+   "leader CPU % (0.05 ms each)": 0.8,
+   "full mesh would be": "19699.2M",
+   "read staleness p99 ms": 326
+  },
+  {
+   "copies": 20,
+   "load": "idle",
+   "gossip RPC/s": 18.6,
+   "RPC/month (star)": "48.2M",
+   "$/month": "$7.23",
+   "KB/s": 3.8,
+   "cross-region KB/s": 3,
+   "bytes per gossip": 209,
+   "leader CPU % (0.05 ms each)": 0.1,
+   "full mesh would be": "19699.2M",
+   "read staleness p99 ms": "–"
+  },
+  {
+   "copies": 40,
+   "load": "busy",
+   "gossip RPC/s": 319.8,
+   "RPC/month (star)": "828.9M",
+   "$/month": "$124",
+   "KB/s": 240.8,
+   "cross-region KB/s": 169.2,
+   "bytes per gossip": 771,
+   "leader CPU % (0.05 ms each)": 1.6,
+   "full mesh would be": "80870.4M",
+   "read staleness p99 ms": 332
+  },
+  {
+   "copies": 40,
+   "load": "idle",
+   "gossip RPC/s": 37,
+   "RPC/month (star)": "95.9M",
+   "$/month": "$14.39",
+   "KB/s": 7.6,
+   "cross-region KB/s": 5.9,
+   "bytes per gossip": 209,
+   "leader CPU % (0.05 ms each)": 0.2,
+   "full mesh would be": "80870.4M",
+   "read staleness p99 ms": "–"
+  },
+  {
+   "copies": 100,
+   "load": "busy",
+   "gossip RPC/s": 803.8,
+   "RPC/month (star)": "2083.4M",
+   "$/month": "$313",
+   "KB/s": 1198,
+   "cross-region KB/s": 881.8,
+   "bytes per gossip": 1526,
+   "leader CPU % (0.05 ms each)": 4,
+   "full mesh would be": "513216M",
+   "read staleness p99 ms": 329
+  },
+  {
+   "copies": 100,
+   "load": "idle",
+   "gossip RPC/s": 93.2,
+   "RPC/month (star)": "241.6M",
+   "$/month": "$36.24",
+   "KB/s": 19,
+   "cross-region KB/s": 14.8,
+   "bytes per gossip": 209,
+   "leader CPU % (0.05 ms each)": 0.5,
+   "full mesh would be": "513216M",
+   "read staleness p99 ms": "–"
+  },
+  {
+   "copies": 200,
+   "load": "busy",
+   "gossip RPC/s": 1597.4,
+   "RPC/month (star)": "4140.5M",
+   "$/month": "$621",
+   "KB/s": 4377.5,
+   "cross-region KB/s": 3283.1,
+   "bytes per gossip": 2806,
+   "leader CPU % (0.05 ms each)": 8,
+   "full mesh would be": "2063232M",
+   "read staleness p99 ms": 329
+  },
+  {
+   "copies": 200,
+   "load": "idle",
+   "gossip RPC/s": 185.6,
+   "RPC/month (star)": "481.1M",
+   "$/month": "$72.16",
+   "KB/s": 38,
+   "cross-region KB/s": 29.5,
+   "bytes per gossip": 209,
+   "leader CPU % (0.05 ms each)": 0.9,
+   "full mesh would be": "2063232M",
+   "read staleness p99 ms": "–"
+  }
+ ],
+ "size": [
+  {
+   "state": "1 KiB",
+   "pre-copy ms (sim, 100 MB/s)": 237,
+   "exclusive pause ms (sim)": 210,
+   "worst exclusive op ms (sim)": 288,
+   "bytes sent while paused": 1715,
+   "encode+decode, one string (measured ms)": 0,
+   "encode+decode, 64-byte records (measured ms)": 0,
+   "fits one 32 MiB RPC": "yes"
+  },
+  {
+   "state": "64 KiB",
+   "pre-copy ms (sim, 100 MB/s)": 217,
+   "exclusive pause ms (sim)": 208,
+   "worst exclusive op ms (sim)": 291,
+   "bytes sent while paused": 1751,
+   "encode+decode, one string (measured ms)": 0,
+   "encode+decode, 64-byte records (measured ms)": 0.3,
+   "fits one 32 MiB RPC": "yes"
+  },
+  {
+   "state": "1 MiB",
+   "pre-copy ms (sim, 100 MB/s)": 225,
+   "exclusive pause ms (sim)": 209,
+   "worst exclusive op ms (sim)": 304,
+   "bytes sent while paused": 1224,
+   "encode+decode, one string (measured ms)": 0.2,
+   "encode+decode, 64-byte records (measured ms)": 9.7,
+   "fits one 32 MiB RPC": "yes"
+  },
+  {
+   "state": "8 MiB",
+   "pre-copy ms (sim, 100 MB/s)": 282,
+   "exclusive pause ms (sim)": 200,
+   "worst exclusive op ms (sim)": 289,
+   "bytes sent while paused": 2050,
+   "encode+decode, one string (measured ms)": 1.2,
+   "encode+decode, 64-byte records (measured ms)": 89.5,
+   "fits one 32 MiB RPC": "yes"
+  },
+  {
+   "state": "32 MiB",
+   "pre-copy ms (sim, 100 MB/s)": 535,
+   "exclusive pause ms (sim)": 186,
+   "worst exclusive op ms (sim)": 265,
+   "bytes sent while paused": 2757,
+   "encode+decode, one string (measured ms)": 5.5,
+   "encode+decode, 64-byte records (measured ms)": 507.8,
+   "fits one 32 MiB RPC": "NO"
+  },
+  {
+   "state": "100 MiB",
+   "pre-copy ms (sim, 100 MB/s)": 1270,
+   "exclusive pause ms (sim)": 213,
+   "worst exclusive op ms (sim)": 311,
+   "bytes sent while paused": 6264,
+   "encode+decode, one string (measured ms)": 16.8,
+   "encode+decode, 64-byte records (measured ms)": 2318.1,
+   "fits one 32 MiB RPC": "NO"
+  }
+ ],
+ "hist": [
+  {
+   "tickets sold": 980,
+   "state KB": 50,
+   "bytes per sale": 52,
+   "log entries": 25,
+   "log KB": 53
+  },
+  {
+   "tickets sold": 10000,
+   "state KB": 527,
+   "bytes per sale": 54,
+   "log entries": 174,
+   "log KB": 548
+  },
+  {
+   "tickets sold": 50000,
+   "state KB": 2731,
+   "bytes per sale": 56,
+   "log entries": 822,
+   "log KB": 2832
+  },
+  {
+   "tickets sold": "599,186 (extrapolated)",
+   "state KB": 32768,
+   "bytes per sale": 56,
+   "log entries": "≤4,000",
+   "log KB": "–"
+  }
+ ],
+ "idle": [
+  {
+   "object": "plain Durable Object",
+   "ticks/min (sim)": 0,
+   "DOs": 1,
+   "can hibernate": "yes",
+   "$/month each": "$0.00",
+   "10k objects": "$0",
+   "1M objects": "$0"
+  },
+  {
+   "object": "elastic object, cold, runtime as written",
+   "ticks/min (sim)": 1200,
+   "DOs": 2,
+   "can hibernate": "no",
+   "$/month each": "$4.74",
+   "10k objects": "$47,434",
+   "1M objects": "$4,743,360"
+  }
+ ],
+ "per": [
+  {
+   "buys/s (all regions)": 5,
+   "copies": 0,
+   "background RPC per buy": 0,
+   "cross-region bytes per buy": 0,
+   "buy p50 ms": 180.8,
+   "storage rows per buy": 1,
+   "RPC + rows per 1M buys, elastic": "$1.15",
+   "plain, 1 row each": "$1.15"
+  },
+  {
+   "buys/s (all regions)": 50,
+   "copies": 5,
+   "background RPC per buy": 0.557,
+   "cross-region bytes per buy": 178,
+   "buy p50 ms": 5.6,
+   "storage rows per buy": 1.51,
+   "RPC + rows per 1M buys, elastic": "$1.75",
+   "plain, 1 row each": "$1.15"
+  },
+  {
+   "buys/s (all regions)": 500,
+   "copies": 5,
+   "background RPC per buy": 0.091,
+   "cross-region bytes per buy": 97,
+   "buy p50 ms": 5.6,
+   "storage rows per buy": 1.07,
+   "RPC + rows per 1M buys, elastic": "$1.24",
+   "plain, 1 row each": "$1.15"
+  },
+  {
+   "buys/s (all regions)": 2000,
+   "copies": 5,
+   "background RPC per buy": 0.023,
+   "cross-region bytes per buy": 114,
+   "buy p50 ms": 6.3,
+   "storage rows per buy": 0.86,
+   "RPC + rows per 1M buys, elastic": "$1.01",
+   "plain, 1 row each": "$1.15"
+  }
+ ],
+ "idleCost": 4.743359999999999
+}

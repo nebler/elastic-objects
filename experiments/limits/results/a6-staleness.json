@@ -1,0 +1,221 @@
+{
+ "obs": [
+  {
+   "gossip ms": 10,
+   "reads missing ≥1 acked write": "100%",
+   "missed writes p50": 24,
+   "p99": 50,
+   "true staleness p50 ms": 270,
+   "p99 ms": 467,
+   "max ms": 528,
+   "reported p50": 108,
+   "reported p99": 295,
+   "reads older than reported": "99.3%"
+  },
+  {
+   "gossip ms": 50,
+   "reads missing ≥1 acked write": "100%",
+   "missed writes p50": 29,
+   "p99": 58,
+   "true staleness p50 ms": 315,
+   "p99 ms": 538,
+   "max ms": 622,
+   "reported p50": 127,
+   "reported p99": 321,
+   "reads older than reported": "99.3%"
+  },
+  {
+   "gossip ms": 200,
+   "reads missing ≥1 acked write": "100%",
+   "missed writes p50": 46,
+   "p99": 85,
+   "true staleness p50 ms": 495,
+   "p99 ms": 806,
+   "max ms": 868,
+   "reported p50": 191,
+   "reported p99": 467,
+   "reads older than reported": "99.9%"
+  },
+  {
+   "gossip ms": 1000,
+   "reads missing ≥1 acked write": "100%",
+   "missed writes p50": 122,
+   "p99": 220,
+   "true staleness p50 ms": 1336,
+   "p99 ms": 2068,
+   "max ms": 2196,
+   "reported p50": 466,
+   "reported p99": 990,
+   "reads older than reported": "97.8%"
+  }
+ ],
+ "byRegion": [
+  {
+   "region": "us-east",
+   "true staleness p50 ms": 238,
+   "p99 ms": 364
+  },
+  {
+   "region": "us-west",
+   "true staleness p50 ms": 310,
+   "p99 ms": 472
+  },
+  {
+   "region": "eu",
+   "true staleness p50 ms": 322,
+   "p99 ms": 477
+  },
+  {
+   "region": "asia",
+   "true staleness p50 ms": 367,
+   "p99 ms": 563
+  },
+  {
+   "region": "sa",
+   "true staleness p50 ms": 358,
+   "p99 ms": 561
+  }
+ ],
+ "ses": [
+  {
+   "setup": "1 copy per region (5 total)",
+   "gap ms": 0,
+   "own merge missing": "0%",
+   "own exclusive write missing": "95.7%",
+   "reload shows a lower total": "0%",
+   "reload lost something seen": "0%",
+   "other region shows a lower total": "48.1%"
+  },
+  {
+   "setup": "1 copy per region (5 total)",
+   "gap ms": 100,
+   "own merge missing": "0%",
+   "own exclusive write missing": "32.7%",
+   "reload shows a lower total": "0%",
+   "reload lost something seen": "0%",
+   "other region shows a lower total": "47.3%"
+  },
+  {
+   "setup": "1 copy per region (5 total)",
+   "gap ms": 500,
+   "own merge missing": "0%",
+   "own exclusive write missing": "0%",
+   "reload shows a lower total": "0%",
+   "reload lost something seen": "0%",
+   "other region shows a lower total": "48.9%"
+  },
+  {
+   "setup": "2+ copies per region (23 total)",
+   "gap ms": 0,
+   "own merge missing": "76%",
+   "own exclusive write missing": "91.1%",
+   "reload shows a lower total": "31.6%",
+   "reload lost something seen": "67.1%",
+   "other region shows a lower total": "50.9%"
+  },
+  {
+   "setup": "2+ copies per region (23 total)",
+   "gap ms": 100,
+   "own merge missing": "60.9%",
+   "own exclusive write missing": "28.8%",
+   "reload shows a lower total": "33.1%",
+   "reload lost something seen": "70.7%",
+   "other region shows a lower total": "50.9%"
+  },
+  {
+   "setup": "2+ copies per region (23 total)",
+   "gap ms": 500,
+   "own merge missing": "4.3%",
+   "own exclusive write missing": "0.1%",
+   "reload shows a lower total": "33.9%",
+   "reload lost something seen": "70.1%",
+   "other region shows a lower total": "49.1%"
+  }
+ ],
+ "rt": [
+  {
+   "region": "us-east",
+   "reads/s per router (isolate)": 1,
+   "p50 ms": 5.9,
+   "p99 ms": 6.6,
+   "reads that waited for the directory": "0%"
+  },
+  {
+   "region": "us-east",
+   "reads/s per router (isolate)": 5,
+   "p50 ms": 3.9,
+   "p99 ms": 6.6,
+   "reads that waited for the directory": "0%"
+  },
+  {
+   "region": "us-east",
+   "reads/s per router (isolate)": 20,
+   "p50 ms": 3.6,
+   "p99 ms": 6.5,
+   "reads that waited for the directory": "0%"
+  },
+  {
+   "region": "us-east",
+   "reads/s per router (isolate)": 100,
+   "p50 ms": 3.5,
+   "p99 ms": 6.2,
+   "reads that waited for the directory": "0%"
+  },
+  {
+   "region": "eu",
+   "reads/s per router (isolate)": 1,
+   "p50 ms": 101.7,
+   "p99 ms": 185.2,
+   "reads that waited for the directory": "76.7%"
+  },
+  {
+   "region": "eu",
+   "reads/s per router (isolate)": 5,
+   "p50 ms": 3.7,
+   "p99 ms": 118.8,
+   "reads that waited for the directory": "39%"
+  },
+  {
+   "region": "eu",
+   "reads/s per router (isolate)": 20,
+   "p50 ms": 3.6,
+   "p99 ms": 115.8,
+   "reads that waited for the directory": "13.8%"
+  },
+  {
+   "region": "eu",
+   "reads/s per router (isolate)": 100,
+   "p50 ms": 3.5,
+   "p99 ms": 111.6,
+   "reads that waited for the directory": "5.3%"
+  },
+  {
+   "region": "asia",
+   "reads/s per router (isolate)": 1,
+   "p50 ms": 185.8,
+   "p99 ms": 360.6,
+   "reads that waited for the directory": "75%"
+  },
+  {
+   "region": "asia",
+   "reads/s per router (isolate)": 5,
+   "p50 ms": 3.6,
+   "p99 ms": 218.3,
+   "reads that waited for the directory": "35.5%"
+  },
+  {
+   "region": "asia",
+   "reads/s per router (isolate)": 20,
+   "p50 ms": 3.5,
+   "p99 ms": 214.6,
+   "reads that waited for the directory": "11.8%"
+  },
+  {
+   "region": "asia",
+   "reads/s per router (isolate)": 100,
+   "p50 ms": 3.5,
+   "p99 ms": 198.6,
+   "reads that waited for the directory": "5.3%"
+  }
+ ]
+}

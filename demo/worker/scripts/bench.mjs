@@ -3,6 +3,9 @@
 //   node scripts/bench.mjs [--url http://localhost:8787] [--rates 500,1000,2000,4000]
 //                          [--secs 15] [--tickets 2000] [--modes plain,elastic]
 //
+// ok/s = successes / (time from the first measured request until the last one
+// was answered), so a lagging host lowers it instead of being hidden.
+//
 // Mix 80% stock / 15% join / 5% buy. Client regions are weighted like the
 // simulation: us-east .35, eu .30, us-west .15, asia .15, sa .05.
 import http from "node:http";
@@ -77,16 +80,20 @@ async function run(mode, rate) {
   const inflight = new Set();
   const start = performance.now();
   const total = (WARMUP + SECS) * rate;
+  let measureStart = 0;
   for (let i = 0; i < total; i++) {
     const due = start + (i * 1000) / rate;
     const wait = due - performance.now();
     if (wait > 1) await new Promise((r) => setTimeout(r, wait));
     const measuring = i >= WARMUP * rate;
+    if (measuring && !measureStart) measureStart = performance.now();
     const p = one(mode, i, measuring ? stats : null).finally(() => inflight.delete(p));
     inflight.add(p);
   }
   await Promise.all(inflight);
-  const elapsed = (performance.now() - start) / 1000;
+  const end = performance.now();
+  const elapsed = (end - start) / 1000;
+  const measured = (end - measureStart) / 1000;
   await new Promise((r) => setTimeout(r, 1000));
   const audit = await get(`/api/${mode}/audit`);
   const statsSrv = await get(`/api/${mode}/stats`);
@@ -97,7 +104,7 @@ async function run(mode, rate) {
   return {
     mode,
     offered: rate,
-    okPerSec: Math.round(stats.ok / SECS),
+    okPerSec: Math.round(stats.ok / measured),
     errorPct: ((100 * errs) / (stats.ok + errs)).toFixed(1),
     errors: JSON.stringify(stats.errors),
     p50: pct(0.5),
@@ -117,6 +124,6 @@ for (const rate of RATES) for (const mode of MODES) {
   rows.push(r);
   console.log(JSON.stringify(r));
 }
-console.log("\n| mode | offered/s | ok/s | errors | p50 ms | p99 ms | sold | oversold | dup | copies |");
-console.log("|---|---|---|---|---|---|---|---|---|---|");
-for (const r of rows) console.log(`| ${r.mode} | ${r.offered} | ${r.okPerSec} | ${r.errorPct}% | ${r.p50} | ${r.p99} | ${r.sold} | ${r.oversold} | ${r.dupes} | ${r.copies} |`);
+console.log("\n| mode | offered/s | ok/s | errors | p50 ms | p99 ms | sold | oversold | dup | copies | lag s |");
+console.log("|---|---|---|---|---|---|---|---|---|---|---|");
+for (const r of rows) console.log(`| ${r.mode} | ${r.offered} | ${r.okPerSec} | ${r.errorPct}% | ${r.p50} | ${r.p99} | ${r.sold} | ${r.oversold} | ${r.dupes} | ${r.copies} | ${r.lagS} |`);

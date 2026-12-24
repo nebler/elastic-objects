@@ -18,10 +18,10 @@ Scope: `runtime/` (src, tests, README) and `demo/` (worker, load, RESULTS). I ch
 | 6 | Medium (latent) | A trimmed delta log during the pre-copy loses acknowledged sales on handoff | Fixed |
 | 7 | Low | A copy's final gossip at retire was not retried | Fixed |
 | 8 | Low | Small robustness fixes: stale route to an uninitialised copy, sim tick errors | Fixed |
-| 9 | Medium | Control-plane messages are never retried | Not fixed (reported) |
-| 10 | Medium | "Exclusive is linearizable" needs a qualifier | Not fixed (doc) |
-| 11 | Low | `audit()` conservation is not an atomic snapshot | Not fixed (reported) |
-| 12 | n/a | Durability caveat on "no acknowledged sale is lost" | Known gap, already documented |
+| 9 | Medium | Control-plane messages are never retried | Fixed (P1) |
+| 10 | Medium | "Exclusive is linearizable" needs a qualifier | Fixed (P1): wording, and an opt-in `fresh` |
+| 11 | Low | `audit()` conservation is not an atomic snapshot | Fixed (P1) |
+| 12 | n/a | Durability caveat on "no acknowledged sale is lost" | Fixed (P1): state is durable |
 | B | Low | Benchmark: plain mode is fair; the `ok/s` column overstates throughput under lag | Reported |
 
 ### 1. High: a lost gossip reply sells tickets twice (fixed)
@@ -138,6 +138,26 @@ Every run audited `oversold: 0` and `dup: 0`. This matches RESULTS.md qualitativ
 **The `ok/s` column is not served throughput.** `bench.mjs` computes it as `successes / SECS`, and the run can take longer than `SECS`. So it overstates throughput whenever the generator or host lags. That is why plain shows 236 ok/s at 600 offered, although RESULTS says it "saturates exactly" at 200. The 600/s elastic row ("600 ok/s, 0% errors" at a p50 of 2 s) is a host-saturated run, not a success. RESULTS does say the host is the bottleneck there, but the table cells read as a win. Suggest dividing by the measured elapsed time and marking the 600/s rows as host-bound.
 
 **A side effect of the review.** Editing `runtime/src` hot-reloaded another agent's `wrangler dev` on port 8790 at about 11:03. Its in-memory DO state was reset.
+
+## P1 follow-up
+
+Done after this review, in `runtime/` only. The finding texts above describe the code as it was then.
+
+- **#12, durability.** Every node journals to its own storage, and an output gate holds each reply and message until the changes behind it are on disk. An acknowledged op survives a restart of any node, or of all at once. See "Durability" in `runtime/README.md` for the exact guarantee and its cost.
+- **#9, control plane.** `retire` and `init` go through a durable outbox in the directory, `setTopology` is resent by the leader's tick, and `activate` resumes after a restart. A restarted leader checks its epoch with the directory before it serves, so it stops even if every `retire` was lost.
+- **#10, wording.** The README says "linearizable with respect to other exclusive ops". An op listed in `fresh` first pulls every copy's unsent deltas, for one round trip to the farthest copy.
+- **#11, audit.** `audit()` holds the leader still while copies report, so conservation is exact under load. If a copy does not answer, `consistent` is false and the sum is a lower bound.
+
+Problems found on the way, all fixed and tested:
+
+- A restarted copy could resend a token return that the leader had already applied and forgotten, which put the tokens in two places. The leader now keeps a floor per copy that only grows.
+- A `release` reply arriving after its copy had fully drained added the tokens twice.
+- A late duplicate `prepare` overwrote the state of a running leader, and a late duplicate `activate` could revive a sealed one.
+- Two retries of one borrow could both be granted, because the duplicate check ran before an `await`.
+- A copy that gave up its final gossip after 10 tries lost its sales and tokens. It now keeps trying, across restarts.
+- A copy with an empty share answered "sold out" when the leader was merely unreachable. It now refuses with `overloaded`.
+
+The tests were checked by breaking 13 safety mechanisms one at a time (output gate, handoff intent, return floor, resync, epoch check, ...): at least one test fails for each. Three of them slipped through at first, and each now has its own test.
 
 ## Files changed
 

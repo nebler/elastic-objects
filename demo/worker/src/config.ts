@@ -11,6 +11,7 @@ export interface Env {
   GOSSIP_MS?: string;
   HOME_REGION?: string;
   MAX_INFLIGHT?: string;
+  DURABLE?: string;
 }
 
 export const REGIONS = DEFAULT_REGIONS;
@@ -23,6 +24,8 @@ export function settings(env: Env) {
     cpuMs: cpu,
     maxQueueMs: Number(env.MAX_QUEUE_MS ?? 250),
     gossipMs: Number(env.GOSSIP_MS ?? 50),
+    /** Elastic side only: write every acknowledged op to storage. The plain DO keeps its sale in memory. */
+    durable: env.DURABLE === "1",
     maxInflight: Number(env.MAX_INFLIGHT ?? 300),
   };
 }
@@ -37,6 +40,7 @@ export function runtimeOptions(env: Env): RuntimeOptions {
     latency: { scale: s.latencyScale },
     config: {
       home: s.home,
+      durable: s.durable,
       gossipMs: s.gossipMs,
       maxQueueMs: s.maxQueueMs,
       cpuMs: { read: s.cpuMs, merge: s.cpuMs, exclusive: s.cpuMs, escrow: s.cpuMs, gossip: s.cpuMs / 20 },

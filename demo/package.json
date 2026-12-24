@@ -1,0 +1,12 @@
+{
+  "name": "elastic-objects-showcase",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "showcase": "node showcase.mjs",
+    "record": "node showcase/record.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.57.0"
+  }
+}

@@ -21,8 +21,27 @@ export class Tokens {
     return n;
   }
 
+  /** Adjacent ranges are merged: the list is written to storage whenever it changes, so keep it short. */
   add([lo, hi]: Range): void {
-    if (hi > lo) this.ranges.push([lo, hi]);
+    if (hi <= lo) return;
+    const last = this.ranges[this.ranges.length - 1];
+    if (last && last[1] === lo) last[1] = hi;
+    else if (last && last[0] === hi) last[0] = lo;
+    else this.ranges.push([lo, hi]);
+    if (this.ranges.length > this.compactAt) this.compact();
+  }
+
+  private compactAt = 64;
+
+  private compact(): void {
+    const sorted = this.ranges.sort((a, b) => a[0] - b[0]);
+    this.ranges = [];
+    for (const r of sorted) {
+      const last = this.ranges[this.ranges.length - 1];
+      if (last && last[1] === r[0]) last[1] = r[1];
+      else this.ranges.push(r);
+    }
+    this.compactAt = Math.max(64, 2 * this.ranges.length);
   }
 
   addAll(rs: Range[]): void {

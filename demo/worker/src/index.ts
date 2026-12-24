@@ -57,7 +57,7 @@ export default {
     }
     const m = url.pathname.match(/^\/api\/(plain|elastic)\/([a-z]+)$/);
     if (url.pathname === "/api/blood") return json({ selftest: blood.selftest(), stock_100_30: blood.stock(100, 30), exports: blood.exports });
-    if (url.pathname === "/api/config") return json({ ...settings(env), regions: REGIONS });
+    if (url.pathname === "/api/config") return json({ ...settings(env), regions: REGIONS, rttMs: latency(env).rttMs("us-east", "asia"), runtime: (globalThis as any).navigator?.userAgent });
     if (!m) {
       if (env.ASSETS) return env.ASSETS.fetch(req);
       return new Response("elastic-objects demo: see demo/CONTRACT.md for /api routes", { status: 404 });
@@ -129,8 +129,13 @@ async function plain(env: Env, action: string, region: string, body: any): Promi
         remaining: s.remaining,
         joined: s.joined,
         events: [],
+        total: s.total,
         queueMs: s.queueMs,
       });
+    }
+    case "addtickets": {
+      const r = (await stub.addTickets(Number(body.n ?? 100), oneWay)) as any;
+      return r.ok ? json(r) : fail(r.reason);
     }
     case "audit":
       return json(await stub.audit());
@@ -197,6 +202,7 @@ async function elasticMode(env: Env, action: string, region: string, body: any):
         remaining: l.summary.remaining,
         joined: l.summary.joined,
         events: l.events,
+        total: l.minted,
         pool: l.pool,
         epoch: l.epoch,
       });

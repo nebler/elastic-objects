@@ -1,0 +1,61 @@
+# Elastic Objects
+
+> A proposed serverless primitive beside stateless Workers and Durable Objects: one logical stateful object that is copied across machines and regions when it gets hot. Each method has a class: read (nearest snapshot), merge (commutative, any copy), exclusive (one leader that moves toward demand) or escrow (each copy spends its own share of a bounded amount). Research prototype in TypeScript, running on local Durable Objects and in a deterministic simulator. Not deployed.
+
+Paths are relative to the repository root. If you are going to change code, read AGENTS.md first.
+
+## Start here
+
+- [README.md](README.md): what the project is, status and layout
+- [AGENTS.md](AGENTS.md): commands, invariants, how to choose a method's class, common mistakes
+- [SYNTHESIS.md](SYNTHESIS.md): the main findings, with numbers and limits
+- [runtime/README.md](runtime/README.md): the API, the design, tests and known gaps
+- [runtime/examples/ticket-sale.ts](runtime/examples/ticket-sale.ts): the reference object, with all four classes
+
+## Code
+
+- [runtime/src/core/define.ts](runtime/src/core/define.ts): `defineElastic`, method types, lattice helpers
+- [runtime/src/core/node.ts](runtime/src/core/node.ts): configuration and defaults, message types
+- [runtime/src/core/client.ts](runtime/src/core/client.ts): the router and its retry rules
+- [runtime/src/core/copy.ts](runtime/src/core/copy.ts): a regional copy: reads, merges, gossip, escrow share
+- [runtime/src/core/leader.ts](runtime/src/core/leader.ts): exclusive order, token pool, handoff
+- [runtime/src/core/policy.ts](runtime/src/core/policy.ts): when to add or retire copies and move the leader
+- [runtime/src/core/sim.ts](runtime/src/core/sim.ts): the deterministic simulator
+- [runtime/src/do.ts](runtime/src/do.ts): hosting on Durable Objects
+
+## Examples
+
+- [examples/agent-swarm/README.md](examples/agent-swarm/README.md): a shared board for 50 to 5,000 coding agents; results and API friction
+- [examples/agent-swarm/swarm-board.ts](examples/agent-swarm/swarm-board.ts): tasks, claims, findings, heartbeats and a budget
+- [examples/lib/classify.ts](examples/lib/classify.ts): property tests that suggest a method's class
+- [demo/README.md](demo/README.md): the flash-sale demo
+- [demo/RESULTS.md](demo/RESULTS.md): its local benchmark
+
+## Documentation site
+
+- [Why a third primitive?](site/src/content/docs/01-why.mdx)
+- [State, actors and distance](site/src/content/docs/02-from-scratch.mdx)
+- [The kinds of method](site/src/content/docs/03-method-classes.mdx)
+- [Merging without coordination](site/src/content/docs/04-merging.mdx)
+- [The leader, and how it moves](site/src/content/docs/05-leader-and-migration.mdx)
+- [Escrow](site/src/content/docs/06-escrow.mdx)
+- [How far does it scale?](site/src/content/docs/07-scaling.mdx)
+- [How Blood fits in](site/src/content/docs/08-blood.mdx)
+- [Prior art](site/src/content/docs/09-prior-art.mdx)
+- [The demo](site/src/content/docs/10-demo.mdx)
+- [Limits and open problems](site/src/content/docs/11-limits.mdx)
+- [Runtime API reference](site/src/content/docs/12-api.mdx)
+
+## Evidence and review
+
+- [REVIEW.md](REVIEW.md): bugs found by fault injection, fixed and open
+- [experiments/simulation/RESULTS.md](experiments/simulation/RESULTS.md): five-region simulation
+- [experiments/elastic-prototype/RESULTS.md](experiments/elastic-prototype/RESULTS.md): Rust prototype
+
+## Optional
+
+- [research/agentic.md](research/agentic.md): where this fits for coding agents, and where it does not
+- [research/landscape.md](research/landscape.md): who already scales one hot object
+- [research/prior-art.md](research/prior-art.md): the academic background
+- [research/implementation.md](research/implementation.md): fencing, gossip, escrow and durability notes
+- [demo/CONTRACT.md](demo/CONTRACT.md): the demo's HTTP API

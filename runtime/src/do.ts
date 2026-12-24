@@ -80,7 +80,13 @@ export function elasticObject(
       const config = withConfig(opts.config);
       const latency = new Latency(opts.latency);
       return createNode(name, {
-        storage: { get: (k) => this.ctx.storage.get(k), put: (k, v) => this.ctx.storage.put(k, v) },
+        storage: {
+          get: (k) => this.ctx.storage.get(k),
+          put: (k, v) => this.ctx.storage.put(k, v),
+          write: (rows) => writeAtomically(this.ctx.storage, rows),
+        },
+        // Memory is ahead of the disk: restart this object from storage.
+        fatal: (e) => this.ctx.abort(e.message),
         def,
         net: new DoNet(this.env[binding], latency, config.locationHints),
         clock: this.clock,
@@ -93,8 +99,8 @@ export function elasticObject(
 
     /**
      * Ticks run on in-memory timers: re-arming a DO alarm every 50 ms would be
-     * a storage write each time. A slow alarm only keeps the object resident
-     * and restarts the timer if it was dropped.
+     * a storage write each time. A slow alarm keeps the object resident and,
+     * if it was evicted or crashed, brings it back to finish what it owes.
      */
     private setTick(ms: number | null) {
       this.tickMs = ms;
@@ -130,16 +136,26 @@ export function elasticObject(
      * `inMs` / `outMs` are the injected one-way latencies of this message.
      */
     async handle(name: string, method: string, args: unknown, inMs = 0, outMs = 0): Promise<unknown> {
-      this.node ??= this.build(name);
+      if (!this.node) {
+        this.node = this.build(name);
+        void this.ctx.storage.put("name", name); // an alarm does not say which node it is for
+      }
       await this.clock.sleep(inMs);
       const res = await this.node.handle(method, args);
+      if (outMs <= 0) return res;
+      const sent = structuredClone(res); // RPC copies on return: do not let the delay change what was sent
       await this.clock.sleep(outMs);
-      return res;
+      return sent;
     }
 
     async alarm(): Promise<void> {
-      // Node state is in memory; an evicted node just stops (see README, known gaps).
-      if (!this.node || this.tickMs === null) return;
+      if (!this.node) {
+        const name = await this.ctx.storage.get<string>("name");
+        if (!name) return;
+        this.node ??= this.build(name);
+      }
+      await this.node.wake?.(); // recovery turns the ticks back on
+      if (this.tickMs === null) return;
       this.schedule();
       await this.ctx.storage.setAlarm(Date.now() + KEEPALIVE_MS);
     }
@@ -147,6 +163,23 @@ export function elasticObject(
 }
 
 const KEEPALIVE_MS = 5000;
+
+/**
+ * All of `rows` or none. Storage calls made without an `await` between them
+ * commit as one transaction. `sync` resolves when that is confirmed on disk;
+ * the platform's output gate would hold our replies until then anyway, but
+ * waiting for it here is what lets later ops share the next commit.
+ */
+async function writeAtomically(storage: DurableObjectStorage, rows: Record<string, unknown>): Promise<void> {
+  const puts = Object.entries(rows).filter(([, v]) => v !== undefined);
+  const gone = Object.keys(rows).filter((k) => rows[k] === undefined);
+  const done: Promise<unknown>[] = [];
+  // At most 128 keys per call; allowConcurrency: other messages may arrive meanwhile.
+  for (let i = 0; i < puts.length; i += 128) done.push(storage.put(Object.fromEntries(puts.slice(i, i + 128)), { allowConcurrency: true }));
+  for (let i = 0; i < gone.length; i += 128) done.push(storage.delete(gone.slice(i, i + 128), { allowConcurrency: true }));
+  await Promise.all(done);
+  await storage.sync();
+}
 
 /**
  * A router for use inside a Worker. Keep one per isolate so the topology

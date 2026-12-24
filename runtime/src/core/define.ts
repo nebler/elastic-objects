@@ -66,6 +66,13 @@ export interface ElasticSpec<S, P> {
   read?: Record<string, ReadFn<S>>;
   merge?: Record<string, MergeFn<S>>;
   exclusive?: Record<string, ExclusiveFn<S>>;
+  /**
+   * Exclusive ops that must see merges and escrow ops made on other copies.
+   * Before such an op runs, the leader pulls every copy's unsent deltas, so it
+   * sees everything acknowledged before the call began. Costs one round trip
+   * to the farthest copy per op, and the op fails if a copy is unreachable.
+   */
+  fresh?: string[];
   escrow?: {
     /** Number of tokens the object starts with, from the reset parameters. */
     total: (params: P) => number;
@@ -94,6 +101,9 @@ export function defineElastic<S, P = unknown>(spec: ElasticSpec<S, P>): ElasticD
   add("merge", spec.merge);
   add("exclusive", spec.exclusive);
   add("escrow", spec.escrow?.ops);
+  for (const op of spec.fresh ?? []) {
+    if (classes.get(op) !== "exclusive") throw new Error(`${spec.name}.${op} is listed in "fresh" but is not exclusive`);
+  }
   return { ...spec, classOf: (op) => classes.get(op) };
 }
 

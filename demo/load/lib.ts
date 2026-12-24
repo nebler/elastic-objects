@@ -68,6 +68,12 @@ export function sunWeights(p: number): Weights {
 export function makeScenarios(scale = 1): Record<string, Scenario> {
   const s = (x: number) => x * scale;
   return {
+    live: {
+      name: "live",
+      description: "A crowd steered live by the dashboard (POST /control/drive)",
+      durationS: 600,
+      frame: () => ({ rate: s(320), mix: DEFAULT_MIX, weights: SUN_US }),
+    },
     ramp: {
       name: "ramp",
       description: "Linear ramp from 200 to 4,000 ops/s over 50 s, then hold",
@@ -145,14 +151,16 @@ interface Bucket {
   ok: number;
   err: number;
   soldOut: number;
+  sent: number;
   reasons: Record<string, number>;
-  hist: Hist;
+  hist: Hist; // answered requests only: an instant refusal is not a fast answer
 }
 
 const BUCKET_MS = 250;
-const WINDOW_BUCKETS = 4; // 1 s rolling window
+const WINDOW_BUCKETS = 6; // 1.5 s rolling window
 
 export interface ModeSnapshot {
+  sentPerSec: number; // requests actually sent, measured
   okPerSec: number;
   errPerSec: number;
   soldOutPerSec: number;
@@ -161,14 +169,20 @@ export interface ModeSnapshot {
   p99Ms: number;
   inflight: number;
   shed: number; // ops not sent because concurrency cap was hit (cumulative)
-  totals: { ok: number; err: number; soldOut: number; bought: number };
+  /** Since the last start. Latencies cover answered requests. */
+  totals: { ok: number; err: number; soldOut: number; bought: number; hostShed: number; p50Ms: number; p99Ms: number };
+  /** Ticket ids handed to buyers, checked here independently of the server's audit. */
+  receipts: { unique: number; duplicates: number };
   reasons: Record<string, number>; // rolling-window error reasons
   soldOut: boolean;
 }
 
 class ModeStats {
   buckets: Bucket[] = [];
-  totals = { ok: 0, err: 0, soldOut: 0, bought: 0 };
+  totals = { ok: 0, err: 0, soldOut: 0, bought: 0, hostShed: 0 };
+  allHist = new Hist();
+  tickets = new Set<number>();
+  duplicateTickets = 0;
   inflight = 0;
   shed = 0;
   lastSoldOutAt = 0;
@@ -178,11 +192,19 @@ class ModeStats {
     const t = now - (now % BUCKET_MS);
     let b = this.buckets[this.buckets.length - 1];
     if (!b || b.t !== t) {
-      b = { t, ok: 0, err: 0, soldOut: 0, reasons: {}, hist: new Hist() };
+      b = { t, ok: 0, err: 0, soldOut: 0, sent: 0, reasons: {}, hist: new Hist() };
       this.buckets.push(b);
       if (this.buckets.length > 40) this.buckets.shift();
     }
     return b;
+  }
+  sent() {
+    this.bucket(Date.now()).sent++;
+  }
+  receipt(ticketId: unknown) {
+    if (typeof ticketId !== "number") return;
+    if (this.tickets.has(ticketId)) this.duplicateTickets++;
+    this.tickets.add(ticketId);
   }
   record(ok: boolean, ms: number, reason?: string) {
     const now = Date.now();
@@ -200,10 +222,14 @@ class ModeStats {
     } else {
       b.err++;
       this.totals.err++;
+      if (reason === "host_shed" || reason === "client_shed" || reason === "timeout" || reason === "network") this.totals.hostShed++;
       const r = reason ?? "error";
       b.reasons[r] = (b.reasons[r] ?? 0) + 1;
     }
-    b.hist.add(ms);
+    if (ok || reason === "sold_out") {
+      b.hist.add(ms);
+      this.allHist.add(ms);
+    }
   }
   snapshot(): ModeSnapshot {
     const now = Date.now();
@@ -212,11 +238,13 @@ class ModeStats {
     const win = this.buckets.filter((b) => b.t < cur && b.t >= cur - WINDOW_BUCKETS * BUCKET_MS);
     const secs = (WINDOW_BUCKETS * BUCKET_MS) / 1000;
     const h = new Hist();
-    let ok = 0,
+    let sent = 0,
+      ok = 0,
       err = 0,
       so = 0;
     const reasons: Record<string, number> = {};
     for (const b of win) {
+      sent += b.sent;
       ok += b.ok;
       err += b.err;
       so += b.soldOut;
@@ -224,6 +252,7 @@ class ModeStats {
       for (const [k, v] of Object.entries(b.reasons)) reasons[k] = (reasons[k] ?? 0) + v;
     }
     return {
+      sentPerSec: sent / secs,
       okPerSec: ok / secs,
       errPerSec: err / secs,
       soldOutPerSec: so / secs,
@@ -232,7 +261,8 @@ class ModeStats {
       p99Ms: h.q(0.99),
       inflight: this.inflight,
       shed: this.shed,
-      totals: { ...this.totals },
+      totals: { ...this.totals, p50Ms: this.allHist.q(0.5), p99Ms: this.allHist.q(0.99) },
+      receipts: { unique: this.tickets.size, duplicates: this.duplicateTickets },
       reasons,
       soldOut: this.lastSoldOutAt > 0 && this.lastSoldOutAt >= this.lastBoughtAt,
     };
@@ -240,6 +270,15 @@ class ModeStats {
 }
 
 // ---------------------------------------------------------------- runner
+
+/** Live changes to the crowd, applied on top of the running scenario. */
+export interface Drive {
+  rate?: number;
+  mix?: Mix;
+  weights?: Weights;
+  /** Seconds to glide from the current crowd to the new one. */
+  easeS?: number;
+}
 
 export interface RunnerOptions {
   baseUrl: string; // e.g. http://localhost:8787
@@ -287,6 +326,7 @@ export class LoadRunner {
   private carry = 0;
   private seq = 0;
   private lastFrame: Frame | null = null;
+  private driven: { from: Frame; to: Drive; at: number } | null = null;
   private lastTick = 0;
   private soldOutSince = 0;
 
@@ -312,7 +352,27 @@ export class LoadRunner {
     );
   }
 
-  async start(sc: Scenario) {
+  /** Steer the crowd. Fields left out keep their last driven value, or the scenario's own. */
+  drive(d: Drive) {
+    if (!this.running || !this.lastFrame) return false;
+    this.driven = { from: this.lastFrame, to: { ...this.driven?.to, ...d }, at: performance.now() };
+    return true;
+  }
+
+  private frameAt(t: number): Frame {
+    const f = this.scenario!.frame(t);
+    if (!this.driven) return f;
+    const { from, to, at } = this.driven;
+    const k = to.easeS ? smooth((performance.now() - at) / 1000 / to.easeS) : 1;
+    const mix = to.mix ?? f.mix;
+    return {
+      rate: lerp(from.rate, to.rate ?? f.rate, k),
+      weights: lerpWeights(from.weights, to.weights ?? f.weights, k),
+      mix: { read: lerp(from.mix.read, mix.read, k), join: lerp(from.mix.join, mix.join, k), buy: lerp(from.mix.buy, mix.buy, k) },
+    };
+  }
+
+  async start(sc: Scenario, initial?: Drive) {
     this.stop("replaced");
     for (const m of this.opts.modes) this.stats.set(m, new ModeStats());
     if (sc.resetTickets) await this.reset(sc.resetTickets);
@@ -320,6 +380,8 @@ export class LoadRunner {
     this.startedAt = Date.now();
     this.finishedReason = null;
     this.stoppedAt = null;
+    this.lastFrame = sc.frame(0);
+    this.driven = initial ? { from: this.lastFrame, to: { ...initial, easeS: 0 }, at: 0 } : null;
     this.carry = 0;
     this.soldOutSince = 0;
     this.lastTick = performance.now();
@@ -351,7 +413,7 @@ export class LoadRunner {
         else if (Date.now() - this.soldOutSince > 2000) return this.stop("sold out");
       } else this.soldOutSince = 0;
     }
-    const f = sc.frame(t);
+    const f = this.frameAt(t);
     this.lastFrame = f;
     this.carry += f.rate * Math.min(dt, 0.2);
     let n = Math.floor(this.carry);
@@ -368,10 +430,12 @@ export class LoadRunner {
     const st = this.stats.get(mode)!;
     if (st.inflight >= this.opts.maxInflight) {
       st.shed++;
+      st.sent();
       st.record(false, this.opts.timeoutMs, "client_shed");
       return;
     }
     st.inflight++;
+    st.sent();
     const path = `/api/${mode}`;
     const t0 = performance.now();
     const req =
@@ -387,15 +451,18 @@ export class LoadRunner {
         } catch {}
         const httpOk = r.status >= 200 && r.status < 300;
         if (!httpOk && !body) return st.record(false, ms, `http_${r.status}`);
-        if (op === "read") return st.record(httpOk && typeof body?.remaining === "number", ms, body?.reason ?? `http_${r.status}`);
+        // The Worker sheds when this laptop is the bottleneck. Never count that as the object refusing.
+        const why = body?.detail === "host saturated" ? "host_shed" : (body?.reason ?? `http_${r.status}`);
+        if (op === "read") return st.record(httpOk && typeof body?.remaining === "number", ms, why);
         if (body?.ok) {
           if (op === "buy") {
             st.totals.bought++;
             st.lastBoughtAt = Date.now();
+            st.receipt(body.ticketId);
           }
           return st.record(true, ms);
         }
-        st.record(false, ms, body?.reason ?? `http_${r.status}`);
+        st.record(false, ms, why);
       })
       .catch((e) => {
         const ms = performance.now() - t0;

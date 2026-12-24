@@ -3,7 +3,7 @@
  * Vitest plugin): real Durable Objects, real RPC, real alarms, real time,
  * with injected latency scaled to 10%.
  */
-import { env } from "cloudflare:test";
+import { abortAllDurableObjects, env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { elasticClient } from "../src/do.js";
 import { TicketSale, auditSale, type Sale } from "../examples/ticket-sale.js";
@@ -68,5 +68,73 @@ describe("elastic objects on Durable Objects", () => {
     expect(checkLinearizable(history)).toBeNull();
     const stats = (await c.stats()).leader as any;
     expect(stats.events.filter((e: any) => e.kind === "leader_move").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps every acknowledged op when any object restarts", async () => {
+    const c = elasticClient(TicketSale, env.TICKETS, opts);
+    await c.reset({ tickets: 600 });
+    const won = new Map<number, string>();
+    let joins = 0;
+    let done = false;
+    const work = hammer(4000, 20, async (i, k) => {
+      const op = k % 3 === 0 ? "join" : "buy";
+      const userId = `v${i}-${k}`;
+      const out = await c.call(REGIONS[i % 5]!, op, { userId }).catch(() => ({ ok: false }) as const);
+      if (!out.ok) return void (await sleep(20));
+      const ticket = (out.value as any)?.ticketId;
+      if (op === "join") joins++;
+      else if (ticket !== undefined) {
+        expect(won.has(ticket), `ticket ${ticket} sold twice`).toBe(false);
+        won.set(ticket, userId);
+      }
+    }).then(() => (done = true));
+    // Crash one object at a time, mid-flight: the leader, the directory, then copies in turn.
+    let crashes = 0;
+    for (let k = 0; !done; k++) {
+      await sleep(250);
+      const t = (await c.topology(true).catch(() => null))!;
+      if (!t) continue;
+      const names = [t.leader.name, "TicketSale/dir/us-east", ...t.copies.map((x) => x.name)];
+      const stub = env.TICKETS.get(env.TICKETS.idFromName(names[k % names.length]!));
+      await runInDurableObject(stub, (_o, state) => state.abort("test crash")).catch(() => {});
+      crashes++;
+    }
+    await work;
+    // Then all of them at once, without a goodbye.
+    await abortAllDurableObjects();
+    await sleep(500);
+    const a = (await c.audit())!;
+    const s = a.state as Sale;
+    const audit = auditSale(s);
+    expect(crashes).toBeGreaterThan(5);
+    expect(a.consistent).toBe(true);
+    expect(audit.ok).toBe(true);
+    const by = new Map(Object.values(s.sales).map(([t, u]) => [t, u]));
+    for (const [t, u] of won) expect(by.get(t)).toBe(u);
+    expect(won.size).toBeGreaterThan(100);
+    expect(TicketSale.summary!(s).joined).toBeGreaterThanOrEqual(joins);
+    expect(a.pool + Object.values(a.shares).reduce((x, y) => x + y, 0) + audit.sold).toBe(a.minted);
+    expect(((await c.stats()).leader as any).events.some((e: any) => e.kind === "recover")).toBe(true);
+  });
+
+  it("an alarm alone brings a restarted copy back to deliver what it owes", async () => {
+    // Copies that gossip every 1.5 s, so the leader has not heard of the latest ops.
+    const c = elasticClient(TicketSale, env.SLOW, opts);
+    await c.reset({ tickets: 100 });
+    let joins = 0;
+    for (let k = 0; k < 20 && !(await c.topology(true))!.copies.some((x) => x.region === "eu"); k++) {
+      await hammer(300, 5, async () => void ((await c.call("eu", "join", {})).ok && joins++));
+    }
+    await hammer(400, 5, async () => void ((await c.call("eu", "join", {})).ok && joins++));
+    const t = (await c.topology(true))!;
+    const eu = t.copies.filter((x) => x.region === "eu");
+    expect(eu.length).toBeGreaterThan(0);
+    const stub = (n: string) => env.SLOW.get(env.SLOW.idFromName(n));
+    const joined = async () => ((await (stub(t.leader.name) as any).handle(t.leader.name, "stats", null)) as any).summary.joined;
+    expect(await joined()).toBeLessThan(joins); // the rest is only on the copy
+    await abortAllDurableObjects();
+    // Nobody calls the copy; only its alarm (5 s at most) can wake it.
+    await sleep(8000);
+    expect(await joined()).toBe(joins);
   });
 });

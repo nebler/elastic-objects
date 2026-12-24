@@ -1,0 +1,5 @@
+{
+  "extends": "../runtime/tsconfig.json",
+  "compilerOptions": { "types": ["@cloudflare/workers-types", "node"], "typeRoots": ["./node_modules/@types", "./node_modules"] },
+  "include": ["lib", "agent-swarm"]
+}

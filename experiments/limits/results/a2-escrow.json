@@ -1,0 +1,304 @@
+{
+ "phases": [
+  {
+   "method": "escrow",
+   "phase": ">10% left",
+   "buy p50 ms": 5.7,
+   "p99 ms": 195.5,
+   "leader msgs per buy": 0.01,
+   "wrong 'sold out'": "0.1%"
+  },
+  {
+   "method": "escrow",
+   "phase": "10–1% left",
+   "buy p50 ms": 5.7,
+   "p99 ms": 150.7,
+   "leader msgs per buy": 0.042,
+   "wrong 'sold out'": "0%"
+  },
+  {
+   "method": "escrow",
+   "phase": "last 1%",
+   "buy p50 ms": 132.2,
+   "p99 ms": 398.4,
+   "leader msgs per buy": 0.132,
+   "wrong 'sold out'": "27.3%"
+  },
+  {
+   "method": "escrow",
+   "phase": "sold out",
+   "buy p50 ms": 26.4,
+   "p99 ms": 645.7,
+   "leader msgs per buy": 0.025,
+   "wrong 'sold out'": "0%"
+  },
+  {
+   "method": "exclusive",
+   "phase": ">10% left",
+   "buy p50 ms": 93.9,
+   "p99 ms": 222.5,
+   "leader msgs per buy": 0,
+   "wrong 'sold out'": "0%"
+  },
+  {
+   "method": "exclusive",
+   "phase": "10–1% left",
+   "buy p50 ms": 94.2,
+   "p99 ms": 225.3,
+   "leader msgs per buy": 0,
+   "wrong 'sold out'": "0%"
+  },
+  {
+   "method": "exclusive",
+   "phase": "last 1%",
+   "buy p50 ms": 90,
+   "p99 ms": 215.2,
+   "leader msgs per buy": 0,
+   "wrong 'sold out'": "0%"
+  },
+  {
+   "method": "exclusive",
+   "phase": "sold out",
+   "buy p50 ms": 95.3,
+   "p99 ms": 223.9,
+   "leader msgs per buy": 0,
+   "wrong 'sold out'": "0%"
+  }
+ ],
+ "sizes": [
+  {
+   "units": 1,
+   "method": "escrow",
+   "winner p50 ms": 5.6,
+   "winner p99 ms": 5.9,
+   "all buys p99 ms": 204.4,
+   "borrow+release per unit": 61.2,
+   "sell-out ms": 34,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 1,
+   "method": "exclusive",
+   "winner p50 ms": 5.5,
+   "winner p99 ms": 8.3,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 8,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 2,
+   "method": "escrow",
+   "winner p50 ms": 5.7,
+   "winner p99 ms": 13,
+   "all buys p99 ms": 235,
+   "borrow+release per unit": 30.6,
+   "sell-out ms": 23,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 2,
+   "method": "exclusive",
+   "winner p50 ms": 5.7,
+   "winner p99 ms": 10,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 10,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 5,
+   "method": "escrow",
+   "winner p50 ms": 5.6,
+   "winner p99 ms": 200,
+   "all buys p99 ms": 275.2,
+   "borrow+release per unit": 12.3,
+   "sell-out ms": 139,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 5,
+   "method": "exclusive",
+   "winner p50 ms": 6.2,
+   "winner p99 ms": 10,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 17,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 20,
+   "method": "escrow",
+   "winner p50 ms": 5.7,
+   "winner p99 ms": 194.1,
+   "all buys p99 ms": 274.9,
+   "borrow+release per unit": 3.1,
+   "sell-out ms": 172,
+   "wrong 'sold out'": 0.6,
+   "unsold": 0
+  },
+  {
+   "units": 20,
+   "method": "exclusive",
+   "winner p50 ms": 6.3,
+   "winner p99 ms": 103.4,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 103,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 100,
+   "method": "escrow",
+   "winner p50 ms": 6.1,
+   "winner p99 ms": 119.4,
+   "all buys p99 ms": 321.7,
+   "borrow+release per unit": 0.7,
+   "sell-out ms": 239,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 100,
+   "method": "exclusive",
+   "winner p50 ms": 77.3,
+   "winner p99 ms": 199.8,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 261,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 1000,
+   "method": "escrow",
+   "winner p50 ms": 6,
+   "winner p99 ms": 350.3,
+   "all buys p99 ms": 375.9,
+   "borrow+release per unit": 0.1,
+   "sell-out ms": 1501,
+   "wrong 'sold out'": 33.8,
+   "unsold": 0
+  },
+  {
+   "units": 1000,
+   "method": "exclusive",
+   "winner p50 ms": 92.5,
+   "winner p99 ms": 221.9,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 1392,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  },
+  {
+   "units": 5000,
+   "method": "escrow",
+   "winner p50 ms": 5.7,
+   "winner p99 ms": 202,
+   "all buys p99 ms": 425.9,
+   "borrow+release per unit": 0,
+   "sell-out ms": 6569,
+   "wrong 'sold out'": 18.6,
+   "unsold": 0
+  },
+  {
+   "units": 5000,
+   "method": "exclusive",
+   "winner p50 ms": 94.2,
+   "winner p99 ms": 223.7,
+   "all buys p99 ms": 223.7,
+   "borrow+release per unit": "–",
+   "sell-out ms": 6381,
+   "wrong 'sold out'": 0,
+   "unsold": 0
+  }
+ ],
+ "skew": [
+  {
+   "case": "demand where copies are",
+   "buy p50 ms": 5.6,
+   "p99 ms": 186.9,
+   "borrow+release per unit": 0.043,
+   "wrong 'sold out'": 51,
+   "failed": "0%",
+   "leader moves": 0.7
+  },
+  {
+   "case": "all demand in asia, copies everywhere",
+   "buy p50 ms": 6.5,
+   "p99 ms": 351.1,
+   "borrow+release per unit": 0.021,
+   "wrong 'sold out'": 187,
+   "failed": "0%",
+   "leader moves": 1
+  },
+  {
+   "case": "all demand in asia, no copy there yet",
+   "buy p50 ms": 6.8,
+   "p99 ms": 384.3,
+   "borrow+release per unit": 0.017,
+   "wrong 'sold out'": 11.7,
+   "failed": "0%",
+   "leader moves": 1
+  },
+  {
+   "case": "demand flips eu → asia every 2 s",
+   "buy p50 ms": 7,
+   "p99 ms": 511.9,
+   "borrow+release per unit": 0.024,
+   "wrong 'sold out'": 140.7,
+   "failed": "0%",
+   "leader moves": 1
+  }
+ ],
+ "party": [
+  {
+   "units per order": 1,
+   "order p50 ms": 5.6,
+   "p99 ms": 207.5,
+   "wrong 'sold out'": "0.6%",
+   "unsold of 480 (mean)": 0,
+   "unsold (worst)": 0
+  },
+  {
+   "units per order": 2,
+   "order p50 ms": 5.7,
+   "p99 ms": 330.5,
+   "wrong 'sold out'": "4.6%",
+   "unsold of 480 (mean)": 0,
+   "unsold (worst)": 0
+  },
+  {
+   "units per order": 4,
+   "order p50 ms": 5.8,
+   "p99 ms": 364.8,
+   "wrong 'sold out'": "20.4%",
+   "unsold of 480 (mean)": 0,
+   "unsold (worst)": 0
+  },
+  {
+   "units per order": 8,
+   "order p50 ms": 5.7,
+   "p99 ms": 350.9,
+   "wrong 'sold out'": "36.9%",
+   "unsold of 480 (mean)": 0,
+   "unsold (worst)": 0
+  },
+  {
+   "units per order": 16,
+   "order p50 ms": 5.7,
+   "p99 ms": 213.2,
+   "wrong 'sold out'": "26%",
+   "unsold of 480 (mean)": 9.6,
+   "unsold (worst)": 16
+  }
+ ]
+}

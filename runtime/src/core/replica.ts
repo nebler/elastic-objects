@@ -1,20 +1,19 @@
 /** What copies and the leader have in common: local state, a CPU, and serving reads and merges. */
 import { VirtualCpu } from "./cpu.js";
 import type { Ctx } from "./define.js";
+import { DurableNode } from "./durable.js";
 import { RateMeter } from "./events.js";
 import { type Deps, type OpRequest, type Outcome, names } from "./node.js";
 
-export abstract class Replica {
+export abstract class Replica extends DurableNode {
   state: any;
   readonly region: string;
   readonly cpu: VirtualCpu;
   /** ops served here, by origin region (reported to the leader for placement). */
   readonly load = new RateMeter();
 
-  constructor(
-    readonly name: string,
-    protected deps: Deps,
-  ) {
+  constructor(name: string, deps: Deps) {
+    super(name, deps);
     this.region = names.regionOf(name);
     this.state = deps.def.state();
     this.cpu = new VirtualCpu(deps.clock, deps.config.maxQueueMs);

@@ -1,5 +1,5 @@
 /** The event log the dashboard shows, and small helpers for rates. */
-export type EventKind = "spawn" | "retire" | "leader_move" | "borrow" | "reclaim" | "reset" | "sync";
+export type EventKind = "spawn" | "retire" | "leader_move" | "borrow" | "reclaim" | "reset" | "sync" | "recover";
 
 export interface ElasticEvent {
   t: number;

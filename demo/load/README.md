@@ -25,12 +25,13 @@ bun run demo/load/cli.ts --scenario sellout --scale 0.5 --modes plain,elastic --
 BACKEND=http://localhost:8787 bun run demo/load/control-server.ts   # :8788
 ```
 
-The control server reads these environment variables: `BACKEND`, `PORT` (default 8788), `MODES` (default `plain,elastic`), `SCALE` (multiplies every scenario's rate) and `MAX_INFLIGHT` (per mode, default 4096).
+The control server reads these environment variables: `BACKEND`, `PORT` (default 8788), `MODES` (default `plain,elastic`), `SCALE` (multiplies every scenario's rate) and `MAX_INFLIGHT` (per mode, default 4096; the showcase uses 256) and `STATIC` (a directory to serve, the built dashboard in the showcase).
 
 Control API:
-- `GET /control/status` returns the scenario, elapsed time, current frame (rate and region weights) and per-mode client metrics: `okPerSec`, `errPerSec`, `errorRate`, `p50Ms`, `p99Ms`, `inflight`, error reasons and totals.
+- `GET /control/status` returns the scenario, elapsed time, current frame (rate and region weights) and per-mode client metrics: `okPerSec`, `errPerSec`, `errorRate`, `p50Ms`, `p99Ms`, `inflight`, error reasons and totals. `receipts` counts the ticket numbers buyers were given, and any repeats. `hostMs` is how long an empty request takes, which shows whether this computer is the bottleneck.
 - `GET /control/scenarios` lists the scenarios.
-- `POST /control/start {scenario, scale?}` starts a scenario.
+- `POST /control/start {scenario, scale?, tickets?, drive?}` starts a scenario; `tickets` resets both sides first.
+- `POST /control/drive {rate?, weights?, mix?, easeS?}` steers the running crowd. The story uses this.
 - `POST /control/stop` stops the running scenario.
 - `POST /control/reset {tickets}` resets both modes.
 - `/api/*` is proxied to `BACKEND`.
@@ -41,6 +42,7 @@ At scale 1, rates are in ops/s and apply per mode.
 
 | name | what happens |
 |---|---|
+| `live` | A steady crowd, steered with `/control/drive`. |
 | `ramp` | Ramps from 200 to 4,000 over 50 s, then holds. Mix is 80% reads, 15% joins, 5% buys. |
 | `spike` | Runs at 400 for 10 s, jumps to 4,000 (10×) for 25 s, then drops back. |
 | `shift` | Holds 2,500 while the crowd's region weights move from the US to the EU to Asia over 60 s. |
@@ -56,4 +58,4 @@ The crowd is spread across five regions: `us-east`, `us-west`, `eu`, `asia` and 
 - **Mock dynamics.** These are fake numbers, but they have the right shape:
   - *plain* is one actor in us-east with about 1,000 ops/s of capacity. It answers `overloaded` once more than 250 ms of work is queued, and adds inter-region RTT taken from `experiments/simulation`.
   - *elastic* has per-region copies of about 700 ops/s each. A 4 Hz control loop spawns and retires them with hysteresis and a 400 ms boot time. Buys come from per-region escrow shares. A region that runs out borrows from the richest region, which emits a `borrow` event. The leader follows exclusive traffic, with a cooldown, which emits `leader_move`. Tickets are issued only after a share above 0 is decremented, so the audit shows 0 oversold.
-- **Against `wrangler dev`, use a low `SCALE`.** The full rates (4,000 ops/s per mode) are sized for the mock or a real deployment. Local workerd running W1's worker started timing out at about 200 ops/s per mode (2026-12-24). Start with `SCALE=0.02`–`0.05` and raise it while watching `inflight` and the `timeout` reason.
+- **Against the local Worker, use a low `SCALE`.** The full rates (4,000 ops/s per mode) are sized for the mock or a real deployment. The showcase uses `SCALE=0.0625` (250 ops/s at the peak).

@@ -14,7 +14,14 @@ The ideas come from the [Blood](https://github.com/anomalyco/blood) language. It
 Research prototype. Nothing here is production-ready.
 
 ## Layout
-- `SYNTHESIS.md`: summary of the first round of research
-- `research/prior-art.md`: prior-art map (Anna, Hydro/CALM, CRDTs, Orleans, Calvin, ...)
-- `experiments/elastic-prototype/`: single-machine Rust prototype, plus a small kernel in Blood
-- `experiments/simulation/`: discrete-event simulation across five regions
+- `SHOWCASE.md`: the 90-second flash-sale showcase and how to run it (`cd demo && npm run showcase`)
+- `runtime/`: the TypeScript runtime on Cloudflare Durable Objects, with a deterministic simulator
+- `demo/`: the flash-sale demo (Worker, dashboard, load generator, recorded story)
+- `examples/agent-swarm/`: a shared board and budget for fleets of coding agents
+- `adapters/rivet/`: the same core running on Rivet Actors
+- `blood/`: the ticket logic in Blood, compiled to WebAssembly
+- `site/`: the documentation site (Astro)
+- `experiments/`: the first prototype and simulation, and `experiments/limits/` (where the primitive stops working)
+- `research/`: prior art, landscape, implementation notes, positioning, and the agentic-coding angle
+- `REVIEW.md`: code review findings and their status
+- `AGENTS.md`, `llms.txt`: guidance for AI coding agents working in this repo

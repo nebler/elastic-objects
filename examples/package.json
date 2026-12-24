@@ -1,0 +1,21 @@
+{
+  "name": "@elastic-objects/examples",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "swarm": "tsx agent-swarm/run.ts",
+    "swarm:worker": "wrangler dev --config agent-swarm/worker/wrangler.jsonc --port 8820",
+    "swarm:http": "tsx agent-swarm/run-http.ts",
+    "classify": "tsx lib/classify-cli.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
+  }
+}

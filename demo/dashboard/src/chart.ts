@@ -6,6 +6,7 @@ export interface Series {
   color: string;
   fill?: string;
   width?: number;
+  dash?: number[];
 }
 
 export class Chart {
@@ -27,7 +28,7 @@ export class Chart {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  draw(series: Series[], yMax: number, fmt: (v: number) => string, threshold?: { value: number; label: string }) {
+  draw(series: Series[], yMax: number, fmt: (v: number) => string) {
     const { ctx, w, h } = this;
     const padL = 4, padR = 44, padT = 8, padB = 6;
     const cw = w - padL - padR, ch = h - padT - padB;
@@ -35,7 +36,7 @@ export class Chart {
     const y = (v: number) => padT + ch - (Math.min(v, yMax) / yMax) * ch;
 
     // grid
-    ctx.font = "10px ui-sans-serif, system-ui, sans-serif";
+    ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
     ctx.textBaseline = "middle";
     for (const f of [0, 0.5, 1]) {
       const yy = Math.round(y(yMax * f)) + 0.5;
@@ -46,28 +47,13 @@ export class Chart {
       ctx.lineTo(padL + cw, yy);
       ctx.stroke();
       if (f > 0) {
-        ctx.fillStyle = "rgba(139,147,167,0.75)";
+        ctx.fillStyle = "rgba(160,168,186,0.95)";
         ctx.fillText(fmt(yMax * f), padL + cw + 6, yy);
       }
     }
-    if (threshold && threshold.value < yMax) {
-      const yy = Math.round(y(threshold.value)) + 0.5;
-      ctx.setLineDash([3, 4]);
-      ctx.strokeStyle = "rgba(205,133,63,0.55)";
-      ctx.beginPath();
-      ctx.moveTo(padL, yy);
-      ctx.lineTo(padL + cw, yy);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(205,133,63,0.8)";
-      ctx.textBaseline = "bottom";
-      ctx.fillText(threshold.label, padL + 4, yy - 2);
-      ctx.textBaseline = "middle";
-    }
-
     for (const s of series) {
       const n = s.values.length;
-      if (n < 2) continue;
+      if (n < 2 || !s.values.some((v) => v > 0)) continue;
       const x = (i: number) => padL + (i / (n - 1)) * cw;
       ctx.beginPath();
       s.values.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
@@ -88,7 +74,10 @@ export class Chart {
       ctx.strokeStyle = s.color;
       ctx.lineWidth = s.width ?? 1.6;
       ctx.lineJoin = "round";
+      ctx.setLineDash(s.dash ?? []);
       ctx.stroke();
+      ctx.setLineDash([]);
+      if (s.dash) continue;
       // head dot
       const last = s.values[n - 1];
       ctx.fillStyle = s.color;

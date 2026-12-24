@@ -1,0 +1,6364 @@
+{
+ "cut": [
+  {
+   "case": "plenty left, 30 s cut",
+   "share in asia at the cut": 34,
+   "seconds of asia demand": 0.3,
+   "asia sold alone": 35,
+   "asia dry after ms": 362,
+   "asia buys served": "14.3%",
+   "other regions' errors": "0%",
+   "stranded at sell-out": 0,
+   "stranded for s": 0,
+   "others' p99 ms": 136,
+   "duplicates": 0,
+   "unsold at end": 83449
+  },
+  {
+   "case": "sale ends during a 30 s cut",
+   "share in asia at the cut": 34,
+   "seconds of asia demand": 0.3,
+   "asia sold alone": 35,
+   "asia dry after ms": 362,
+   "asia buys served": "3.1%",
+   "other regions' errors": "0%",
+   "stranded at sell-out": 0,
+   "stranded for s": 24,
+   "others' p99 ms": 618,
+   "duplicates": 0,
+   "unsold at end": 0
+  },
+  {
+   "case": "same, region's clients cut off too",
+   "share in asia at the cut": 34,
+   "seconds of asia demand": 0.3,
+   "asia sold alone": 2,
+   "asia dry after ms": 742,
+   "asia buys served": "0%",
+   "other regions' errors": "0%",
+   "stranded at sell-out": 33,
+   "stranded for s": 24.8,
+   "others' p99 ms": 834,
+   "duplicates": 0,
+   "unsold at end": 0
+  },
+  {
+   "case": "same, 5× the rate",
+   "share in asia at the cut": 296,
+   "seconds of asia demand": 0.6,
+   "asia sold alone": 3,
+   "asia dry after ms": 738,
+   "asia buys served": "0%",
+   "other regions' errors": "0%",
+   "stranded at sell-out": 295,
+   "stranded for s": 24.6,
+   "others' p99 ms": 1178,
+   "duplicates": 0,
+   "unsold at end": 0
+  },
+  {
+   "case": "same as row 3, calls hang instead of failing",
+   "share in asia at the cut": 34,
+   "seconds of asia demand": 0.3,
+   "asia sold alone": 1,
+   "asia dry after ms": 3,
+   "asia buys served": "0%",
+   "other regions' errors": "0%",
+   "stranded at sell-out": 34,
+   "stranded for s": 23.6,
+   "others' p99 ms": 24891,
+   "duplicates": 0,
+   "unsold at end": 0
+  }
+ ],
+ "hold": [
+  {
+   "borrow horizon ms": 250,
+   "region's buys/s": 10,
+   "units held, mean": 5,
+   "p99": 13,
+   "max": 17,
+   "mean, in seconds of demand": 0.49,
+   "max, in seconds of demand": 1.7
+  },
+  {
+   "borrow horizon ms": 250,
+   "region's buys/s": 100,
+   "units held, mean": 33,
+   "p99": 66,
+   "max": 92,
+   "mean, in seconds of demand": 0.33,
+   "max, in seconds of demand": 0.92
+  },
+  {
+   "borrow horizon ms": 250,
+   "region's buys/s": 500,
+   "units held, mean": 161,
+   "p99": 288,
+   "max": 366,
+   "mean, in seconds of demand": 0.32,
+   "max, in seconds of demand": 0.73
+  },
+  {
+   "borrow horizon ms": 1000,
+   "region's buys/s": 10,
+   "units held, mean": 11,
+   "p99": 39,
+   "max": 49,
+   "mean, in seconds of demand": 1.07,
+   "max, in seconds of demand": 4.9
+  },
+  {
+   "borrow horizon ms": 1000,
+   "region's buys/s": 100,
+   "units held, mean": 72,
+   "p99": 161,
+   "max": 208,
+   "mean, in seconds of demand": 0.72,
+   "max, in seconds of demand": 2.08
+  },
+  {
+   "borrow horizon ms": 1000,
+   "region's buys/s": 500,
+   "units held, mean": 352,
+   "p99": 762,
+   "max": 994,
+   "mean, in seconds of demand": 0.7,
+   "max, in seconds of demand": 1.99
+  },
+  {
+   "borrow horizon ms": 4000,
+   "region's buys/s": 10,
+   "units held, mean": 35,
+   "p99": 108,
+   "max": 118,
+   "mean, in seconds of demand": 3.48,
+   "max, in seconds of demand": 11.8
+  },
+  {
+   "borrow horizon ms": 4000,
+   "region's buys/s": 100,
+   "units held, mean": 216,
+   "p99": 483,
+   "max": 704,
+   "mean, in seconds of demand": 2.16,
+   "max, in seconds of demand": 7.04
+  },
+  {
+   "borrow horizon ms": 4000,
+   "region's buys/s": 500,
+   "units held, mean": 1063,
+   "p99": 2270,
+   "max": 2489,
+   "mean, in seconds of demand": 2.13,
+   "max, in seconds of demand": 4.98
+  }
+ ],
+ "home": [
+  {
+   "case": "asia cut, 20 ops/s per region",
+   "other regions: read": "100%",
+   "merge": "100%",
+   "exclusive": "100%",
+   "cut region: read": "100%",
+   "merge ": "100%",
+   "exclusive ": "0%"
+  },
+  {
+   "case": "us-east cut (leader + directory), 1 op/s per region",
+   "other regions: read": "100%",
+   "merge": "100%",
+   "exclusive": "0%",
+   "cut region: read": "100%",
+   "merge ": "100%",
+   "exclusive ": "100%"
+  },
+  {
+   "case": "us-east cut, 20 ops/s per region",
+   "other regions: read": "100%",
+   "merge": "100%",
+   "exclusive": "0%",
+   "cut region: read": "100%",
+   "merge ": "100%",
+   "exclusive ": "100%"
+  },
+  {
+   "case": "us-east cut, 200 ops/s per region",
+   "other regions: read": "100%",
+   "merge": "100%",
+   "exclusive": "0%",
+   "cut region: read": "100%",
+   "merge ": "100%",
+   "exclusive ": "100%"
+  }
+ ],
+ "hand": [
+  {
+   "partition s": 2,
+   "longest exclusive op s": 2.8,
+   "exclusive ops stalled > 1 s": "34%",
+   "eventually ok": "100%"
+  },
+  {
+   "partition s": 10,
+   "longest exclusive op s": 12.7,
+   "exclusive ops stalled > 1 s": "81.9%",
+   "eventually ok": "100%"
+  },
+  {
+   "partition s": 30,
+   "longest exclusive op s": 33.1,
+   "exclusive ops stalled > 1 s": "62.8%",
+   "eventually ok": "69.7%"
+  }
+ ],
+ "lossy": [
+  {
+   "fault": "0% of internal messages lost",
+   "ops ok": "100%",
+   "p99 ms": 576,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "1% of internal messages lost",
+   "ops ok": "100%",
+   "p99 ms": 633,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "5% of internal messages lost",
+   "ops ok": "100%",
+   "p99 ms": 582,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "10% of internal messages lost",
+   "ops ok": "100%",
+   "p99 ms": 541,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "20% of internal messages lost",
+   "ops ok": "100%",
+   "p99 ms": 612,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "10% of gossip delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 568,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "10% of borrow delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 573,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "10% of release delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 576,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "10% of setTopology delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 598,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "every prepare delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 605,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "every activate delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 598,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "every init delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 596,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  },
+  {
+   "fault": "every retire delivered again ≤ 2 s later",
+   "ops ok": "100%",
+   "p99 ms": 576,
+   "duplicate units": 0,
+   "lost merges": 0,
+   "lost sales": 0,
+   "duplicate exclusive results": 0,
+   "runs without exactly 1 leader": 0
+  }
+ ],
+ "crashes": [
+  {
+   "crash": "copy",
+   "back after": "0 s",
+   "ops ok, next 20 s (copy: its region)": "100%",
+   "last failure after s": 0,
+   "units out of reach": 0,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 0,
+   "acked sales lost": 0,
+   "duplicates": 0
+  },
+  {
+   "crash": "copy",
+   "back after": "5 s",
+   "ops ok, next 20 s (copy: its region)": "80.1%",
+   "last failure after s": 5,
+   "units out of reach": 0,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 0,
+   "acked sales lost": 0,
+   "duplicates": 0
+  },
+  {
+   "crash": "copy",
+   "back after": "never",
+   "ops ok, next 20 s (copy: its region)": "24%",
+   "last failure after s": 20,
+   "units out of reach": 15,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 2,
+   "acked sales lost": 2,
+   "duplicates": 0
+  },
+  {
+   "crash": "leader",
+   "back after": "0 s",
+   "ops ok, next 20 s (copy: its region)": "100%",
+   "last failure after s": 0,
+   "units out of reach": 0,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 0,
+   "acked sales lost": 0,
+   "duplicates": 0
+  },
+  {
+   "crash": "leader",
+   "back after": "5 s",
+   "ops ok, next 20 s (copy: its region)": "89.6%",
+   "last failure after s": 5,
+   "units out of reach": 0,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 0,
+   "acked sales lost": 0,
+   "duplicates": 0
+  },
+  {
+   "crash": "leader",
+   "back after": "never",
+   "ops ok, next 20 s (copy: its region)": "51%",
+   "last failure after s": 20,
+   "units out of reach": 99703,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 1518,
+   "acked sales lost": 297,
+   "duplicates": 0
+  },
+  {
+   "crash": "directory",
+   "back after": "5 s",
+   "ops ok, next 20 s (copy: its region)": "100%",
+   "last failure after s": 0,
+   "units out of reach": 0,
+   "sales the client saw as an error": 0,
+   "acked merges lost": 0,
+   "acked sales lost": 0,
+   "duplicates": 0
+  }
+ ],
+ "sk": [
+  {
+   "clock error ms": -5000,
+   "healthy: read p50 ms": 3.5,
+   "healthy: reported staleness p50": 0,
+   "cut 5–6 s: reported staleness p50": 655,
+   "cut: read p50 ms": 3.7
+  },
+  {
+   "clock error ms": -500,
+   "healthy: read p50 ms": 3.5,
+   "healthy: reported staleness p50": 0,
+   "cut 5–6 s: reported staleness p50": 5154,
+   "cut: read p50 ms": 253.5
+  },
+  {
+   "clock error ms": 0,
+   "healthy: read p50 ms": 3.5,
+   "healthy: reported staleness p50": 122,
+   "cut 5–6 s: reported staleness p50": 5951,
+   "cut: read p50 ms": 253.5
+  },
+  {
+   "clock error ms": 500,
+   "healthy: read p50 ms": 3.5,
+   "healthy: reported staleness p50": 622,
+   "cut 5–6 s: reported staleness p50": 6451,
+   "cut: read p50 ms": 253.5
+  },
+  {
+   "clock error ms": 5000,
+   "healthy: read p50 ms": 56.1,
+   "healthy: reported staleness p50": 5051,
+   "cut 5–6 s: reported staleness p50": 10769,
+   "cut: read p50 ms": 253.5
+  }
+ ],
+ "slow": [
+  {
+   "sa slower by ms each way": 0,
+   "others p99, >10% left": 240,
+   "others p99, last 10%": 262,
+   "others max": 509,
+   "sa p50": 6,
+   "sa p99": 339
+  },
+  {
+   "sa slower by ms each way": 200,
+   "others p99, >10% left": 275,
+   "others p99, last 10%": 310,
+   "others max": 812,
+   "sa p50": 326,
+   "sa p99": 1272
+  },
+  {
+   "sa slower by ms each way": 1000,
+   "others p99, >10% left": 271,
+   "others p99, last 10%": 345,
+   "others max": 2241,
+   "sa p50": 3175,
+   "sa p99": 5560
+  },
+  {
+   "sa slower by ms each way": 5000,
+   "others p99, >10% left": 241,
+   "others p99, last 10%": 230,
+   "others max": 10410,
+   "sa p50": 27651,
+   "sa p99": 31721
+  }
+ ],
+ "traces": [
+  {
+   "label": "sale ends during a 30 s cut",
+   "trace": [
+    {
+     "t": 0,
+     "share": 4,
+     "sold": 0
+    },
+    {
+     "t": 100,
+     "share": 0,
+     "sold": 29
+    },
+    {
+     "t": 200,
+     "share": 0,
+     "sold": 57
+    },
+    {
+     "t": 300,
+     "share": 0,
+     "sold": 111
+    },
+    {
+     "t": 400,
+     "share": 0,
+     "sold": 151
+    },
+    {
+     "t": 500,
+     "share": 0,
+     "sold": 176
+    },
+    {
+     "t": 600,
+     "share": 0,
+     "sold": 227
+    },
+    {
+     "t": 700,
+     "share": 2,
+     "sold": 297
+    },
+    {
+     "t": 800,
+     "share": 0,
+     "sold": 340
+    },
+    {
+     "t": 900,
+     "share": 37,
+     "sold": 400
+    },
+    {
+     "t": 1000,
+     "share": 20,
+     "sold": 455
+    },
+    {
+     "t": 1100,
+     "share": 12,
+     "sold": 510
+    },
+    {
+     "t": 1200,
+     "share": 101,
+     "sold": 555
+    },
+    {
+     "t": 1300,
+     "share": 88,
+     "sold": 608
+    },
+    {
+     "t": 1400,
+     "share": 79,
+     "sold": 661
+    },
+    {
+     "t": 1500,
+     "share": 73,
+     "sold": 711
+    },
+    {
+     "t": 1600,
+     "share": 66,
+     "sold": 763
+    },
+    {
+     "t": 1700,
+     "share": 59,
+     "sold": 808
+    },
+    {
+     "t": 1800,
+     "share": 49,
+     "sold": 852
+    },
+    {
+     "t": 1900,
+     "share": 39,
+     "sold": 899
+    },
+    {
+     "t": 2000,
+     "share": 31,
+     "sold": 946
+    },
+    {
+     "t": 2100,
+     "share": 15,
+     "sold": 1011
+    },
+    {
+     "t": 2200,
+     "share": 7,
+     "sold": 1057
+    },
+    {
+     "t": 2300,
+     "share": 89,
+     "sold": 1104
+    },
+    {
+     "t": 2400,
+     "share": 73,
+     "sold": 1159
+    },
+    {
+     "t": 2500,
+     "share": 66,
+     "sold": 1207
+    },
+    {
+     "t": 2600,
+     "share": 53,
+     "sold": 1252
+    },
+    {
+     "t": 2700,
+     "share": 43,
+     "sold": 1303
+    },
+    {
+     "t": 2800,
+     "share": 35,
+     "sold": 1349
+    },
+    {
+     "t": 2900,
+     "share": 22,
+     "sold": 1407
+    },
+    {
+     "t": 3000,
+     "share": 12,
+     "sold": 1460
+    },
+    {
+     "t": 3100,
+     "share": 5,
+     "sold": 1510
+    },
+    {
+     "t": 3200,
+     "share": 0,
+     "sold": 1565
+    },
+    {
+     "t": 3300,
+     "share": 0,
+     "sold": 1603
+    },
+    {
+     "t": 3400,
+     "share": 0,
+     "sold": 1632
+    },
+    {
+     "t": 3500,
+     "share": 0,
+     "sold": 1676
+    },
+    {
+     "t": 3600,
+     "share": 0,
+     "sold": 1718
+    },
+    {
+     "t": 3700,
+     "share": 0,
+     "sold": 1756
+    },
+    {
+     "t": 3800,
+     "share": 0,
+     "sold": 1805
+    },
+    {
+     "t": 3900,
+     "share": 0,
+     "sold": 1852
+    },
+    {
+     "t": 4000,
+     "share": 0,
+     "sold": 1892
+    },
+    {
+     "t": 4100,
+     "share": 0,
+     "sold": 1924
+    },
+    {
+     "t": 4200,
+     "share": 0,
+     "sold": 1965
+    },
+    {
+     "t": 4300,
+     "share": 0,
+     "sold": 1999
+    },
+    {
+     "t": 4400,
+     "share": 0,
+     "sold": 2038
+    },
+    {
+     "t": 4500,
+     "share": 0,
+     "sold": 2089
+    },
+    {
+     "t": 4600,
+     "share": 0,
+     "sold": 2131
+    },
+    {
+     "t": 4700,
+     "share": 0,
+     "sold": 2165
+    },
+    {
+     "t": 4800,
+     "share": 0,
+     "sold": 2206
+    },
+    {
+     "t": 4900,
+     "share": 0,
+     "sold": 2248
+    },
+    {
+     "t": 5000,
+     "share": 0,
+     "sold": 2303
+    },
+    {
+     "t": 5100,
+     "share": 0,
+     "sold": 2343
+    },
+    {
+     "t": 5200,
+     "share": 0,
+     "sold": 2386
+    },
+    {
+     "t": 5300,
+     "share": 0,
+     "sold": 2435
+    },
+    {
+     "t": 5400,
+     "share": 0,
+     "sold": 2482
+    },
+    {
+     "t": 5500,
+     "share": 0,
+     "sold": 2526
+    },
+    {
+     "t": 5600,
+     "share": 0,
+     "sold": 2560
+    },
+    {
+     "t": 5700,
+     "share": 0,
+     "sold": 2605
+    },
+    {
+     "t": 5800,
+     "share": 0,
+     "sold": 2652
+    },
+    {
+     "t": 5900,
+     "share": 0,
+     "sold": 2705
+    },
+    {
+     "t": 6000,
+     "share": 0,
+     "sold": 2743
+    },
+    {
+     "t": 6100,
+     "share": 0,
+     "sold": 2785
+    },
+    {
+     "t": 6200,
+     "share": 0,
+     "sold": 2824
+    },
+    {
+     "t": 6300,
+     "share": 0,
+     "sold": 2871
+    },
+    {
+     "t": 6400,
+     "share": 0,
+     "sold": 2907
+    },
+    {
+     "t": 6500,
+     "share": 0,
+     "sold": 2959
+    },
+    {
+     "t": 6600,
+     "share": 0,
+     "sold": 2995
+    },
+    {
+     "t": 6700,
+     "share": 0,
+     "sold": 3025
+    },
+    {
+     "t": 6800,
+     "share": 0,
+     "sold": 3055
+    },
+    {
+     "t": 6900,
+     "share": 0,
+     "sold": 3096
+    },
+    {
+     "t": 7000,
+     "share": 0,
+     "sold": 3133
+    },
+    {
+     "t": 7100,
+     "share": 0,
+     "sold": 3175
+    },
+    {
+     "t": 7200,
+     "share": 0,
+     "sold": 3206
+    },
+    {
+     "t": 7300,
+     "share": 0,
+     "sold": 3252
+    },
+    {
+     "t": 7400,
+     "share": 0,
+     "sold": 3299
+    },
+    {
+     "t": 7500,
+     "share": 0,
+     "sold": 3343
+    },
+    {
+     "t": 7600,
+     "share": 0,
+     "sold": 3387
+    },
+    {
+     "t": 7700,
+     "share": 0,
+     "sold": 3419
+    },
+    {
+     "t": 7800,
+     "share": 0,
+     "sold": 3462
+    },
+    {
+     "t": 7900,
+     "share": 0,
+     "sold": 3484
+    },
+    {
+     "t": 8000,
+     "share": 0,
+     "sold": 3537
+    },
+    {
+     "t": 8100,
+     "share": 0,
+     "sold": 3572
+    },
+    {
+     "t": 8200,
+     "share": 0,
+     "sold": 3608
+    },
+    {
+     "t": 8300,
+     "share": 0,
+     "sold": 3655
+    },
+    {
+     "t": 8400,
+     "share": 0,
+     "sold": 3699
+    },
+    {
+     "t": 8500,
+     "share": 0,
+     "sold": 3728
+    },
+    {
+     "t": 8600,
+     "share": 0,
+     "sold": 3776
+    },
+    {
+     "t": 8700,
+     "share": 0,
+     "sold": 3812
+    },
+    {
+     "t": 8800,
+     "share": 0,
+     "sold": 3852
+    },
+    {
+     "t": 8900,
+     "share": 0,
+     "sold": 3886
+    },
+    {
+     "t": 9000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 9900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 10900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 11900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 12900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 13900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 14900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 15900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 16900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 17900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 18900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 19900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 20900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 21900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 22900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 23900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 24900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 25900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 26900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 27900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 28900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 29900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 30900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 31900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32700,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32800,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 32900,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33000,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33100,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33300,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33400,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33500,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33600,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 33800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 33900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38900,
+     "share": 0,
+     "sold": 4000
+    }
+   ]
+  },
+  {
+   "label": "same, region's clients cut off too",
+   "trace": [
+    {
+     "t": 0,
+     "share": 4,
+     "sold": 0
+    },
+    {
+     "t": 100,
+     "share": 0,
+     "sold": 29
+    },
+    {
+     "t": 200,
+     "share": 0,
+     "sold": 57
+    },
+    {
+     "t": 300,
+     "share": 0,
+     "sold": 111
+    },
+    {
+     "t": 400,
+     "share": 0,
+     "sold": 151
+    },
+    {
+     "t": 500,
+     "share": 0,
+     "sold": 176
+    },
+    {
+     "t": 600,
+     "share": 0,
+     "sold": 227
+    },
+    {
+     "t": 700,
+     "share": 2,
+     "sold": 297
+    },
+    {
+     "t": 800,
+     "share": 0,
+     "sold": 340
+    },
+    {
+     "t": 900,
+     "share": 37,
+     "sold": 400
+    },
+    {
+     "t": 1000,
+     "share": 20,
+     "sold": 455
+    },
+    {
+     "t": 1100,
+     "share": 12,
+     "sold": 510
+    },
+    {
+     "t": 1200,
+     "share": 101,
+     "sold": 555
+    },
+    {
+     "t": 1300,
+     "share": 88,
+     "sold": 608
+    },
+    {
+     "t": 1400,
+     "share": 79,
+     "sold": 661
+    },
+    {
+     "t": 1500,
+     "share": 73,
+     "sold": 711
+    },
+    {
+     "t": 1600,
+     "share": 66,
+     "sold": 763
+    },
+    {
+     "t": 1700,
+     "share": 59,
+     "sold": 808
+    },
+    {
+     "t": 1800,
+     "share": 49,
+     "sold": 852
+    },
+    {
+     "t": 1900,
+     "share": 39,
+     "sold": 899
+    },
+    {
+     "t": 2000,
+     "share": 31,
+     "sold": 946
+    },
+    {
+     "t": 2100,
+     "share": 15,
+     "sold": 1011
+    },
+    {
+     "t": 2200,
+     "share": 7,
+     "sold": 1057
+    },
+    {
+     "t": 2300,
+     "share": 89,
+     "sold": 1104
+    },
+    {
+     "t": 2400,
+     "share": 73,
+     "sold": 1159
+    },
+    {
+     "t": 2500,
+     "share": 66,
+     "sold": 1207
+    },
+    {
+     "t": 2600,
+     "share": 53,
+     "sold": 1252
+    },
+    {
+     "t": 2700,
+     "share": 43,
+     "sold": 1303
+    },
+    {
+     "t": 2800,
+     "share": 35,
+     "sold": 1349
+    },
+    {
+     "t": 2900,
+     "share": 22,
+     "sold": 1407
+    },
+    {
+     "t": 3000,
+     "share": 12,
+     "sold": 1460
+    },
+    {
+     "t": 3100,
+     "share": 11,
+     "sold": 1510
+    },
+    {
+     "t": 3200,
+     "share": 11,
+     "sold": 1573
+    },
+    {
+     "t": 3300,
+     "share": 11,
+     "sold": 1621
+    },
+    {
+     "t": 3400,
+     "share": 11,
+     "sold": 1684
+    },
+    {
+     "t": 3500,
+     "share": 11,
+     "sold": 1724
+    },
+    {
+     "t": 3600,
+     "share": 11,
+     "sold": 1772
+    },
+    {
+     "t": 3700,
+     "share": 11,
+     "sold": 1812
+    },
+    {
+     "t": 3800,
+     "share": 11,
+     "sold": 1863
+    },
+    {
+     "t": 3900,
+     "share": 11,
+     "sold": 1913
+    },
+    {
+     "t": 4000,
+     "share": 11,
+     "sold": 1962
+    },
+    {
+     "t": 4100,
+     "share": 11,
+     "sold": 2020
+    },
+    {
+     "t": 4200,
+     "share": 11,
+     "sold": 2079
+    },
+    {
+     "t": 4300,
+     "share": 11,
+     "sold": 2128
+    },
+    {
+     "t": 4400,
+     "share": 11,
+     "sold": 2186
+    },
+    {
+     "t": 4500,
+     "share": 11,
+     "sold": 2241
+    },
+    {
+     "t": 4600,
+     "share": 11,
+     "sold": 2276
+    },
+    {
+     "t": 4700,
+     "share": 11,
+     "sold": 2323
+    },
+    {
+     "t": 4800,
+     "share": 11,
+     "sold": 2376
+    },
+    {
+     "t": 4900,
+     "share": 11,
+     "sold": 2431
+    },
+    {
+     "t": 5000,
+     "share": 11,
+     "sold": 2479
+    },
+    {
+     "t": 5100,
+     "share": 11,
+     "sold": 2538
+    },
+    {
+     "t": 5200,
+     "share": 11,
+     "sold": 2595
+    },
+    {
+     "t": 5300,
+     "share": 11,
+     "sold": 2648
+    },
+    {
+     "t": 5400,
+     "share": 11,
+     "sold": 2692
+    },
+    {
+     "t": 5500,
+     "share": 11,
+     "sold": 2756
+    },
+    {
+     "t": 5600,
+     "share": 11,
+     "sold": 2801
+    },
+    {
+     "t": 5700,
+     "share": 11,
+     "sold": 2852
+    },
+    {
+     "t": 5800,
+     "share": 11,
+     "sold": 2903
+    },
+    {
+     "t": 5900,
+     "share": 11,
+     "sold": 2963
+    },
+    {
+     "t": 6000,
+     "share": 11,
+     "sold": 3014
+    },
+    {
+     "t": 6100,
+     "share": 11,
+     "sold": 3066
+    },
+    {
+     "t": 6200,
+     "share": 11,
+     "sold": 3129
+    },
+    {
+     "t": 6300,
+     "share": 11,
+     "sold": 3171
+    },
+    {
+     "t": 6400,
+     "share": 11,
+     "sold": 3219
+    },
+    {
+     "t": 6500,
+     "share": 11,
+     "sold": 3273
+    },
+    {
+     "t": 6600,
+     "share": 11,
+     "sold": 3315
+    },
+    {
+     "t": 6700,
+     "share": 11,
+     "sold": 3365
+    },
+    {
+     "t": 6800,
+     "share": 11,
+     "sold": 3419
+    },
+    {
+     "t": 6900,
+     "share": 11,
+     "sold": 3467
+    },
+    {
+     "t": 7000,
+     "share": 11,
+     "sold": 3511
+    },
+    {
+     "t": 7100,
+     "share": 11,
+     "sold": 3562
+    },
+    {
+     "t": 7200,
+     "share": 11,
+     "sold": 3601
+    },
+    {
+     "t": 7300,
+     "share": 11,
+     "sold": 3662
+    },
+    {
+     "t": 7400,
+     "share": 11,
+     "sold": 3708
+    },
+    {
+     "t": 7500,
+     "share": 11,
+     "sold": 3755
+    },
+    {
+     "t": 7600,
+     "share": 11,
+     "sold": 3795
+    },
+    {
+     "t": 7700,
+     "share": 11,
+     "sold": 3812
+    },
+    {
+     "t": 7800,
+     "share": 11,
+     "sold": 3843
+    },
+    {
+     "t": 7900,
+     "share": 11,
+     "sold": 3860
+    },
+    {
+     "t": 8000,
+     "share": 11,
+     "sold": 3875
+    },
+    {
+     "t": 8100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 33000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 33100,
+     "share": 7,
+     "sold": 3888
+    },
+    {
+     "t": 33200,
+     "share": 7,
+     "sold": 3888
+    },
+    {
+     "t": 33300,
+     "share": 99,
+     "sold": 3901
+    },
+    {
+     "t": 33400,
+     "share": 99,
+     "sold": 3901
+    },
+    {
+     "t": 33500,
+     "share": 99,
+     "sold": 3901
+    },
+    {
+     "t": 33600,
+     "share": 99,
+     "sold": 3901
+    },
+    {
+     "t": 33700,
+     "share": 99,
+     "sold": 3901
+    },
+    {
+     "t": 33800,
+     "share": 0,
+     "sold": 3909
+    },
+    {
+     "t": 33900,
+     "share": 4,
+     "sold": 3949
+    },
+    {
+     "t": 34000,
+     "share": 0,
+     "sold": 3981
+    },
+    {
+     "t": 34100,
+     "share": 0,
+     "sold": 3990
+    },
+    {
+     "t": 34200,
+     "share": 0,
+     "sold": 3998
+    },
+    {
+     "t": 34300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38900,
+     "share": 0,
+     "sold": 4000
+    }
+   ]
+  },
+  {
+   "label": "same as row 3, calls hang instead of failing",
+   "trace": [
+    {
+     "t": 0,
+     "share": 4,
+     "sold": 0
+    },
+    {
+     "t": 100,
+     "share": 0,
+     "sold": 29
+    },
+    {
+     "t": 200,
+     "share": 0,
+     "sold": 57
+    },
+    {
+     "t": 300,
+     "share": 0,
+     "sold": 111
+    },
+    {
+     "t": 400,
+     "share": 0,
+     "sold": 151
+    },
+    {
+     "t": 500,
+     "share": 0,
+     "sold": 176
+    },
+    {
+     "t": 600,
+     "share": 0,
+     "sold": 227
+    },
+    {
+     "t": 700,
+     "share": 2,
+     "sold": 297
+    },
+    {
+     "t": 800,
+     "share": 0,
+     "sold": 340
+    },
+    {
+     "t": 900,
+     "share": 37,
+     "sold": 400
+    },
+    {
+     "t": 1000,
+     "share": 20,
+     "sold": 455
+    },
+    {
+     "t": 1100,
+     "share": 12,
+     "sold": 510
+    },
+    {
+     "t": 1200,
+     "share": 101,
+     "sold": 555
+    },
+    {
+     "t": 1300,
+     "share": 88,
+     "sold": 608
+    },
+    {
+     "t": 1400,
+     "share": 79,
+     "sold": 661
+    },
+    {
+     "t": 1500,
+     "share": 73,
+     "sold": 711
+    },
+    {
+     "t": 1600,
+     "share": 66,
+     "sold": 763
+    },
+    {
+     "t": 1700,
+     "share": 59,
+     "sold": 808
+    },
+    {
+     "t": 1800,
+     "share": 49,
+     "sold": 852
+    },
+    {
+     "t": 1900,
+     "share": 39,
+     "sold": 899
+    },
+    {
+     "t": 2000,
+     "share": 31,
+     "sold": 946
+    },
+    {
+     "t": 2100,
+     "share": 15,
+     "sold": 1011
+    },
+    {
+     "t": 2200,
+     "share": 7,
+     "sold": 1057
+    },
+    {
+     "t": 2300,
+     "share": 89,
+     "sold": 1104
+    },
+    {
+     "t": 2400,
+     "share": 73,
+     "sold": 1159
+    },
+    {
+     "t": 2500,
+     "share": 66,
+     "sold": 1207
+    },
+    {
+     "t": 2600,
+     "share": 53,
+     "sold": 1252
+    },
+    {
+     "t": 2700,
+     "share": 43,
+     "sold": 1303
+    },
+    {
+     "t": 2800,
+     "share": 35,
+     "sold": 1349
+    },
+    {
+     "t": 2900,
+     "share": 22,
+     "sold": 1407
+    },
+    {
+     "t": 3000,
+     "share": 12,
+     "sold": 1460
+    },
+    {
+     "t": 3100,
+     "share": 11,
+     "sold": 1510
+    },
+    {
+     "t": 3200,
+     "share": 11,
+     "sold": 1573
+    },
+    {
+     "t": 3300,
+     "share": 11,
+     "sold": 1621
+    },
+    {
+     "t": 3400,
+     "share": 11,
+     "sold": 1684
+    },
+    {
+     "t": 3500,
+     "share": 11,
+     "sold": 1724
+    },
+    {
+     "t": 3600,
+     "share": 11,
+     "sold": 1772
+    },
+    {
+     "t": 3700,
+     "share": 11,
+     "sold": 1812
+    },
+    {
+     "t": 3800,
+     "share": 11,
+     "sold": 1863
+    },
+    {
+     "t": 3900,
+     "share": 11,
+     "sold": 1913
+    },
+    {
+     "t": 4000,
+     "share": 11,
+     "sold": 1962
+    },
+    {
+     "t": 4100,
+     "share": 11,
+     "sold": 2020
+    },
+    {
+     "t": 4200,
+     "share": 11,
+     "sold": 2079
+    },
+    {
+     "t": 4300,
+     "share": 11,
+     "sold": 2128
+    },
+    {
+     "t": 4400,
+     "share": 11,
+     "sold": 2186
+    },
+    {
+     "t": 4500,
+     "share": 11,
+     "sold": 2241
+    },
+    {
+     "t": 4600,
+     "share": 11,
+     "sold": 2276
+    },
+    {
+     "t": 4700,
+     "share": 11,
+     "sold": 2323
+    },
+    {
+     "t": 4800,
+     "share": 11,
+     "sold": 2376
+    },
+    {
+     "t": 4900,
+     "share": 11,
+     "sold": 2431
+    },
+    {
+     "t": 5000,
+     "share": 11,
+     "sold": 2479
+    },
+    {
+     "t": 5100,
+     "share": 11,
+     "sold": 2538
+    },
+    {
+     "t": 5200,
+     "share": 11,
+     "sold": 2595
+    },
+    {
+     "t": 5300,
+     "share": 11,
+     "sold": 2648
+    },
+    {
+     "t": 5400,
+     "share": 11,
+     "sold": 2692
+    },
+    {
+     "t": 5500,
+     "share": 11,
+     "sold": 2756
+    },
+    {
+     "t": 5600,
+     "share": 11,
+     "sold": 2801
+    },
+    {
+     "t": 5700,
+     "share": 11,
+     "sold": 2852
+    },
+    {
+     "t": 5800,
+     "share": 11,
+     "sold": 2903
+    },
+    {
+     "t": 5900,
+     "share": 11,
+     "sold": 2963
+    },
+    {
+     "t": 6000,
+     "share": 11,
+     "sold": 3014
+    },
+    {
+     "t": 6100,
+     "share": 11,
+     "sold": 3066
+    },
+    {
+     "t": 6200,
+     "share": 11,
+     "sold": 3129
+    },
+    {
+     "t": 6300,
+     "share": 11,
+     "sold": 3171
+    },
+    {
+     "t": 6400,
+     "share": 11,
+     "sold": 3219
+    },
+    {
+     "t": 6500,
+     "share": 11,
+     "sold": 3273
+    },
+    {
+     "t": 6600,
+     "share": 11,
+     "sold": 3315
+    },
+    {
+     "t": 6700,
+     "share": 11,
+     "sold": 3365
+    },
+    {
+     "t": 6800,
+     "share": 11,
+     "sold": 3419
+    },
+    {
+     "t": 6900,
+     "share": 11,
+     "sold": 3467
+    },
+    {
+     "t": 7000,
+     "share": 11,
+     "sold": 3511
+    },
+    {
+     "t": 7100,
+     "share": 11,
+     "sold": 3562
+    },
+    {
+     "t": 7200,
+     "share": 11,
+     "sold": 3601
+    },
+    {
+     "t": 7300,
+     "share": 11,
+     "sold": 3662
+    },
+    {
+     "t": 7400,
+     "share": 11,
+     "sold": 3708
+    },
+    {
+     "t": 7500,
+     "share": 11,
+     "sold": 3755
+    },
+    {
+     "t": 7600,
+     "share": 11,
+     "sold": 3795
+    },
+    {
+     "t": 7700,
+     "share": 11,
+     "sold": 3812
+    },
+    {
+     "t": 7800,
+     "share": 11,
+     "sold": 3843
+    },
+    {
+     "t": 7900,
+     "share": 11,
+     "sold": 3860
+    },
+    {
+     "t": 8000,
+     "share": 11,
+     "sold": 3875
+    },
+    {
+     "t": 8100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 8900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 9900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 10900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 11900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 12900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 13900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 14900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 15900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 16900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 17900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 18900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 19900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 20900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 21900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 22900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 23900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 24900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 25900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 26900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 27900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 28900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 29900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 30900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 31900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32100,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32200,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32300,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32400,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32500,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32600,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32700,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32800,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 32900,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 33000,
+     "share": 11,
+     "sold": 3884
+    },
+    {
+     "t": 33100,
+     "share": 8,
+     "sold": 3887
+    },
+    {
+     "t": 33200,
+     "share": 0,
+     "sold": 3895
+    },
+    {
+     "t": 33300,
+     "share": 0,
+     "sold": 3908
+    },
+    {
+     "t": 33400,
+     "share": 0,
+     "sold": 3908
+    },
+    {
+     "t": 33500,
+     "share": 0,
+     "sold": 3933
+    },
+    {
+     "t": 33600,
+     "share": 0,
+     "sold": 3976
+    },
+    {
+     "t": 33700,
+     "share": 0,
+     "sold": 3996
+    },
+    {
+     "t": 33800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 33900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 34900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 35900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 36900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 37900,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38000,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38100,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38200,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38300,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38400,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38500,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38600,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38700,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38800,
+     "share": 0,
+     "sold": 4000
+    },
+    {
+     "t": 38900,
+     "share": 0,
+     "sold": 4000
+    }
+   ]
+  }
+ ]
+}

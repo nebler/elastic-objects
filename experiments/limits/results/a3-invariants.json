@@ -1,0 +1,99 @@
+{
+ "rows": [
+  {
+   "invariant": "one booking per user (two clicks ≤50 ms apart, two regions)",
+   "how it was coded": "escrow + check local copy",
+   "violations": "1966 / 2000",
+   "op p50 ms": 5.6
+  },
+  {
+   "invariant": "one booking per user",
+   "how it was coded": "exclusive",
+   "violations": "0 / 2000",
+   "op p50 ms": 106
+  },
+  {
+   "invariant": "unique username (two claims at once)",
+   "how it was coded": "read, then merge",
+   "violations": "1992 / 2000",
+   "op p50 ms": 9
+  },
+  {
+   "invariant": "unique username",
+   "how it was coded": "exclusive",
+   "violations": "0 / 2000",
+   "op p50 ms": 106.4
+  },
+  {
+   "invariant": "child needs a live parent",
+   "how it was coded": "merge add, exclusive delete",
+   "violations": "1199 / 2000",
+   "op p50 ms": 5.5
+  },
+  {
+   "invariant": "child needs a live parent",
+   "how it was coded": "both exclusive",
+   "violations": "0 / 2000",
+   "op p50 ms": 107.3
+  },
+  {
+   "invariant": "each of many balances ≥ 0",
+   "how it was coded": "merge, check local copy",
+   "violations": "397 / 400",
+   "op p50 ms": 5.6
+  },
+  {
+   "invariant": "each of many balances ≥ 0; transfer conserves money",
+   "how it was coded": "exclusive, both accounts in one object",
+   "violations": "0 / 400",
+   "op p50 ms": 111
+  }
+ ],
+ "tx": [
+  {
+   "mode": "naive",
+   "messages lost": "0%",
+   "transfers": 1000,
+   "transfers' worth of money missing (sum of |missing|/10)": 0,
+   "observable half-done": "100%",
+   "client unsure": 0,
+   "transfer p50 ms": 11.1
+  },
+  {
+   "mode": "naive",
+   "messages lost": "2%",
+   "transfers": 1000,
+   "transfers' worth of money missing (sum of |missing|/10)": 19,
+   "observable half-done": "99.8%",
+   "client unsure": 42,
+   "transfer p50 ms": 11.1
+  },
+  {
+   "mode": "retry with id",
+   "messages lost": "2%",
+   "transfers": 1000,
+   "transfers' worth of money missing (sum of |missing|/10)": 0,
+   "observable half-done": "100%",
+   "client unsure": 0,
+   "transfer p50 ms": 11.1
+  }
+ ],
+ "close": [
+  {
+   "op": "plain exclusive",
+   "votes acked before close": 2005,
+   "of those, missing from the tally (at least)": 136.7,
+   "worst run": 178,
+   "votes counted after the close": 278.5,
+   "close took ms": 5
+  },
+  {
+   "op": "exclusive, declared `fresh`",
+   "votes acked before close": 2005,
+   "of those, missing from the tally (at least)": 0,
+   "worst run": 0,
+   "votes counted after the close": 238.1,
+   "close took ms": 193
+  }
+ ]
+}

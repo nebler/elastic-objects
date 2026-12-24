@@ -5,6 +5,12 @@ import { Leader } from "./leader.js";
 import { type Deps, names } from "./node.js";
 
 export interface ElasticNode {
+  /**
+   * Recover from storage and resume background work (ticks, retries). Every
+   * message does this first anyway; a host calls it when it restarts a node
+   * without a message, e.g. from an alarm.
+   */
+  wake?(): Promise<void>;
   handle(method: string, args: unknown): Promise<unknown>;
   tick?(): Promise<void>;
 }

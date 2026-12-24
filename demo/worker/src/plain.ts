@@ -73,8 +73,16 @@ export class PlainTicketDO extends DurableObject<Env> {
     return r ? { ok: true as const, remaining: r.value, stalenessMs: 0 } : { ok: false as const, reason: "overloaded" as const };
   }
 
+  /** Same virtual CPU and latency as every other op; the elastic side's `addTickets` is an exclusive op. */
+  addTickets(n: number, oneWayMs = 0) {
+    return this.leg(oneWayMs, async () => {
+      const r = await this.cpu.run(this.cost, () => (this.total += n));
+      return r ? { ok: true as const, total: r.value } : { ok: false as const, reason: "overloaded" as const };
+    });
+  }
+
   stats() {
-    return { sold: this.sold.length, remaining: this.total - this.sold.length, joined: this.joined, queueMs: this.cpu.queueMs() };
+    return { total: this.total, sold: this.sold.length, remaining: this.total - this.sold.length, joined: this.joined, queueMs: this.cpu.queueMs() };
   }
 
   audit() {

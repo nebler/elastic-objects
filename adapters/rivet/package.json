@@ -1,0 +1,21 @@
+{
+  "name": "@elastic-objects/adapter-rivet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "@elastic-objects/runtime": "file:../../runtime",
+    "rivetkit": "3.1.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "4.20.6",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}

@@ -7,8 +7,9 @@
   "durable_objects": {
     "bindings": [
       { "name": "TICKETS", "class_name": "TicketSaleDO" },
-      { "name": "REGISTER", "class_name": "RegisterDO" }
+      { "name": "REGISTER", "class_name": "RegisterDO" },
+      { "name": "SLOW", "class_name": "SlowGossipDO" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketSaleDO", "RegisterDO"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketSaleDO", "RegisterDO", "SlowGossipDO"] }]
 }

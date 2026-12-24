@@ -1,0 +1,213 @@
+{
+ "pp": [
+  {
+   "flips every s": 1,
+   "leader moves / min": 10,
+   "moving: mean ms": 193.5,
+   "moving: p50": 241,
+   "moving: p99": 779,
+   "fixed us-east: mean ms": 157.1,
+   "fixed: p99": 391,
+   "mean pause ms": 408,
+   "MB copied / min (1 MiB state)": 10,
+   "leader DOs left behind": 20
+  },
+  {
+   "flips every s": 2.5,
+   "leader moves / min": 8,
+   "moving: mean ms": 173.6,
+   "moving: p50": 189.5,
+   "moving: p99": 888,
+   "fixed us-east: mean ms": 155.9,
+   "fixed: p99": 388,
+   "mean pause ms": 419,
+   "MB copied / min (1 MiB state)": 8,
+   "leader DOs left behind": 16
+  },
+  {
+   "flips every s": 5,
+   "leader moves / min": 10,
+   "moving: mean ms": 205.6,
+   "moving: p50": 245,
+   "moving: p99": 876,
+   "fixed us-east: mean ms": 155.4,
+   "fixed: p99": 383,
+   "mean pause ms": 402,
+   "MB copied / min (1 MiB state)": 10,
+   "leader DOs left behind": 20
+  },
+  {
+   "flips every s": 6,
+   "leader moves / min": 10,
+   "moving: mean ms": 139.1,
+   "moving: p50": 5.8,
+   "moving: p99": 893,
+   "fixed us-east: mean ms": 154.4,
+   "fixed: p99": 386,
+   "mean pause ms": 413,
+   "MB copied / min (1 MiB state)": 10,
+   "leader DOs left behind": 20
+  },
+  {
+   "flips every s": 8,
+   "leader moves / min": 7.5,
+   "moving: mean ms": 96.5,
+   "moving: p50": 5.7,
+   "moving: p99": 861,
+   "fixed us-east: mean ms": 152.8,
+   "fixed: p99": 381,
+   "mean pause ms": 389,
+   "MB copied / min (1 MiB state)": 7.5,
+   "leader DOs left behind": 15
+  },
+  {
+   "flips every s": 15,
+   "leader moves / min": 4,
+   "moving: mean ms": 53.2,
+   "moving: p50": 5.6,
+   "moving: p99": 755,
+   "fixed us-east: mean ms": 155.4,
+   "fixed: p99": 388,
+   "mean pause ms": 382,
+   "MB copied / min (1 MiB state)": 4,
+   "leader DOs left behind": 8
+  },
+  {
+   "flips every s": 30,
+   "leader moves / min": 2,
+   "moving: mean ms": 35.8,
+   "moving: p50": 5.6,
+   "moving: p99": 579,
+   "fixed us-east: mean ms": 155.5,
+   "fixed: p99": 384,
+   "mean pause ms": 360,
+   "MB copied / min (1 MiB state)": 2,
+   "leader DOs left behind": 4
+  },
+  {
+   "flips every s": 60,
+   "leader moves / min": 1,
+   "moving: mean ms": 25.7,
+   "moving: p50": 5.6,
+   "moving: p99": 348,
+   "fixed us-east: mean ms": 155.7,
+   "fixed: p99": 385,
+   "mean pause ms": 346,
+   "MB copied / min (1 MiB state)": 1,
+   "leader DOs left behind": 2
+  }
+ ],
+ "fl": [
+  {
+   "burst": "1 s at 20/s every 6.5 s",
+   "state": "64 KiB",
+   "copies spawned / min": 6,
+   "snapshot KB per client op": 2,
+   "p50 ms": 138.8,
+   "p99 ms": 309
+  },
+  {
+   "burst": "1 s at 20/s every 8 s",
+   "state": "1 MiB",
+   "copies spawned / min": 7.5,
+   "snapshot KB per client op": 46,
+   "p50 ms": 149.6,
+   "p99 ms": 321
+  },
+  {
+   "burst": "1 s at 20/s every 10 s",
+   "state": "1 MiB",
+   "copies spawned / min": 6,
+   "snapshot KB per client op": 45,
+   "p50 ms": 151.8,
+   "p99 ms": 315
+  },
+  {
+   "burst": "1 s at 20/s every 10 s",
+   "state": "8 MiB",
+   "copies spawned / min": 6,
+   "snapshot KB per client op": 395,
+   "p50 ms": 151.7,
+   "p99 ms": 317
+  }
+ ],
+ "st": [
+  {
+   "step to ops/s (one region)": 100,
+   "copies needed at 60%": 1,
+   "peak copies": 1,
+   "copies after 12 s": 1,
+   "spawned in total": 1,
+   "ops rejected": "0%",
+   "last rejection at s": 0
+  },
+  {
+   "step to ops/s (one region)": 500,
+   "copies needed at 60%": 1,
+   "peak copies": 1,
+   "copies after 12 s": 1,
+   "spawned in total": 1,
+   "ops rejected": "0%",
+   "last rejection at s": 0
+  },
+  {
+   "step to ops/s (one region)": 1000,
+   "copies needed at 60%": 2,
+   "peak copies": 2,
+   "copies after 12 s": 2,
+   "spawned in total": 2,
+   "ops rejected": "0%",
+   "last rejection at s": 0
+  },
+  {
+   "step to ops/s (one region)": 2000,
+   "copies needed at 60%": 4,
+   "peak copies": 4,
+   "copies after 12 s": 4,
+   "spawned in total": 4,
+   "ops rejected": "0%",
+   "last rejection at s": 0
+  },
+  {
+   "step to ops/s (one region)": 4000,
+   "copies needed at 60%": 7,
+   "peak copies": 7,
+   "copies after 12 s": 7,
+   "spawned in total": 7,
+   "ops rejected": "5.8%",
+   "last rejection at s": 3.6
+  }
+ ],
+ "hp": [
+  {
+   "demand hops region every s": 0.5,
+   "buy p50 ms": 66.8,
+   "p99 ms": 376,
+   "borrow+release per buy": 0.03
+  },
+  {
+   "demand hops region every s": 1,
+   "buy p50 ms": 6.4,
+   "p99 ms": 331,
+   "borrow+release per buy": 0.019
+  },
+  {
+   "demand hops region every s": 2,
+   "buy p50 ms": 5.8,
+   "p99 ms": 354,
+   "borrow+release per buy": 0.012
+  },
+  {
+   "demand hops region every s": 5,
+   "buy p50 ms": 5.8,
+   "p99 ms": 236,
+   "borrow+release per buy": 0.008
+  },
+  {
+   "demand hops region every s": 10,
+   "buy p50 ms": 5.7,
+   "p99 ms": 211,
+   "borrow+release per buy": 0.007
+  }
+ ]
+}

@@ -14,19 +14,19 @@ export const REGION_POS: Record<Region, [number, number]> = {
   sa: project([-46.6, -23.5]),
 };
 export const REGION_LABEL: Record<Region, string> = {
-  "us-east": "us-east",
-  "us-west": "us-west",
-  eu: "eu",
-  asia: "asia",
-  sa: "sa",
+  "us-east": "US East",
+  "us-west": "US West",
+  eu: "Europe",
+  asia: "Asia",
+  sa: "South America",
 };
-// label offsets so text doesn't sit on the rings
+// labels sit below the largest ring
 const LABEL_OFF: Record<Region, [number, number, "start" | "end" | "middle"]> = {
-  "us-east": [16, 30, "start"],
-  "us-west": [0, 30, "middle"],
-  eu: [0, -34, "middle"],
-  asia: [-12, 34, "end"],
-  sa: [16, 30, "start"],
+  "us-east": [0, 52, "middle"],
+  "us-west": [0, 52, "middle"],
+  eu: [0, 52, "middle"],
+  asia: [0, 52, "middle"],
+  sa: [0, 52, "middle"],
 };
 
 const NS = "http://www.w3.org/2000/svg";
@@ -37,6 +37,7 @@ const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
   return e;
 };
 
+const copiesHere = (m: Map<Region, number>, r: Region) => (m.get(r) ?? 0) > 0;
 let landCache: string | null = null;
 
 export class WorldMap {
@@ -51,16 +52,16 @@ export class WorldMap {
   private leader: SVGGElement;
   private leaderAt: Region | null = null;
   private strain: SVGCircleElement;
-  private leaderLabel!: SVGTextElement;
   private liveArcs = 0;
+  private shareMax = 12;
 
   constructor(host: HTMLElement, private elastic: boolean) {
     this.svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "map", role: "img", "aria-label": "World map of regions" });
     host.appendChild(this.svg);
     const defs = el("defs", {}, this.svg);
-    const rg = el("radialGradient", { id: "crowd" }, defs);
-    el("stop", { offset: "0%", "stop-color": "#58c4dd", "stop-opacity": 0.28 }, rg);
-    el("stop", { offset: "100%", "stop-color": "#58c4dd", "stop-opacity": 0 }, rg);
+    const rg = el("radialGradient", { id: `crowd-${elastic}` }, defs);
+    el("stop", { offset: "0%", "stop-color": "#c69c6d", "stop-opacity": 0.42 }, rg);
+    el("stop", { offset: "100%", "stop-color": "#c69c6d", "stop-opacity": 0 }, rg);
 
     el("path", { d: graticulePath(), class: "graticule" }, this.svg);
     landCache ??= landDotsPath();
@@ -72,7 +73,7 @@ export class WorldMap {
 
     for (const r of REGIONS) {
       const [x, y] = REGION_POS[r];
-      this.halo.set(r, el("circle", { cx: x, cy: y, r: 0, fill: "url(#crowd)", class: "halo" }, haloLayer));
+      this.halo.set(r, el("circle", { cx: x, cy: y, r: 125, fill: `url(#crowd-${elastic})`, class: "halo" }, haloLayer));
       const g = el("g", { transform: `translate(${x},${y})`, class: "region" }, regionLayer);
       this.rings.set(r, el("g", { class: "rings" }, g));
       this.ringCount.set(r, 0);
@@ -81,22 +82,19 @@ export class WorldMap {
       el("text", { x: lx, y: ly, "text-anchor": anchor, class: "rlabel" }, g).textContent = REGION_LABEL[r];
       if (elastic) {
         // vertical escrow bar to the right of the dot
-        const bx = 14, bh = 34;
-        el("rect", { x: bx, y: -bh / 2, width: 5, height: bh, rx: 1.5, class: "share-bg" }, g);
-        const f = el("rect", { x: bx, y: bh / 2, width: 5, height: 0, rx: 1.5, class: "share-fill" }, g);
+        const bx = 40, bh = 40;
+        el("rect", { x: bx, y: -bh / 2, width: 6, height: bh, rx: 1.5, class: "share-bg" }, g);
+        const f = el("rect", { x: bx, y: -bh / 2, width: 6, height: bh, rx: 1.5, class: "share-fill" }, g);
         f.dataset.bh = String(bh);
         this.shareFill.set(r, f);
-        this.shareText.set(r, el("text", { x: bx + 9, y: -bh / 2 + 7, class: "share-text" }, g));
+        this.shareText.set(r, el("text", { x: bx + 10, y: bh / 2 - 1, class: "share-text" }, g));
       }
     }
     const [hx, hy] = REGION_POS["us-east"];
-    this.strain = el("circle", { cx: hx, cy: hy, r: 26, class: "strain" }, regionLayer);
+    this.strain = el("circle", { cx: hx, cy: hy, r: 24, class: "strain" }, regionLayer);
 
     this.leader = el("g", { class: "leader" }, this.svg);
-    el("circle", { r: 15, class: "leader-halo" }, this.leader);
-    el("path", { d: "M0,-7 L7,0 L0,7 L-7,0 Z", class: "leader-mark" }, this.leader);
-    this.leaderLabel = el("text", { y: -20, "text-anchor": "middle", class: "leader-label" }, this.leader);
-    this.leaderLabel.textContent = elastic ? "leader" : "home";
+    el("path", { d: "M0,-9 L9,0 L0,9 L-9,0 Z", class: "leader-mark" }, this.leader);
     this.setLeader("us-east", true);
   }
 
@@ -109,19 +107,13 @@ export class WorldMap {
     this.leaderAt = r;
   }
 
-  /** Unallocated stock held at the leader, if the backend reports it. */
-  setPool(n: number | null) {
-    if (!this.elastic) return;
-    this.leaderLabel.textContent = n === null ? "leader" : `leader · pool ${n >= 1000 ? `${(n / 1000).toFixed(1)}k` : n}`;
-  }
-
   setCopies(copies: Partial<Record<Region, number>>) {
     for (const r of REGIONS) {
-      const want = Math.min(copies[r] ?? 0, 10);
+      const want = Math.min(copies[r] ?? 0, 8);
       const g = this.rings.get(r)!;
       let have = this.ringCount.get(r)!;
       while (have < want) {
-        const c = el("circle", { r: 9 + have * 4.2, class: "ring" }, g);
+        const c = el("circle", { r: 10 + have * 3.6, class: "ring" }, g);
         c.dataset.i = String(have);
         have++;
       }
@@ -140,23 +132,27 @@ export class WorldMap {
 
   setShares(shares: Partial<Record<Region, number>>) {
     if (!this.elastic) return;
-    // relative scale: bars compare regions with each other
-    const max = Math.max(50, ...REGIONS.map((r) => shares[r] ?? 0));
+    // Relative scale: bars compare regions with each other. The maximum falls
+    // slowly, so bars do not twitch when one share is spent.
+    const top = Math.max(12, ...REGIONS.map((r) => shares[r] ?? 0));
+    this.shareMax = Math.max(top, this.shareMax * 0.9);
+    const max = this.shareMax;
     for (const r of REGIONS) {
       const v = shares[r] ?? 0;
       const f = this.shareFill.get(r)!;
       const bh = Number(f.dataset.bh);
       const hgt = Math.max(0, Math.min(1, v / max)) * bh;
-      f.setAttribute("height", hgt.toFixed(1));
-      f.setAttribute("y", (bh / 2 - hgt).toFixed(1));
-      this.shareText.get(r)!.textContent = v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v);
+      f.style.transform = `scaleY(${(hgt / bh).toFixed(3)})`;
+      f.parentElement!.classList.toggle("holding", copiesHere(this.ringCount, r));
+      this.shareText.get(r)!.textContent = (copiesHere(this.ringCount, r) ? v.toLocaleString("en-US") : "");
     }
   }
 
   setCrowd(weights: Partial<Record<Region, number>> | null, intensity: number) {
     for (const r of REGIONS) {
       const w = weights?.[r] ?? 0;
-      this.halo.get(r)!.setAttribute("r", (w * 150 * intensity).toFixed(1));
+      // Area, not radius, follows the number of people.
+      this.halo.get(r)!.style.transform = `scale(${(Math.sqrt(w) * intensity).toFixed(3)})`;
     }
   }
 
@@ -176,14 +172,12 @@ export class WorldMap {
   }
 
   borrow(from: Region, to: Region, label: string) {
+    if (from === to) return this.pulse(to, "spawn"); // the leader is in the same region
     if (this.liveArcs > 8) return;
     this.liveArcs++;
     const g = el("g", { class: "arc" }, this.arcs);
     const d = this.arcPath(from, to);
     el("path", { d, class: "arc-path", pathLength: 1 }, g);
-    const dot = el("circle", { r: 3, class: "arc-dot" }, g);
-    const motion = el("animateMotion", { dur: "0.9s", fill: "freeze", path: d }, dot);
-    (motion as SVGAnimationElement).beginElement?.();
     const [x1, y1] = REGION_POS[from];
     const [x2, y2] = REGION_POS[to];
     const my = (y1 + y2) / 2;

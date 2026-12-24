@@ -3,37 +3,62 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Flash sale: a Durable Object vs an elastic object</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1 15 8 8 15 1 8Z' fill='%23e8b46a'/%3E%3C/svg%3E" />
+    <title>One ticket sale: a Durable Object vs an elastic object</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1 15 8 8 15 1 8Z' fill='%23c69c6d'/%3E%3C/svg%3E" />
   </head>
-  <body>
+  <body data-mode="story">
     <header class="top">
-      <div class="title">
-        <h1>Flash sale <span class="dim">·</span> <span id="total-label">10,000</span> tickets</h1>
-        <p class="sub">The same crowd hits two backends at once. On the left, one ordinary Durable Object. On the right, an elastic object that copies itself where the crowd is.</p>
-      </div>
-      <div class="controls">
-        <div class="buttons" id="buttons">
-          <button data-scenario="ramp" title="Ramp from 200 to 4,000 ops/s">Ramp</button>
-          <button data-scenario="spike" title="Sudden 10x spike">Spike 10×</button>
-          <button data-scenario="shift" title="The crowd follows the sun: US, then EU, then Asia">Follow the sun</button>
-          <button data-scenario="sellout" class="accent" title="Reset to 10,000 and sell out">Sell out</button>
-          <span class="sep"></span>
-          <button id="stop" class="ghost">Stop</button>
-          <button id="reset" class="ghost">Reset</button>
-          <button id="audit" class="audit" disabled title="Available once tickets sell out">Audit</button>
-        </div>
-        <div class="status" id="status">
-          <div class="progress"><div id="progress-bar"></div></div>
-          <span id="status-text">idle</span>
-          <span class="crowd" id="crowd" title="Where the crowd is right now"></span>
-        </div>
-      </div>
+      <h1>One ticket sale, two backends</h1>
+      <nav class="modes" aria-label="Mode">
+        <button data-mode-btn="story" class="on">Story</button>
+        <button data-mode-btn="explore">Break it yourself</button>
+      </nav>
+      <button id="play" class="primary">Play the story</button>
     </header>
+
+    <section class="stage story-only" aria-live="polite">
+      <div class="caption" id="caption">
+        <h2 id="cap-title"></h2>
+        <p id="cap-text"></p>
+      </div>
+      <ol class="steps" id="steps"></ol>
+    </section>
+
+    <section class="stage explore-only controls">
+      <div class="ctl">
+        <span class="ctl-l">Run a crowd</span>
+        <div class="row" id="scenarios">
+          <button data-scenario="live">Steady</button>
+          <button data-scenario="ramp">Ramp</button>
+          <button data-scenario="spike">Spike 10×</button>
+          <button data-scenario="shift">Follow the sun</button>
+          <button data-scenario="sellout">Sell out</button>
+          <button id="stop" class="ghost">Stop</button>
+          <button id="audit" class="ghost">Audit</button>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-l">Move the crowd to</span>
+        <div class="row" id="crowdto"></div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-l">Force the leader to</span>
+        <div class="row" id="leaderto"></div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-l">Interfere</span>
+        <div class="row">
+          <button id="surge">Double the crowd</button>
+          <button id="addtickets">Release 500 more tickets</button>
+        </div>
+      </div>
+      <p class="ctl-status" id="ctl-status"></p>
+    </section>
+
     <main class="panes" id="panes"></main>
-    <div class="overlay" id="overlay" hidden>
-      <div class="reveal" id="reveal"></div>
-    </div>
+
+    <footer class="honest" id="honest"></footer>
+    <div class="overlay" id="overlay" hidden><div class="reveal" id="reveal"></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

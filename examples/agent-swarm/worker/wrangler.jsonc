@@ -1,0 +1,13 @@
+{
+  "name": "agent-swarm-example",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ELASTIC", "class_name": "SwarmBoardDO" },
+      { "name": "PLAIN", "class_name": "PlainSwarmDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SwarmBoardDO", "PlainSwarmDO"] }]
+}

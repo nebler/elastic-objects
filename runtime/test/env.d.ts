@@ -3,5 +3,6 @@ declare namespace Cloudflare {
   interface Env {
     TICKETS: DurableObjectNamespace;
     REGISTER: DurableObjectNamespace;
+    SLOW: DurableObjectNamespace;
   }
 }

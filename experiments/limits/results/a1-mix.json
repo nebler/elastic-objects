@@ -1,0 +1,217 @@
+{
+ "rows": [
+  {
+   "x": 0,
+   "elastic": 16000,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.02,
+   "elastic": 16000,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.05,
+   "elastic": 16000,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.1,
+   "elastic": 11363,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.15,
+   "elastic": 7575,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.2,
+   "elastic": 5681,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.3,
+   "elastic": 3675,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.4,
+   "elastic": 2672,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.5,
+   "elastic": 2138,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.6,
+   "elastic": 1781,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 0.8,
+   "elastic": 1378,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  },
+  {
+   "x": 1,
+   "elastic": 1136,
+   "plain": 1057,
+   "split8 hot 0": 7600,
+   "split8 hot 0.2": 3404,
+   "split8 hot 0.5": 1879,
+   "split8 hot 0.8": 1281
+  }
+ ],
+ "cross": [
+  {
+   "hot key share": "0",
+   "hottest shard share": "12.5%",
+   "split ceiling": 7600,
+   "split wins above x =": "15%"
+  },
+  {
+   "hot key share": "0.2",
+   "hottest shard share": "30%",
+   "split ceiling": 3404,
+   "split wins above x =": "32.1%"
+  },
+  {
+   "hot key share": "0.5",
+   "hottest shard share": "56.3%",
+   "split ceiling": 1879,
+   "split wins above x =": "56.9%"
+  },
+  {
+   "hot key share": "0.8",
+   "hottest shard share": "82.5%",
+   "split ceiling": 1281,
+   "split wins above x =": "87.1%"
+  }
+ ],
+ "lat": [
+  {
+   "x": 0,
+   "elastic p50": 3.7,
+   "elastic p99": 136.1,
+   "elastic read/merge p50": 3.7,
+   "elastic exclusive p50": null,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  },
+  {
+   "x": 0.05,
+   "elastic p50": 3.7,
+   "elastic p99": 181.4,
+   "elastic read/merge p50": 3.6,
+   "elastic exclusive p50": 93.5,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  },
+  {
+   "x": 0.1,
+   "elastic p50": 3.7,
+   "elastic p99": 202.8,
+   "elastic read/merge p50": 3.6,
+   "elastic exclusive p50": 93.8,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  },
+  {
+   "x": 0.3,
+   "elastic p50": 4.1,
+   "elastic p99": 208.2,
+   "elastic read/merge p50": 3.6,
+   "elastic exclusive p50": 93,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  },
+  {
+   "x": 0.5,
+   "elastic p50": 5.5,
+   "elastic p99": 214.2,
+   "elastic read/merge p50": 3.6,
+   "elastic exclusive p50": 93.6,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  },
+  {
+   "x": 0.8,
+   "elastic p50": 79.5,
+   "elastic p99": 225.5,
+   "elastic read/merge p50": 3.6,
+   "elastic exclusive p50": 91.9,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  },
+  {
+   "x": 1,
+   "elastic p50": 92.9,
+   "elastic p99": 279.6,
+   "elastic read/merge p50": null,
+   "elastic exclusive p50": 92.9,
+   "plain p50": 89.7,
+   "plain p99": 213.1,
+   "copies": 5
+  }
+ ],
+ "regions": [
+  "us-east",
+  "us-west",
+  "eu",
+  "asia",
+  "sa"
+ ]
+}

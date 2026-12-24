@@ -51,7 +51,7 @@ These are additions; nothing above changed meaning.
 - `errorsPerSec` counts `overloaded` and `error`, not `sold_out`.
 - `p50Ms` / `p99Ms` are measured in the Worker over the last 5 s and include the injected latency.
 
-**Extra stats fields (elastic):** `pool` (tokens still at the leader, not yet granted to any region) and `epoch` (increments on every reset). **Plain:** `queueMs` (current queue delay).
+**Extra stats fields (elastic):** `pool` (tokens still at the leader, not yet granted to any region) and `epoch` (increments on every reset). **Plain:** `queueMs` (current queue delay). **Both:** `total` (tickets that exist).
 
 **Extra audit fields (elastic):** `unsoldTokens`, `minted`, and `conserved` (`unsoldTokens + sold == minted`).
 
@@ -60,8 +60,8 @@ These are additions; nothing above changed meaning.
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | /api/elastic/move | `{ region }` | `{ ok: true }`: force a leader handoff to `region` |
-| POST | /api/elastic/addtickets | `{ region, n }` | `{ ok: true, total }`: exclusive op, mints `n` more tickets |
-| GET | /api/config | none | the settings in effect, and the regions |
+| POST | /api/:mode/addtickets | `{ region, n }` | `{ ok: true, total }`: mints `n` more tickets (an exclusive op on the elastic side) |
+| GET | /api/config | none | the settings in effect, the regions, and `runtime` (`Cloudflare-Workers` on the real backend, absent on the mock) |
 | GET | /api/blood | none | self-test of the Blood wasm kernel |
 
 **Reset semantics.** Each reset starts a new epoch with fresh DO names. Concurrent resets are serialized, and each mints exactly `tickets`.

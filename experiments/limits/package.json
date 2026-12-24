@@ -1,0 +1,20 @@
+{
+  "name": "@elastic-objects/limits",
+  "private": true,
+  "type": "module",
+  "description": "Experiments that push elastic objects until they break. Imports ../../runtime/src.",
+  "scripts": {
+    "exp": "tsx src/run.ts",
+    "all": "tsx src/run.ts all && npm run charts",
+    "charts": "../simulation/.venv/bin/python plots.py",
+    "test": "vitest run tests/harness.test.ts",
+    "bugs": "vitest run tests/bugs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

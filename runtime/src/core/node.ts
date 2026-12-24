@@ -52,6 +52,17 @@ export interface Config {
     /** After hearing "exhausted", a copy says sold out for this long without asking again. */
     exhaustedBackoffMs: number;
   };
+  /**
+   * Persist every node, so an acknowledged op survives a restart (needs a
+   * host with `storage.write`). `false` keeps all state in memory.
+   */
+  durable: boolean;
+  /**
+   * Extra group-commit window. 0 commits at once and batches only what
+   * arrives while a commit is in flight. A few ms makes fewer, larger writes
+   * and adds that much latency to every op that waits for one.
+   */
+  commitMs: number;
   /** Use DO location hints (production only). */
   locationHints: boolean;
 }
@@ -75,6 +86,8 @@ export const DEFAULT_CONFIG: Config = {
   leaderMinOpsPerSec: 2,
   topologyTtlMs: 200,
   escrow: { minChunk: 4, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100 },
+  durable: true,
+  commitMs: 0,
   locationHints: false,
 };
 
@@ -89,6 +102,18 @@ export function withConfig(over: DeepPartial<Config> = {}): Config {
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? Partial<T[K]> : T[K] };
 
+/** A node's private durable store (DO storage, or the simulator's). */
+export interface NodeStorage {
+  get(key: string): Promise<unknown>;
+  put(key: string, value: unknown): Promise<void>;
+  /**
+   * Write all `rows` atomically (all or none after a crash; `undefined`
+   * deletes the key) and resolve once they are durable. A host that omits
+   * this runs its nodes in memory: a restarted node has lost its state.
+   */
+  write?(rows: Record<string, unknown>): Promise<void>;
+}
+
 /** What a node needs from its host (a Durable Object, or the simulator). */
 export interface Deps {
   def: ElasticDef;
@@ -99,8 +124,12 @@ export interface Deps {
   config: Config;
   /** Ask the host to call `tick()` every `ms` (null stops it). */
   setTick(ms: number | null): void;
-  /** Small durable key-value store (DO storage). Only the directory uses it. */
-  storage: { get(key: string): Promise<unknown>; put(key: string, value: unknown): Promise<void> };
+  storage: NodeStorage;
+  /**
+   * A storage write failed, so memory is ahead of the disk. The host should
+   * drop this node and build it again. Until it does, every call throws.
+   */
+  fatal?(e: Error): void;
 }
 
 /** Result of any client-visible op. */

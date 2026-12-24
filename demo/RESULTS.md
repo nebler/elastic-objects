@@ -10,6 +10,9 @@
 
 Command: `node scripts/bench.mjs --rates … --secs 10 --warmup 5`. The load is open-loop: 80% stock, 15% join, 5% buy. Client regions are weighted us-east .35, eu .30, us-west .15, asia .15, sa .05. Latency is measured client-side and includes injected RTT.
 
+> **Note (from review):** `ok/s` divides by the nominal run length, not elapsed time, so it overstates throughput (that is why plain shows above its 200 ops/s cap). Rows at 600 ops/s are limited by the local host. See REVIEW.md.
+
+
 | mode | offered/s | ok/s | errors | p50 ms | p99 ms | oversold | dup tickets | copies | load avg |
 |---|---|---|---|---|---|---|---|---|---|
 | plain | 100 | 100 | 0% | 94 | 196 | 0 | 0 | 1 | ~20 |

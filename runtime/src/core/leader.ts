@@ -52,6 +52,13 @@ interface LeaderImage {
   exDemand: Record<string, number>;
   lastMoveAt: number;
   grants: [string, Range[]][];
+  returnsApplied: [string, number[]][];
+}
+
+/** Tokens a copy hands back, numbered per copy so a resend is applied once. */
+export interface TokenReturn {
+  seq: number;
+  ranges: Range[];
 }
 
 const LOG_MAX = 4000;
@@ -70,6 +77,13 @@ export class Leader extends Replica {
   private ver = 0;
   private seq = 0;
   private log: LogEntry[] = [];
+  /**
+   * The log can answer a copy whose `sinceVer` is at least this; anyone older
+   * gets a snapshot. It is the version just before the first entry the log
+   * still covers, which is not the same as `log[0].ver - 1` when the log is
+   * empty (e.g. right after a handoff with an empty tail).
+   */
+  private logFloor = 0;
   private params: unknown;
 
   readonly pool = new Tokens();
@@ -77,6 +91,8 @@ export class Leader extends Replica {
   private reclaiming: Promise<void> | null = null;
   /** Borrow request id -> grant, so retries are idempotent. */
   private grants = new Map<string, Range[]>();
+  /** Copy -> return seqs already added to the pool, so a resent return is not added twice. */
+  private returnsApplied = new Map<string, number[]>();
 
   private copies = new Map<string, CopyRecord>();
   private nextCopy = 0;
@@ -236,7 +252,31 @@ export class Leader extends Replica {
   protected applyDelta(delta: unknown, from: string): void {
     this.state = this.deps.def.join(this.state, delta);
     this.log.push({ ver: ++this.ver, from, delta });
-    if (this.log.length > LOG_MAX) this.log.splice(0, this.log.length - LOG_MAX / 2);
+    if (this.log.length > LOG_MAX) {
+      this.log.splice(0, this.log.length - LOG_MAX / 2);
+      this.logFloor = this.log[0]!.ver - 1;
+    }
+  }
+
+  /**
+   * Add returned tokens to the pool, each return at most once. A copy resends
+   * a return until a gossip reply acknowledges it (a lost reply would
+   * otherwise either leak the tokens or, if re-added to its share, sell them
+   * twice). `floor` is the copy's oldest unacknowledged seq: anything below it
+   * will never be resent, so it can be forgotten.
+   */
+  private applyReturns(from: string, returns: TokenReturn[], floor?: number): number {
+    let applied = this.returnsApplied.get(from) ?? [];
+    if (floor !== undefined) applied = applied.filter((s) => s >= floor);
+    let n = 0;
+    for (const r of returns) {
+      if (applied.includes(r.seq)) continue;
+      applied.push(r.seq);
+      this.pool.addAll(r.ranges);
+      n += r.ranges.reduce((s, [lo, hi]) => s + hi - lo, 0);
+    }
+    this.returnsApplied.set(from, applied);
+    return n;
   }
 
   // ---- gossip --------------------------------------------------------------
@@ -246,7 +286,8 @@ export class Leader extends Replica {
     region: string;
     sinceVer: number;
     delta?: unknown;
-    returned?: Range[];
+    returns?: TokenReturn[];
+    returnFloor?: number;
     share: number;
     load?: Record<string, number>;
     util?: number;
@@ -254,7 +295,7 @@ export class Leader extends Replica {
     return this.guarded("gossip", m, async () => {
       await this.cpu.run(this.deps.config.cpuMs.gossip, () => true);
       if (m.delta) this.applyDelta(m.delta, m.from);
-      if (m.returned) this.pool.addAll(m.returned);
+      if (m.returns) this.applyReturns(m.from, m.returns, m.returnFloor);
       if (m.load) this.demand.addAll(m.load);
       const rec = this.copies.get(m.from);
       if (rec) {
@@ -263,8 +304,7 @@ export class Leader extends Replica {
       }
       const reply: GossipReply = { ver: this.ver, at: this.deps.clock.now(), leader: this.name };
       if (!rec) reply.retire = true;
-      const first = this.log[0];
-      if (!first || m.sinceVer >= first.ver - 1) {
+      if (m.sinceVer >= this.logFloor) {
         // Delta-state reply: join every entry this copy has not seen (skip its own).
         const { def } = this.deps;
         let acc: unknown = null;
@@ -313,9 +353,8 @@ export class Leader extends Replica {
       await Promise.all(
         holders.map(async ([name, rec]) => {
           try {
-            const r: { ranges: Range[] } = await this.deps.net.call(this.region, name, "release", { fraction: 0.5 });
-            this.pool.addAll(r.ranges);
-            const n = r.ranges.reduce((s, [lo, hi]) => s + hi - lo, 0);
+            const r: TokenReturn | null = await this.deps.net.call(this.region, name, "release", { fraction: 0.5 });
+            const n = r ? this.applyReturns(name, [r]) : 0;
             rec.share = Math.max(0, rec.share - n);
             got += n;
           } catch {
@@ -435,6 +474,7 @@ export class Leader extends Replica {
       exDemand: this.exDemand.rates,
       lastMoveAt: this.lastMoveAt,
       grants: [...this.grants],
+      returnsApplied: [...this.returnsApplied],
     };
   }
 
@@ -446,7 +486,7 @@ export class Leader extends Replica {
    *  4. seal: from now on this DO only forwards to the new leader.
    */
   async handoff(region: string): Promise<void> {
-    if (!this.active || this.movedTo || region === this.region) return;
+    if (!this.active || this.retired || this.movedTo || region === this.region) return;
     const { net, clock } = this.deps;
     const next = names.leader(this.obj, this.epoch, region, this.gen + 1);
     const from = this.region;
@@ -459,14 +499,44 @@ export class Leader extends Replica {
     const pausedAt = clock.now();
     while (this.inflight > 0) await clock.sleep(1);
 
-    const tail = this.log.filter((e) => e.ver > pre.ver);
+    if (this.retired) {
+      // A reset retired this epoch while we were pre-copying: do not activate
+      // a successor, or it would keep serving (and selling) in a dead epoch.
+      this.gate = null;
+      open();
+      return;
+    }
+    // If the log was trimmed past the pre-copy, the tail has a gap: ship the
+    // whole state instead.
+    const gap = this.logFloor > pre.ver;
+    const tail = gap ? [] : this.log.filter((e) => e.ver > pre.ver);
     this.lastMoveAt = clock.now();
-    await net.call(this.region, next, "activate", { image: { ...this.image(), state: undefined }, tail });
+    const activation = clone({ image: { ...this.image(), state: gap ? this.state : undefined }, tail, base: gap ? this.ver : pre.ver });
+    // Once the gate is closed there is no safe way back: if the call threw,
+    // `next` may or may not be serving. Reopening here could make two
+    // leaders, so retry (activate is idempotent) with the gate still closed.
+    for (;;) {
+      try {
+        await net.call(this.region, next, "activate", activation);
+        break;
+      } catch {
+        if (this.retired) {
+          await net.call(this.region, next, "retire").catch(() => {});
+          this.gate = null;
+          open();
+          return;
+        }
+        await clock.sleep(this.deps.config.gossipMs);
+      }
+    }
     this.movedTo = next;
     this.active = false;
     this.deps.setTick(null);
     this.gate = null;
     open();
+    // A reset that arrived during the activate call retired us but not the
+    // successor: pass it on (later messages are forwarded anyway).
+    if (this.retired) await net.call(this.region, next, "retire").catch(() => {});
     const pauseMs = clock.now() - pausedAt;
     // The new leader owns the event log now; record the move there.
     await net
@@ -480,11 +550,15 @@ export class Leader extends Replica {
     return { ok: true };
   }
 
-  private async activate(m: { image: LeaderImage; tail: LogEntry[] }) {
+  private async activate(m: { image: LeaderImage; tail: LogEntry[]; base: number }) {
     const { def, clock } = this.deps;
+    if (this.active || this.retired) return { ok: true }; // a retried activate
     const img = m.image;
+    if (img.state !== undefined) this.state = img.state;
     for (const e of m.tail) this.state = def.join(this.state, e.delta);
     this.log = m.tail;
+    // Copies that synced before `base` must get a snapshot: this log starts there.
+    this.logFloor = m.base;
     this.ver = img.ver;
     this.seq = img.seq;
     this.params = img.params;
@@ -500,6 +574,7 @@ export class Leader extends Replica {
     this.lastMoveAt = img.lastMoveAt;
     this.lastControl = this.lastTickAt = clock.now();
     this.grants = new Map(img.grants);
+    this.returnsApplied = new Map(img.returnsApplied);
     this.active = true;
     this.deps.setTick(this.deps.config.gossipMs);
     await this.publishTopology();

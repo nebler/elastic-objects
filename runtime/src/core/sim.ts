@@ -88,6 +88,13 @@ export interface SimOptions {
   latency?: LatencyOptions;
   /** Max extra random delay per message, as a fraction of its latency. */
   jitter?: number;
+  /**
+   * Fault injection. Return "request" to lose the message before the callee
+   * sees it, or "reply" to lose the answer after the callee has run (the
+   * caller cannot tell the two apart: both throw). Use the world's `rand` to
+   * stay deterministic.
+   */
+  fault?: (m: { from: string; to: string; method: string; args: unknown }) => "request" | "reply" | null | undefined;
 }
 
 export class SimWorld {
@@ -116,9 +123,12 @@ export class SimWorld {
       call: async (from, to, method, args) => {
         this.messages++;
         const toRegion = names.regionOf(to);
+        const lost = opts.fault?.({ from, to, method, args });
         await this.clock.sleep(delay(from, toRegion));
+        if (lost === "request") throw new Error(`sim: lost request ${method} → ${to}`);
         const res = await this.node(to).handle(method, clone(args));
         await this.clock.sleep(delay(toRegion, from));
+        if (lost === "reply") throw new Error(`sim: lost reply ${method} ← ${to}`);
         return clone(res) as any;
       },
     };
@@ -137,7 +147,8 @@ export class SimWorld {
           void (async () => {
             while (ticking !== null) {
               await this.clock.sleep(ticking);
-              if (ticking !== null) await n!.tick?.();
+              // Like the DO host: a failed tick is retried next time.
+              if (ticking !== null) await n!.tick?.().catch(() => {});
             }
             loop = false;
           })();

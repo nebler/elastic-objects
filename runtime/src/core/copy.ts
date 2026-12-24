@@ -12,6 +12,7 @@
  *    there directly).
  */
 import { Tokens, type Range } from "./escrow.js";
+import type { TokenReturn } from "./leader.js";
 import { RateMeter } from "./events.js";
 import { type Deps, type OpRequest, type Outcome, clone } from "./node.js";
 import { Replica, overloaded } from "./replica.js";
@@ -43,6 +44,14 @@ export class Copy extends Replica {
   private lastTick = 0;
   private servedSinceGossip = 0;
   private borrowSeq = 0;
+  /**
+   * Tokens handed back but not yet acknowledged by a gossip reply. They are
+   * resent every round until acknowledged; the leader applies each seq once.
+   * They are in neither the share nor the pool meanwhile, so a lost reply
+   * can delay them but never put them in two places.
+   */
+  private returning: TokenReturn[] = [];
+  private returnSeq = 0;
 
   constructor(name: string, deps: Deps) {
     super(name, deps);
@@ -76,6 +85,7 @@ export class Copy extends Replica {
 
   async op(req: OpRequest): Promise<Outcome> {
     const cls = this.deps.def.classOf(req.op);
+    if (!this.ready && !this.leader) return { ok: false, reason: "retired" }; // never initialised: stale route
     if (!this.ready || this.retired || cls === "exclusive") return this.forward(req);
     if (cls === undefined) return { ok: false, reason: "error", detail: `unknown op ${req.op}` };
     if (cls === "merge" && this.pendingCount >= this.deps.config.maxPendingDeltas) return overloaded;
@@ -130,17 +140,29 @@ export class Copy extends Replica {
 
   /** One gossip round with the leader. Concurrent callers share the round. */
   gossip(): Promise<void> {
-    this.gossiping ??= this.gossipOnce().finally(() => (this.gossiping = null));
+    this.gossiping ??= this.gossipOnce().then(
+      () => {},
+      () => {},
+    ).finally(() => (this.gossiping = null));
     return this.gossiping;
   }
 
-  private async gossipOnce(returnAll = false): Promise<void> {
+  private queueReturn(ranges: Range[]): TokenReturn | null {
+    if (ranges.length === 0) return null;
+    const r = { seq: ++this.returnSeq, ranges };
+    this.returning.push(r);
+    return r;
+  }
+
+  /** One round. Returns false if the leader could not be reached. */
+  private async gossipOnce(returnAll = false): Promise<boolean> {
     this.servedSinceGossip = 0;
     const delta = this.pending;
     const count = this.pendingCount;
     this.pending = null;
     this.pendingCount = 0;
-    const returned = returnAll ? this.share.split(this.share.count) : this.excessShare();
+    this.queueReturn(returnAll ? this.share.split(this.share.count) : this.excessShare());
+    const returns = this.returning.slice();
     let reply: GossipReply;
     try {
       reply = await this.deps.net.call(this.region, this.leader, "gossip", {
@@ -148,17 +170,24 @@ export class Copy extends Replica {
         region: this.region,
         sinceVer: this.sinceVer,
         delta,
-        returned,
+        returns,
+        returnFloor: returns[0]?.seq ?? this.returnSeq + 1,
         share: this.share.count,
         load: this.load.drain(),
         util: this.cpu.takeUtilization(),
       });
     } catch {
-      // Leader unreachable: keep the deltas and tokens for the next round.
+      // Leader unreachable, or only the reply was lost: keep the deltas (a
+      // re-sent delta is harmless) and keep the returns queued (the leader
+      // dedups them). Never put returned tokens back in the share: the
+      // leader may already have pooled them.
       if (delta) this.applyPendingBack(delta, count);
-      this.share.addAll(returned);
-      return;
+      return false;
     }
+    // A retired leader (its epoch was reset) answers { ok: false }: nothing to deliver any more.
+    if (typeof reply?.ver !== "number") return true;
+    const acked = new Set(returns.map((r) => r.seq));
+    this.returning = this.returning.filter((r) => !acked.has(r.seq));
     this.leader = reply.leader;
     const { def } = this.deps;
     if (reply.snapshot !== undefined) {
@@ -170,6 +199,7 @@ export class Copy extends Replica {
     this.sinceVer = reply.ver;
     this.syncedAt = reply.at;
     if (reply.retire && !this.retired) void this.retire();
+    return true;
   }
 
   private applyPendingBack(delta: unknown, count: number) {
@@ -210,7 +240,7 @@ export class Copy extends Replica {
 
   private async borrowOnce(need: number): Promise<void> {
     const cfg = this.deps.config.escrow;
-    if (this.deps.clock.now() < this.exhaustedUntil) return;
+    if (this.retired || this.deps.clock.now() < this.exhaustedUntil) return;
     const want = Math.max(need, cfg.minChunk, Math.ceil((this.demandPerSec() * cfg.horizonMs) / 1000));
     // The request id makes a retried borrow return the original grant instead of a second one.
     const msg = { id: `${this.name}#${++this.borrowSeq}`, from: this.name, region: this.region, want };
@@ -222,20 +252,18 @@ export class Copy extends Replica {
         await this.deps.clock.sleep(this.deps.config.gossipMs);
       }
     }
-    if (!res) return;
+    if (!res?.ranges) return; // unreachable, or the leader was retired by a reset
     this.leader = res.leader;
-    if (this.retired) {
-      // Retired while borrowing: hand the tokens straight back.
-      await this.deps.net.call(this.region, this.leader, "gossip", { from: this.name, region: this.region, sinceVer: this.sinceVer, returned: res.ranges, share: 0 });
-      return;
-    }
+    // If we were retired meanwhile, retire() waits for this borrow and then
+    // returns the whole share, these tokens included.
     this.share.addAll(res.ranges);
     if (res.ranges.length === 0 && res.exhausted) this.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
   }
 
   /** The leader is short of tokens and asks for some back. */
-  private release(fraction: number): { ranges: Range[] } {
-    return { ranges: this.share.split(Math.ceil(this.share.count * fraction)) };
+  private release(fraction: number): TokenReturn | null {
+    // Queued like any return: if this reply is lost, the next gossip resends it.
+    return this.queueReturn(this.share.split(Math.ceil(this.share.count * fraction)));
   }
 
   /** Give back what we will not need soon, so idle regions don't hoard tokens. */
@@ -256,7 +284,8 @@ export class Copy extends Replica {
     await this.deps.clock.sleep(this.cpu.queueMs() + 1);
     if (this.borrowing) await this.borrowing.catch(() => {});
     if (this.gossiping) await this.gossiping;
-    await this.gossipOnce(true);
+    // The last round carries acknowledged sales and every token: retry it.
+    for (let i = 0; i < 10 && !(await this.gossipOnce(true)); i++) await this.deps.clock.sleep(this.deps.config.gossipMs);
     return { ok: true };
   }
 }

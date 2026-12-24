@@ -121,7 +121,7 @@ A plain `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east, an
 
 ## Tests
 
-`npm test` runs two Vitest projects. All 15 tests pass, in about 10 s.
+`npm test` runs two Vitest projects. All 25 tests pass, in about 10 s.
 
 - **sim** (Node, deterministic, virtual time; `test/sim.test.ts`, `test/policy.test.ts`):
   - a ticket sale sells exactly the stock, from every region, with no duplicates, and conserves tokens;
@@ -132,7 +132,8 @@ A plain `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east, an
   - **exclusive ops are linearizable across 5 leader migrations with ops in flight**. The check replays in `seq` order and also checks real-time order;
   - the leader follows exclusive ops and not reads;
   - a **seeded randomized harness** (random mix, regions, latency scale, gossip interval, chunk size and forced moves) holds every invariant on 20 seeds. It also passed on 150 seeds with `SEEDS=150`, and the same seed replays the same run;
-  - the policy has unit tests.
+  - the policy has unit tests;
+  - adversarial tests from review (`test/review.sim.test.ts`, see `REVIEW.md`): a handoff while copies are idle and behind, a reset during a handoff, repeated leader moves during a sell-out, copies retiring mid-borrow, lost gossip / borrow / release / activate messages (the simulator can drop a request or a reply), and a randomized harness with 3% of data-path messages lost.
 - **workers** (`@cloudflare/vitest-plugin`: real workerd, real DOs, RPC and alarms; `test/workers.test.ts`):
   - copies spawn, merges converge and nothing is oversold under 25 concurrent clients;
   - exclusive ops stay linearizable through 3 leader migrations.
@@ -142,9 +143,10 @@ The randomized harness found one real bug during development. A client-forced ha
 ## Known gaps
 
 - **Durability.** Node state lives in DO memory. Only the directory's epoch is persisted. An evicted leader loses the sale. Ticking alarms keep active nodes resident, but a real version needs SQLite checkpoints, a per-writer durable outbox and recovery (`research/implementation.md` §2–4).
-- **Failures.** The tests cover reordering and latency, but not crashes or partitions. If a copy dies, its unsent deltas and its share are lost. The share loss makes the sale undersell, never oversell.
+- **Failures.** The tests cover reordering, latency and lost messages (request or reply), but not crashes or partitions. If a copy dies, its unsent deltas and its share are lost. The share loss makes the sale undersell, never oversell.
 - **Fencing.** Handoff is fenced inside the protocol (seal + forward, epoch/version CAS at the directory). It does not survive a crash mid-handoff (research §2, "stall exclusives").
 - **Staleness.** The bound is best effort, measured on one clock, which is exact locally. Across machines it needs the frontier-based scheme in research §3.
-- **Idempotence.** Merges are idempotent by construction (cumulative components). Client retries are not deduplicated. Borrows are.
+- **Idempotence.** Merges are idempotent by construction (cumulative components). Borrows and token returns carry ids and are applied once. The router retries an op only when it knows the op did not run (`retired`, `overloaded`) or the op is a read; after an ambiguous failure (the RPC threw) a buy, join or exclusive op is reported as an error, not re-run. Client-level retries are still not deduplicated.
+- **Control-plane messages** (`setTopology`, `init`, `retire`, `prepare`) are not retried. A lost one leaves routing stale or a zombie node; see `REVIEW.md`.
 - **Gossip** is a star through the leader. That is fine for a handful of copies and becomes a bottleneck with many.
 - **The virtual CPU** models capacity. It does not measure real CPU. Locally every DO shares one workerd thread.

@@ -82,12 +82,21 @@ export class ElasticClient {
     let target = cls === "exclusive" ? t.leader.name : this.route(origin, t);
     for (let attempt = 0; ; attempt++) {
       let out: Outcome;
+      let ambiguous = false;
       try {
         out = await this.deps.net.call<Outcome>(origin, target, "op", req);
       } catch (e) {
+        // A thrown RPC may have run on the far side (only the reply was
+        // lost). Re-running is safe for reads only: a retried buy, join or
+        // exclusive op could take effect twice.
         out = { ok: false, reason: "error", detail: String(e) };
+        ambiguous = true;
       }
       if (out.ok || attempt >= 1) return out;
+      if (ambiguous && cls !== "read") {
+        await this.topology(true).catch(() => null); // the next call should not hit the same dead route
+        return out;
+      }
       if (out.reason === "retired" || out.reason === "error") {
         t = (await this.topology(true)) ?? t; // stale route: refresh and retry once
         target = cls === "exclusive" ? t.leader.name : this.route(origin, t);

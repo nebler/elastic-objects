@@ -1,0 +1,88 @@
+---
+/** Nodes of one object on two versions of its code (src/snippets/versions.ts), on the real runtime. */
+const nodes = [["leader", "leader · us-east"], ["eu", "copy · eu"], ["asia", "copy · asia"]];
+---
+<div data-deploy>
+  <div class="panes">
+    {nodes.map(([k, l]) => (
+      <div class="pane" data-node={k}>
+        <h4>{l}<small data-o="v">V1</small></h4>
+        <div class="kv"><span>orders</span><b data-o="orders">0</b></div>
+        <div class="kv g"><span>gifts</span><b data-o="gifts">–</b></div>
+        <p data-o="held"></p>
+        <button class="btn" type="button" data-up={k}>Deploy V2 here</button>
+      </div>
+    ))}
+  </div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-play>Pause</button>
+    <button class="btn" type="button" data-restart>Start again</button>
+  </div>
+  <div class="readout">
+    <div class="blue"><span>orders acknowledged</span><b data-o="ackO">0</b><i>both versions have this method</i></div>
+    <div class="good"><span>gifts acknowledged</span><b data-o="ackG">0</b><i>only V2 has the field and the method</i></div>
+    <div><span>gift() refused</span><b data-o="unk">0</b><i>unknown_op, ran: "no"</i></div>
+  </div>
+  <div class="say" data-o="say" aria-live="polite">Both methods are called ten times a second in each region. Every node still runs V1, so <code>gift()</code> is refused. Deploy to a copy first.</div>
+</div>
+<script>
+  import { mount, reduced } from "../../lib/viz";
+  import { ShopV1, ShopV2 } from "../../snippets/versions";
+  import { SimWorld, start, pump, playButton, pacer, skip, leaderOf, copyIn } from "../../lib/rt";
+  mount("[data-deploy]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`.readout [data-o="${s}"], .say[data-o="${s}"]`)!;
+    const say = (t: string, c = "#58c4dd") => { $("say").innerHTML = t; $("say").style.setProperty("--c", c); };
+    let w: SimWorld | null = null, router: any, on = new Set<string>(), o = 0, g = 0, un = 0, pace = pacer(), seed = 1;
+    const step = (ms: number) => {
+      for (const r of ["eu", "asia"]) for (const m of ["order", "gift"]) pace(r + m, 10, ms, () => { const me = w!; void router.call(r, m, {}).then((x: any) => {
+        if (me !== w) return;
+        if (x.ok) m === "gift" ? g++ : o++; else if (x.code === "unknown_op") un++;
+      }); });
+    };
+    const total = (s: any) => (s ? Object.values<any>(s).reduce((n, [, t]) => n + t, 0) : 0);
+    const node = (k: string) => (k === "leader" ? leaderOf(w!) : copyIn(w!, k)) as any;
+    function draw() {
+      if (!w) return;
+      for (const el of root.querySelectorAll<HTMLElement>("[data-node]")) {
+        const k = el.dataset.node!, n = node(k), q = (s: string) => el.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+        q("v").textContent = on.has(k) ? "V2" : "V1";
+        el.style.borderColor = on.has(k) ? "#83c167" : "";
+        if (!n) continue;
+        q("orders").textContent = String(total(n.state.orders));
+        q("gifts").textContent = on.has(k) ? String(total(n.state.gifts)) : "–";
+        const held = total(n.held?.gifts) || total(n.offering?.gifts);
+        q("held").textContent = k !== "leader" && held ? `keeps ${held} gifts on its own disk until the leader can store them` : on.has(k) ? "knows every field" : "does not know gifts, and is never sent any";
+      }
+      $("ackO").textContent = String(o); $("ackG").textContent = String(g); $("unk").textContent = String(un);
+    }
+    async function restart() {
+      w = null;
+      const f = await start(ShopV1.core, {}, ["eu", "asia"], { seed: seed++ });
+      router = f.router({ def: ShopV2.core } as any); // callers are upgraded already
+      on = new Set(); o = g = un = 0; pace = pacer(); w = f;
+      root.querySelectorAll<HTMLButtonElement>("[data-up]").forEach((b) => { b.disabled = false; b.textContent = "Deploy V2 here"; });
+      if (reduced()) await skip(w, 1500, step);
+      draw();
+    }
+    const l = pump(root, () => w, { step, draw });
+    playButton(root, l);
+    root.querySelectorAll<HTMLButtonElement>("[data-up]").forEach((b) => b.addEventListener("click", async () => {
+      const k = b.dataset.up!, n = node(k); if (!n) return;
+      w!.upgrade(n.name, ShopV2.core, 150); on.add(k); b.disabled = true; b.textContent = "Runs V2";
+      if (on.size === 3) say("<b>Everybody runs V2.</b> The copies handed over the gifts they had kept, and all three nodes will show the same numbers after the next gossip. None of the acknowledged gifts is missing.", "#83c167");
+      else if (k === "leader") say("The leader now stores gifts, and offers them to nobody who cannot. A copy on V1 still answers <code>unknown_op</code>, <code>ran: \"no\"</code>.", "#83c167");
+      else if (on.has("leader")) say("This copy can store gifts, and so can the leader: they travel at once.", "#83c167");
+      else say(`The copy in ${k} accepts gifts now, but its leader runs older code that would lose them. So the copy <b>keeps them on its own disk</b> and offers them again with every heartbeat.`, "#e8c468");
+      if (!l.running) await skip(w!, 1500, step);
+      draw();
+    }));
+    root.querySelector("[data-restart]")!.addEventListener("click", () => { void restart(); say("Every node runs V1 again."); });
+    void restart();
+  });
+</script>
+<style>
+  .kv { display: flex; justify-content: space-between; align-items: baseline; }
+  .kv b { font-family: var(--serif); font-size: 1.35rem; font-weight: 500; color: var(--blue); font-variant-numeric: tabular-nums; }
+  .kv.g b { color: var(--green); }
+  .pane p { min-height: 3em; margin: 0.4em 0 0.6em; font-size: 0.72rem; color: var(--dim); line-height: 1.45; }
+</style>

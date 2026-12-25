@@ -1,0 +1,87 @@
+---
+/** One method that takes from two quantities, on the real runtime. Bars show where the units of each are. */
+---
+<div data-two>
+  <svg class="viz" viewBox="0 0 860 190" role="img" aria-label="Where the units of two quantities are">
+    <g class="bars"></g>
+  </svg>
+  <div class="controls">
+    <label class="ctl">price of a seat <b><span data-o="price">25</span> cents</b><input type="range" min="5" max="80" value="25" step="5" data-price aria-label="Price of a seat in cents" /></label>
+    <label class="ctl">orders <b><span data-o="rate">30</span>/s</b><input type="range" min="5" max="90" value="30" step="5" data-rate aria-label="Orders per second" /></label>
+  </div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-play>Pause</button>
+    <button class="btn" type="button" data-restart>Start again</button>
+  </div>
+  <div class="readout">
+    <div class="good"><span>orders</span><b data-o="ok">0</b><i>one seat and its price, together</i></div>
+    <div><span>refused</span><b data-o="no">0</b><i>one of the two was missing</i></div>
+    <div><span>run again</span><b data-o="runs">0</b><i>runs thrown away for lack of units</i></div>
+    <div><span>taken</span><b data-o="books">–</b><i>seats · cents, as the buyers were told</i></div>
+  </div>
+</div>
+<script>
+  import { mount, svgEl, reduced, REGION_COLORS } from "../../lib/viz";
+  import { Checkout } from "../../snippets/checkout";
+  import { SimWorld, start, pump, playButton, pacer, skip, leaderOf, copiesOf, shareOf, poolOf, count } from "../../lib/rt";
+  mount("[data-two]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const g = root.querySelector(".bars")!;
+    const START: Record<string, number> = { seats: 300, credit: 9000 };
+    const HERE = ["us-east", "eu", "asia"];
+    const parts = ["pool", ...HERE, "spent"];
+    const rects: Record<string, SVGRectElement> = {}, nums: Record<string, SVGTextElement> = {};
+    Object.keys(START).forEach((q, i) => {
+      const y = 34 + i * 74;
+      const t = svgEl("text", { x: 0, y: y - 10, "font-size": 13, fill: "#dfe3ea" }, g); t.textContent = q === "seats" ? "seats: quantity()" : "credit: quantity({ typicalTake: 25 }), in cents";
+      nums[q] = svgEl("text", { x: 860, y: y - 10, "font-size": 11, "text-anchor": "end", class: "t-dim" }, g);
+      svgEl("rect", { x: 0, y, width: 860, height: 30, rx: 6, fill: "#131a28", stroke: "#273145" }, g);
+      for (const p of parts) rects[q + p] = svgEl("rect", { y: y + 3, height: 24, rx: 3, fill: p === "pool" ? "#6b5138" : p === "spent" ? "#222b3e" : REGION_COLORS[p]! }, g);
+    });
+    let x = 0;
+    for (const p of parts) {
+      svgEl("rect", { x, y: 164, width: 11, height: 11, rx: 2, fill: p === "pool" ? "#6b5138" : p === "spent" ? "#222b3e" : REGION_COLORS[p]!, stroke: "#34405a" }, g);
+      const t = svgEl("text", { x: x + 16, y: 174, "font-size": 11 }, g); t.textContent = p === "pool" ? "leader's pool" : p === "spent" ? "spent" : `share of ${p}`;
+      x += 125;
+    }
+    let w: SimWorld | null = null, seed = 1, ok = 0, no = 0, cents = 0, runs = 0, calls = 0, pace = pacer(), i = 0;
+    const price = root.querySelector<HTMLInputElement>("[data-price]")!, rate = root.querySelector<HTMLInputElement>("[data-rate]")!;
+    // Counts how often the method body runs, without touching it.
+    const core = { ...Checkout.core, write: (...a: Parameters<typeof Checkout.core.write>) => (runs++, Checkout.core.write(...a)) };
+    const step = (ms: number) => pace("o", Number(rate.value), ms, () => {
+      const me = w!, c = Number(price.value);
+      calls++;
+      void me.client.call(HERE[i++ % 3]!, "buy", { cents: c }).then((o: any) => { if (me !== w) return; if (o.ok && o.value) { ok++; cents += c; } else no++; });
+    });
+    function draw() {
+      if (!w) return;
+      const l = leaderOf(w), cs = copiesOf(w);
+      for (const q in START) {
+        const v: Record<string, number> = { pool: count(poolOf(l, q)) };
+        for (const r of HERE) v[r] = cs.filter((c) => c.region === r).reduce((n, c) => n + count(shareOf(c, q)), 0);
+        v.spent = Math.max(0, START[q]! - Object.values(v).reduce((a, b) => a + b, 0));
+        let at = 3;
+        for (const p of parts) {
+          const wd = (v[p]! / START[q]!) * 854;
+          rects[q + p]!.setAttribute("x", at.toFixed(1)); rects[q + p]!.setAttribute("width", Math.max(0, wd - 1).toFixed(1));
+          at += wd;
+        }
+        nums[q]!.textContent = `${(START[q]! - v.spent!).toLocaleString("en-US")} of ${START[q]!.toLocaleString("en-US")} left`;
+      }
+      $("ok").textContent = String(ok); $("no").textContent = String(no); $("runs").textContent = String(Math.max(0, runs - calls));
+      $("books").textContent = `${ok} · ${cents.toLocaleString("en-US")} ¢`;
+    }
+    async function restart() {
+      w = null;
+      const f = await start(core, { seats: START.seats, credit: START.credit }, HERE, { seed: seed++, config: { gossipMs: 50 } });
+      ok = no = cents = runs = calls = 0; pace = pacer(); w = f;
+      if (reduced()) await skip(w, 3000, step);
+      draw();
+    }
+    const l = pump(root, () => w, { speed: () => 0.6, step, draw });
+    playButton(root, l);
+    root.querySelector("[data-restart]")!.addEventListener("click", restart);
+    for (const [el, k] of [[price, "price"], [rate, "rate"]] as const) el.addEventListener("input", () => ($(k).textContent = el.value));
+    void restart();
+  });
+</script>

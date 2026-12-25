@@ -1,0 +1,48 @@
+---
+/** The proposed prepaid allowance (research/bolder-paths.md): every credit is in exactly one place, also after a timeout. Not built. */
+const parts = [["owner", "free at the owner", "#6b5138"], ["eu", "free in eu", "#c69c6d"], ["asia", "free in asia", "#83c167"], ["transit", "in transit", "#a48fd1"], ["held", "held, outcome unknown or running", "#e8c468"], ["settled", "settled", "#58c4dd"]];
+---
+<div data-ledger>
+  <svg class="viz" viewBox="0 0 860 74" role="img" aria-label="Where the 1,000 credits are"><rect x="0" y="8" width="860" height="38" rx="7" fill="#131a28" />{parts.map(([k, , c]) => <rect data-p={k} y="11" height="32" rx="3" fill={c} />)}</svg>
+  <div class="key">{parts.map(([k, l, c]) => <span><i style={`background:${c}`}></i>{l} <b data-n={k}>0</b></span>)}</div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-do="reserve">reserve 60 in eu</button>
+    <button class="btn" type="button" data-do="settle">the answer arrives: settle 35</button>
+    <button class="btn" type="button" data-do="timeout">the answer never arrives</button>
+    <button class="btn" type="button" data-do="grant">grant 150 to asia</button>
+    <button class="btn" type="button" data-do="reset">Start over</button>
+  </div>
+  <div class="say" data-o="say" aria-live="polite">1,000 credits, sold in advance. Reserve before you call the provider.</div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-ledger]", (root) => {
+    const init = () => ({ owner: 600, eu: 250, asia: 150, transit: 0, held: 0, settled: 0 });
+    let s: Record<string, number> = init(), open = 0;
+    const say = root.querySelector<HTMLElement>('[data-o="say"]')!;
+    function draw(t?: string, c = "#58c4dd") {
+      let x = 3; const sum = Object.values(s).reduce((a, b) => a + b, 0);
+      for (const k of ["owner", "eu", "asia", "transit", "held", "settled"]) {
+        const el = root.querySelector<SVGRectElement>(`[data-p="${k}"]`)!, w = (s[k]! / 1000) * 854;
+        el.style.x = `${x}px`; el.style.width = `${Math.max(0, w - 1.5)}px`; x += w;
+        root.querySelector(`[data-n="${k}"]`)!.textContent = String(s[k]);
+      }
+      if (t) { say.innerHTML = `${t} <br>${Object.values(s).join(" + ")} = <b>${sum.toLocaleString("en-US")}</b>`; say.style.setProperty("--c", c); }
+      root.querySelector<HTMLButtonElement>('[data-do="settle"]')!.disabled = root.querySelector<HTMLButtonElement>('[data-do="timeout"]')!.disabled = !open;
+    }
+    const act: Record<string, () => void> = {
+      reserve: () => { if (s.eu! < 60) return draw("<b>Refused before anything was spent.</b> eu has too few free credits here, and would now ask the owner for more.", "#fc6255"); s.eu! -= 60; s.held! += 60; open++; draw("The most this job can cost is set aside in eu, without asking anyone. Only then does the gateway call the provider."); },
+      settle: () => { open--; s.held! -= 60; s.settled! += 35; s.eu! += 25; draw("The job cost 35. The other 25 are free again, exactly once.", "#83c167"); },
+      timeout: () => { open--; draw("<b>The 60 credits stay held.</b> The job may have run, so a timeout alone gives nothing back. Somebody has to find out, or accept the loss.", "#e8c468"); },
+      grant: () => { if (s.owner! < 150) return draw("The owner has too little left to grant.", "#fc6255"); s.owner! -= 150; s.transit! += 150; draw("The credits leave the owner first. If the message is lost they are in transit, not in two places.", "#a48fd1"); setTimeout(() => { if (s.transit! < 150) return; s.transit! -= 150; s.asia! += 150; draw("Asia has recorded them. Only now may it spend them.", "#83c167"); }, 1800); },
+      reset: () => { s = init(); open = 0; draw("1,000 credits, sold in advance."); },
+    };
+    root.querySelectorAll<HTMLElement>("[data-do]").forEach((b) => b.addEventListener("click", () => act[b.dataset.do!]!()));
+    draw();
+  });
+</script>
+<style>
+  [data-p] { transition: x 700ms var(--ease), width 700ms var(--ease); }
+  .key { display: flex; flex-wrap: wrap; gap: 0.3em 1.2em; font-family: var(--sans); font-size: 0.72rem; color: var(--text-2); }
+  .key i { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 3px; margin-right: 0.4em; } .key b { font-variant-numeric: tabular-nums; color: var(--text); }
+</style>

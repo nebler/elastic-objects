@@ -39,13 +39,13 @@ const opts = [
   },
   {
     id: "runtime",
-    name: "This runtime's escrow",
+    name: "This runtime's quantity",
     rows: [
       ["pieces", "ranges of ticket numbers, [lo, hi)"],
       ["where they live", "regional copies that the policy spawns and retires by demand, banked at a movable leader"],
       ["spending", "take a number from the local share, no messages"],
-      ["rebalancing", "borrow at low water, leader grants ≤ half the pool, reclaims when empty, numbered returns"],
-      ["status", "research prototype, memory only, local only"],
+      ["rebalancing", "borrow at low water, a waiting order is filled whole if possible, a share gets at most half of what is left; the leader asks holders when it runs dry; returns are numbered"],
+      ["status", "research prototype, on disk, tested in simulation and locally"],
     ],
   },
 ];

@@ -1,0 +1,65 @@
+---
+/** What each field's handle offers in each class of method (runtime/README.md "Fields", runtime/src/core/fields.ts). */
+const cls = [
+  { k: "read", t: "read", where: "nearest copy" },
+  { k: "merge", t: "merge", where: "nearest copy" },
+  { k: "exclusive", t: "exclusive", where: "the leader" },
+  { k: "exact", t: "exclusive, sees: \"acknowledged\"", where: "the leader, after asking every copy" },
+];
+const mergeable = (look: string[], ops: string[], more: string[] = []) => ({ read: look, merge: [...look, ...ops], exclusive: [...look, ...ops, ...more], exact: [...look, ...ops, ...more, "value"] });
+const rows: { f: string; d: string; h: Record<string, string[]> }[] = [
+  { f: "quantity", d: "a total that never goes below zero", h: mergeable(["peek"], ["take", "put"]) },
+  { f: "counter", d: "a sum", h: mergeable(["peek"], ["add"]) },
+  { f: "max", d: "the highest value seen", h: mergeable(["peek"], ["raise"]) },
+  { f: "set", d: "members, grow-only", h: mergeable(["peek", "peekHas", "peekSize"], ["add"]) },
+  { f: "log", d: "records, each kept once", h: mergeable(["peek", "peekSize"], ["append"], ["dropWhile"]) },
+  { f: "each", d: "one counter, max, set or log per key", h: { read: ["at", "peekEntries"], merge: ["at", "peekEntries"], exclusive: ["at", "peekEntries"], exact: ["at", "peekEntries", "entries"] } },
+  { f: "register", d: "one value", h: { read: ["peek"], merge: ["peek"], exclusive: ["value", "set"], exact: ["value", "set"] } },
+  { f: "table", d: "rows by key", h: { read: ["peek", "peekEntries"], merge: ["peek", "peekEntries"], exclusive: ["get", "entries", "set", "delete"], exact: ["get", "entries", "set", "delete"] } },
+];
+const all = rows.map((r) => ({ ...r, ops: [...new Set(Object.values(r.h).flat())] }));
+const tone = (op: string) => (/^peek|^at$/.test(op) ? "look" : /^(value|get|entries)$/.test(op) ? "exact" : "write");
+---
+<div data-handles data-now="merge">
+  <div class="seg" role="group" aria-label="Class of the method">
+    {cls.map((c) => <button type="button" data-cls={c.k} aria-pressed={c.k === "merge" ? "true" : "false"}>{c.t}</button>)}
+  </div>
+  <div class="grid">
+    {all.map((r) => (
+      <div class="pane">
+        <h4><span class="mono">s.{r.f}</span></h4>
+        <p>{r.d}</p>
+        <div class="chips">
+          {r.ops.map((op) => <span class={`chip op ${tone(op)}`} data-in={Object.entries(r.h).filter(([, v]) => v.includes(op)).map(([k]) => k).join(" ")}>{op}()</span>)}
+        </div>
+      </div>
+    ))}
+  </div>
+  <div class="say" aria-live="polite" data-o="say"></div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  const SAY: Record<string, string> = {
+    read: "<b>read</b> can only look, on the nearest copy. Everything it sees may miss recent writes made elsewhere, which is why every name starts with peek.",
+    merge: "<b>merge</b> can also write, but the handles offer only writes that commute. There is no set() on a register to call by mistake: the method would not compile.",
+    exclusive: "<b>exclusive</b> runs on the leader. Registers and tables are exact there, because only the leader writes them. Counters and logs still have only peek(): copies write those, and the leader hears of it later.",
+    exact: "<b>sees: \"acknowledged\"</b> makes the leader collect every copy's writes first, for one round trip to the farthest copy. Now value() is exact on every field.",
+  };
+  mount("[data-handles]", (root) => {
+    const set = (k: string) => {
+      root.querySelectorAll("[data-cls]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-cls") === k)));
+      root.querySelectorAll<HTMLElement>("[data-in]").forEach((c) => c.classList.toggle("off", !c.dataset.in!.split(" ").includes(k)));
+      root.querySelector('[data-o="say"]')!.innerHTML = SAY[k]!;
+    };
+    root.querySelectorAll<HTMLButtonElement>("[data-cls]").forEach((b) => b.addEventListener("click", () => set(b.dataset.cls!)));
+    set("merge");
+  });
+</script>
+<style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 0.7em; margin-top: 0.9em; }
+  h4 { margin-bottom: 0.1em; }
+  p { font-size: 0.72rem; color: var(--dim); margin: 0 0 0.6em; line-height: 1.4; }
+  .op { transition: opacity 600ms var(--ease), border-color 600ms var(--ease); }
+  .look { --c: var(--blue); } .write { --c: var(--green); } .exact { --c: var(--yellow); }
+  .op.off { opacity: 0.32; border-style: dashed; text-decoration: line-through; }
+</style>

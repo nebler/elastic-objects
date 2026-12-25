@@ -1,0 +1,41 @@
+---
+/** The twelve leaks of adapters/rivet/README.md, and what became of them since (same file, runtime/CHANGELOG.md, REVIEW.md). */
+type S = "open" | "part" | "done";
+const leaks: [S, string, string, string][] = [
+  ["open", "A message can be any size", "At 2,000 sales (105 KB) a leader move failed on Rivet's default limit of 64 KiB. The adapter raises it to the maximum, 16 MiB. Durable Objects hide this until 32 MiB.", "Nothing splits a snapshot yet."],
+  ["open", "Load is a model", "The virtual CPU charges 1 ms per call. A Rivet actor has no such limit, and with the charge at 0 the policy never adds a second copy in a region.", "The host should report its real load."],
+  ["part", "One setTick means three things", "Call me often, keep me in memory, bring me back after a crash: three separate features on Rivet.", "setTick(ms, keepAlive) now separates the last one."],
+  ["part", "An error is just an error", "Rivet can say “no node available” or “stopped before accepting”. The core took every throw for “may have run”.", "Failures now carry ran, but the adapter cannot fill it in for every case."],
+  ["done", "Calls fail quickly", "A call to a frozen process can wait until the host declares it dead. The control loop held its lock all that time.", "Every message has a deadline now."],
+  ["open", "The host fences old activations", "Two live activations of one leader would be two leaders. The core relies on storage refusing the old one, and says so nowhere in its interface.", "Holds on Rivet, by the test below. Still not part of the interface."],
+  ["part", "“Durable” has a Cloudflare meaning", "Rivet has no output gate of its own.", "The journal brings its own gate. Row sizes still follow the Durable Object limit."],
+  ["open", "A region is a fixed string", "A Cloudflare hint is best effort, a Rivet pool is strict. Neither tells the core where the node really is.", "Nothing measures it yet."],
+  ["part", "Nodes are free to leave behind", "Old leaders and retired copies stay as tombstones, each with its own database.", "They delete their log and keep one small row, but are not removed."],
+  ["done", "Only our code can call a node", "Any client that reaches Rivet's gateway could send borrow or retire.", "Every message must carry a secret there."],
+  ["open", "The caller's region is known", "Workers get it from the request. Elsewhere the backend has to find out.", "Left to the router, on purpose."],
+  ["done", "Clocks agree", "Staleness compared the leader's clock with the copy's.", "Each node measures on its own clock."],
+];
+const lab: Record<S, string> = { open: "open", part: "partly", done: "fixed since" };
+---
+<div data-leaks>
+  <div class="tiles">{leaks.map(([s, t], i) => <button type="button" class={`t ${s}`} data-leak={i} aria-pressed={i === 0 ? "true" : "false"}><span>{i + 1}</span>{t}</button>)}</div>
+  {leaks.map(([s, t, d, n], i) => <div class="pane d" data-d={i} hidden={i > 0}><h4>{t}<small class={s}>{lab[s]}</small></h4><p>{d}</p><p><strong>Now:</strong> {n}</p></div>)}
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-leaks]", (root) => {
+    root.querySelectorAll<HTMLElement>("[data-leak]").forEach((b) => b.addEventListener("click", () => {
+      root.querySelectorAll("[data-leak]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      root.querySelectorAll<HTMLElement>("[data-d]").forEach((d) => (d.hidden = d.dataset.d !== b.dataset.leak));
+    }));
+  });
+</script>
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 0.5em; margin-bottom: 0.8em; }
+  .t { text-align: left; font-family: var(--sans); font-size: 0.74rem; line-height: 1.35; color: var(--text-2); background: var(--bg-2); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; padding: 0.5em 0.7em; cursor: pointer; transition: background 400ms; }
+  .t span { color: var(--dim); margin-right: 0.6em; }
+  .t[aria-pressed="true"] { background: var(--bg-4); color: var(--text); }
+  .open { --c: var(--red); } .part { --c: var(--yellow); } .done { --c: var(--green); }
+  h4 small { color: var(--c); }
+  .d p { margin: 0 0 0.4em; line-height: 1.5; } .d[hidden] { display: none; }
+</style>

@@ -1,0 +1,90 @@
+---
+title: Did it run? Retries and idempotency keys
+short: Retries and keys
+description: A call that gets no answer may have run or not, and nobody can tell from outside. This chapter shows what the runtime promises about a failed call, and how a key makes it safe to ask again.
+order: 8
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import KeyLab from "../../components/viz/KeyLab.astro";
+import RetryRule from "../../components/viz/RetryRule.astro";
+import KeyRetention from "../../components/viz/KeyRetention.astro";
+
+Ann presses *Buy*. The page waits, and then says that something went wrong. Did she buy a ticket?
+
+Two things can have happened. Her request was lost, and nothing ran. Or the ticket was sold and the **answer** was
+lost. From her side the two look exactly the same. If she presses again in the second case, she has two tickets. If she
+does not in the first, she has none. This is not a flaw of one system; it is what networks are.
+
+## The same purchase, five ways
+
+These are the messages the runtime really sends for one purchase, drawn from its simulator. In the first scenario the
+copy's answer is lost and the call has no key.
+
+<Figure kind="runtime" title="One purchase, message by message" source="runtime/src/core/client.ts, keys.ts, copy.ts, leader.ts">
+  <KeyLab />
+  <Fragment slot="caption">
+    Time runs downwards. Gossip and borrowing go on in the background and are left out. Arrow slopes are to scale only
+    for messages between regions.
+  </Fragment>
+</Figure>
+
+## What a key promises
+
+An **idempotency key** is a name for one logical call, chosen by the caller: an order id is ideal. Calls with the same
+key run **at most once** and get the same answer, whichever copy or leader they reach, across restarts and moves of
+the leader.
+
+<Source file="site/src/snippets/calling.ts" from="export async function checkout" title="A purchase that may be sent again" />
+
+- **The router repeats a keyed call by itself** after a lost answer, up to five attempts within the deadline. It never
+  repeats a write without a key.
+- **The key covers the arguments.** The same key with another user is refused. So leave out of the arguments whatever
+  changes between attempts, such as a timestamp.
+- **The answer is stored with the effect,** in the same commit. There is no moment in which the sale exists and the key
+  does not.
+- **`first: true` is a promise by you** that this key was never sent before. Then the nearest copy may run the call at
+  once. Without it, the leader first has to ask every copy.
+
+That last question is not cheap. With `first: true` a key costs nothing that could be measured. Without it, a merge takes
+**300 to 325 ms** at the median and about 3.7 messages instead of one (simulated, `runtime/README.md`). It is meant for
+the retry, not for every call. If a copy does not answer, the leader does not guess: the result is `ran: "unknown"`, and
+this attempt does not run.
+
+## Every failure says whether it ran
+
+A failed call throws an `ElasticError` with a `code`, and with the one thing the caller needs to know: `ran`.
+
+- **`ran: "no"`** is a promise: nothing happened, and nothing will.
+- **`ran: "unknown"`** means that it may have.
+
+`retryable` then says whether repeating the same call can do harm. Combine a kind of call with an ending:
+
+<Figure kind="model" title="Did it run, and what now?" source="runtime/src/core/client.ts (dispatch), errors.ts">
+  <RetryRule />
+</Figure>
+
+"No" is hard to keep. If an earlier attempt of the same call may have run, a later "did not run" says nothing about it,
+so the answer must stay `unknown`. The last review round found one place where a leader without room for more keys said
+"no" about a call that a copy on older code might have run. A caller who trusts that does the work twice.
+
+## Nothing is remembered for ever
+
+Keys live in the object's state, so there has to be a limit. An object keeps a key for ten minutes, or until it has
+20,000 newer ones, but **never less than 20 seconds**. That is twice the time for which the router itself may repeat a
+call. If the table is full of keys younger than that, new keyed calls are refused before they run.
+
+<Figure kind="arithmetic" title="How long is a key remembered?" source="runtime/src/core/keys.ts and the defaults in node.ts">
+  <KeyRetention />
+</Figure>
+
+A retry that comes later than that runs again. An earlier version forgot the oldest key whenever a new one needed the
+room, and could therefore forget one that its own router was still using.
+
+<Callout kind="key">
+  Methods that are safe to repeat need no key. <code>s.tokens.at(agent).raise(total)</code>, with a running total from
+  the caller, gives the same state however often it runs. The test kit's <code>explore</code> lists the methods that do
+  need one, as <code>needKey</code>.
+</Callout>

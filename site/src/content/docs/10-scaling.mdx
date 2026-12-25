@@ -2,7 +2,7 @@
 title: How far does it scale?
 short: Scaling
 description: One formula, 1,000 divided by the exclusive fraction, predicts most of what the simulation and the prototype found. This chapter derives it, checks it against both, and shows where it stops helping.
-order: 7
+order: 10
 part: Evidence
 ---
 import Figure from "../../components/ui/Figure.astro";
@@ -13,14 +13,15 @@ import CeilingBars from "../../components/viz/CeilingBars.astro";
 import SpeedupChart from "../../components/viz/SpeedupChart.astro";
 import SimSeriesCharts from "../../components/viz/SimSeriesCharts.astro";
 
-There are three sources of numbers in this project, and they answer different questions. Every chart on this page
+There are four sources of numbers in this project, and they answer different questions. Every chart on this page
 says which one it comes from.
 
 | source | what it is | trust it for |
 |---|---|---|
 | **simulation** (`experiments/simulation`) | a discrete-event cost model in Python, five regions, invented but plausible CPU costs | the *shape* of trade-offs and rough crossover points, not absolute numbers |
 | **prototype** (`experiments/elastic-prototype`) | Rust, one machine, threads in one process, no network | relative speedups and correctness under real concurrency |
-| **demo** (`demo/`) | the TypeScript runtime on real `workerd`, one thread, injected latency | that the protocol works end to end on Workers and Durable Objects |
+| **limits study** (`experiments/limits`) | the TypeScript runtime's own code on a virtual clock | where it breaks; ratios rather than absolute numbers. It has [its own chapter](../where-it-stops/) |
+| **demo** (`demo/`) | the runtime on real `workerd`, one process, injected latency | that the protocol works end to end on Workers and Durable Objects |
 
 ## The formula
 
@@ -157,9 +158,10 @@ The simulation is just as clear about where elastic objects buy nothing:
 - **Low global rates:** at 200 req/s total no region reaches the spawn threshold (50 ops/s in the simulation,
   10 ops/s in the runtime). Lowering it to 2 ops/s gives every region 3 ms reads but costs 40× the cross-region
   bytes, from snapshot churn. Replicating a 64 KB object pays off at roughly ≥ 10 reads/s per region.
-- **Exclusive-heavy keys:** in the Rust prototype, at 80% exclusive ops splitting by key (1.75×) beat the elastic
-  object (≤ 1.15×); at 30% elastic still won (about 2.7–3.0× against 1.77×). Above 1 ÷ (exclusive logic cost) on one
-  key nothing helps without changing the semantics.
+- **Many independent keys:** then split. An elastic object wins only while its exclusive share is smaller than the
+  share of traffic on the hottest shard of a split design. [Where it stops working](../where-it-stops/) has the
+  crossing as a figure you can drag. Above 1 ÷ (exclusive logic cost) on one key nothing helps without changing the
+  semantics.
 
 <Callout kind="honest">
   The simulation's CPU costs are invented. Real Durable Objects already coalesce storage writes behind their output

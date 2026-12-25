@@ -7,7 +7,7 @@ type V = "yes" | "part" | "cfg" | "no" | "unv" | "na";
 const cols = ["regional reads", "concurrent merging writes", "movable exclusive writer", "replicas added / retired by demand", "escrow for a bounded quantity"];
 const rows: { name: string; shipped: string; cells: [V, string][] }[] = [
   { name: "Durable Objects", shipped: "service", cells: [
-    ["no", "One active actor per ID. D1 has regional read replicas, but no public user-object replica API was found."],
+    ["part", "Experimental: the open-source runtime has ctx.configureReadReplication({ mode: \"auto\" }) for Durable Objects behind a flag. No general launch or public consistency guarantee was found (December 2026)."],
     ["no", "Single-threaded actor; one authority per ID."],
     ["no", "Placed near the first get(); no public operation to relocate an existing ID."],
     ["no", "No public automatic split found."],
@@ -61,11 +61,11 @@ const rows: { name: string; shipped: string; cells: [V, string][] }[] = [
     ["no", "The app splits one item into a pool of up to 1,000 unit rows, replenished by a ledger."],
     ["yes", "Claims distinct unit rows with SKIP LOCKED during payment: a form of pre-allocated rights, in one database."]] },
   { name: "Elastic objects (this repo)", shipped: "prototype", cells: [
-    ["yes", "Read copies per region, bounded staleness reported (local only)."],
-    ["yes", "Lattice state, delta gossip through the leader."],
-    ["yes", "Fenced handoff toward exclusive demand (no crash safety)."],
+    ["yes", "Read copies per region. Each read reports an upper bound on the age of what it may miss. Local only."],
+    ["yes", "Typed fields whose joins are generated; delta gossip through the leader."],
+    ["yes", "Fenced handoff toward exclusive demand. A move that is interrupted by a crash resumes. No failover."],
     ["yes", "Policy spawns at ≥ 10 ops/s per origin region, retires after 5 s quiet."],
-    ["yes", "Token ranges per copy; memory only. Lost messages are tested in simulation, crashes are not."]] },
+    ["yes", "A quantity field: units per copy, on disk. Lost and repeated messages, crashes and leader moves are tested in simulation; nothing has been deployed."]] },
 ];
 const sym: Record<V, string> = { yes: "●", part: "◐", cfg: "◌", no: "·", unv: "?", na: "–" };
 const lbl: Record<V, string> = { yes: "yes", part: "partly", cfg: "configured, not demand-driven", no: "no", unv: "unverified", na: "not applicable" };

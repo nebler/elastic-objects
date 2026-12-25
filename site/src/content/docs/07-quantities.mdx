@@ -1,0 +1,151 @@
+---
+title: Quantities, or how never to oversell
+short: Quantities
+description: Selling a ticket is the one method a flash sale cannot afford to get wrong. A quantity makes it local anyway, by giving each copy its own units to spend. This chapter runs a sale on the real runtime.
+order: 7
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import Oversell from "../../components/viz/Oversell.astro";
+import QuantitySim from "../../components/viz/QuantitySim.astro";
+import Conservation from "../../components/viz/Conservation.astro";
+import GrantRule from "../../components/viz/GrantRule.astro";
+import LostReply from "../../components/viz/LostReply.astro";
+import RerunStepper from "../../components/viz/RerunStepper.astro";
+import TwoQuantities from "../../components/viz/TwoQuantities.astro";
+
+The merging chapter ended on a problem. `buy` must answer "is there a ticket left?", and by the CALM theorem copies
+cannot answer that without talking. If it is exclusive, every buyer on the planet pays a round trip to the leader, and
+the leader's 1,000 calls a second cap the whole sale. The way out is to move the talking *earlier*: not when a ticket
+is sold, but when tickets are handed out.
+
+## Why merging a sale fails
+
+<Figure kind="illustrative" title="Two copies, one ticket">
+  <Oversell />
+</Figure>
+
+## Own numbers, not a count
+
+The trick is old. Databases call it *escrow*, the CRDT literature *bounded counters*. Treat the scarce thing as
+**units** with serial numbers. The leader holds the units nobody has, the **pool**. Each copy holds a **share**:
+specific serials that it alone may spend. Spending is local and needs no messages. Two rules carry the whole safety
+argument:
+
+1. **Shares are disjoint.** A serial is in exactly one place, so it cannot be sold twice.
+2. **A serial leaves the pool once at a time.** It is granted, or returned and granted again, and never copied. So the
+   units taken can never exceed the units put.
+
+In the runtime this is a kind of field:
+
+<Source file="runtime/examples/ticket-sale.ts" from="buy: merge(" title="Selling a ticket" />
+
+`take(1)` gives the unit, whose serial is the ticket number, or `null` if the object has none left. The method decides
+what `null` means. (In the first version of the runtime, escrow was a fourth kind of *method*. A review pointed out
+that it is a kind of *data*. That change made several quantities in one object, and refunds, possible.)
+
+Here is the proof as a picture:
+
+<Figure kind="illustrative" title="Every unit is in one place, step by step" source="runtime/src/core/escrow.ts (Tokens)">
+  <Conservation />
+</Figure>
+
+## A sale on the real runtime
+
+Safety is the easy half. The hard half is keeping shares the right size, because a copy without units has to ask the
+leader, and that is the round trip we wanted to avoid. The rules:
+
+- **Borrow ahead of time.** A copy borrows when its share falls below 300 ms of its recent demand, and asks for 1 s of
+  it.
+- **Fill an order, share out the rest.** An order that is waiting is filled whole if the pool has enough. To top up a
+  share, the leader gives at most half of what is left, so the last tickets do not all land with the first who asks.
+- **Give back.** A copy that holds far more than it needs returns the surplus with its gossip.
+- **Ask around.** If the pool is empty, the leader asks the holders for half of what they have, and then for
+  everything. Nobody is waited for longer than 1 s.
+
+Below, the runtime itself runs in your browser: a leader, copies that its policy starts and stops, gossip, borrowing
+and journals. Only the clock and the network are simulated. Each cell is one ticket number, coloured by the node that
+holds it. Move the buyers around and watch the shares follow. Then press **Audit**.
+
+<Figure kind="runtime" title="400 tickets, five regions" source="runtime/src/core (leader.ts, copy.ts, policy.ts), running runtime/examples/ticket-sale.ts">
+  <QuantitySim />
+  <Fragment slot="caption">
+    At 0.1× you can follow single borrows in the event list. Regions without buyers get no copy. The latency between regions is the
+    runtime's own table, a call costs 1 ms of modelled CPU, and a write to disk is assumed to take 2 ms.
+  </Fragment>
+</Figure>
+
+The rule for sharing out exists twice in this repository: in the runtime's TypeScript, and as a pure function in
+[Blood](../blood/). These bars are computed by the compiled Blood kernel:
+
+<Figure kind="real" title="Topping up a share: at most half of what is left" source="blood/ticket_sale.blood (grant, ts_grant)">
+  <GrantRule />
+</Figure>
+
+## Several quantities in one method
+
+An object can have more than one, and one method can take from several. Then either all of it happens or none. This
+object sells seats against a customer's prepaid credit:
+
+<Source file="site/src/snippets/checkout.ts" title="A seat and its price, together" />
+
+`typicalTake` says how much one call usually takes. Without it, copies would borrow cents four at a time.
+
+What happens if a copy has the seat but not the money? The run is thrown away, and the method runs again once the
+units are there.
+
+<Figure kind="illustrative" title="A take that finds too little" source="runtime/src/core/escrow.ts (Till), copy.ts">
+  <RerunStepper />
+</Figure>
+
+So a method may run several times before one run counts. It must have no effect outside its handles, and it must not
+catch errors around a `take`. Watch both quantities drain, and raise the price until the money runs out before the
+seats do:
+
+<Figure kind="runtime" title="Two quantities, one method" source="runtime/src/core, running site/src/snippets/checkout.ts">
+  <TwoQuantities />
+</Figure>
+
+## Refunds
+
+`put(n)` adds units: new stock, a cancelled order, the unused part of a reservation. After an exclusive method they
+are on sale at once. After a merge they can be taken on the same copy at once, and elsewhere after the next gossip. A
+returned unit gets a **new serial**, so no ticket number is ever given out twice, not even after a refund. The runtime's
+clean way to say "sorry" after a successful `take` is a `put` in the same method, or to throw.
+
+## "None left" is a promise about everybody
+
+`null` does not mean "none here". It means that the leader asked everyone who holds units and could not collect enough.
+Two details follow from that:
+
+- **If somebody who may hold units does not answer, nobody guesses.** The call fails with `ran: "no"` instead of saying
+  "sold out". One region that is cut off with a few tickets therefore blocks "sold out" everywhere. An option,
+  `escrow.leaseMs`, ends that: a copy then sells only while it is in touch, and is written off when its time is up.
+  You can try both [in the next part](../where-it-stops/#a-region-that-is-cut-off).
+- **"None left" can be early, never late.** Units may be on their way to a copy at that moment. And a copy repeats the
+  answer for 100 ms without asking again, even if tickets were added meanwhile. Otherwise every refused buyer at the end
+  of a sale would cost a round trip.
+
+## When a reply is lost
+
+Rule 2 sounds easy: never copy a serial. The first version of the runtime broke it in the most ordinary way a network
+fails. A copy returned surplus tickets with its gossip; the leader added them to the pool; the *reply* was lost. The
+copy saw an error and put the tickets back into its share. Now the same numbers were in two places. With 20% of such
+replies dropped, the test found **24 tickets sold twice** on its first seed.
+
+<Figure kind="illustrative" title="A lost reply, before and after the fix" source="REVIEW.md, finding 1; runtime/src/core/copy.ts, leader.ts">
+  <LostReply />
+</Figure>
+
+The fix is the classic one: give every transfer an identity. Each return has a number and is sent again until it is
+acknowledged; the leader applies each number once. Borrows work the same way round. Returned units never go back into
+the share. The same idea, applied to whole calls, is the subject of the [next chapter](../retries/).
+
+<Callout kind="honest">
+  A quantity fits one kind of rule: <strong>one total that must not go below zero</strong>, where units are
+  interchangeable. It does not help with seat 12A, with one ticket per user, or with a lock. In the last 1% of the
+  stock it is slower than an exclusive call, because copies hunt for the last units. And nothing refills or expires
+  by itself: an object has no timer.
+</Callout>

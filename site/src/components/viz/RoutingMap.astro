@@ -26,8 +26,8 @@ const clientSa = off(R.sa, 40, 30);
 const steps = [
   "One logical object, several physical pieces. The <strong>leader</strong> (brown) lives in us-east. <strong>Copies</strong> (blue rings) live wherever there is demand. Every piece holds the same kind of state.",
   "<strong>read</strong>: a client in Asia asks <code>stock()</code>. The copy in Asia answers from its snapshot in about 2 ms. The answer may be slightly old, and says how old.",
-  "<strong>merge</strong>: a client in Europe calls <code>join()</code>. The EU copy applies it locally and answers at once. Every 50 ms it gossips its delta to the leader, which passes it on to the other copies.",
-  "<strong>escrow</strong>: a buyer in São Paulo calls <code>buy()</code>. The SA copy spends a ticket from its own share. It only talks to the leader when its share runs low, and then it borrows ahead of time.",
+  "<strong>merge</strong>: a client in Europe calls <code>join()</code>, which adds 1 to a counter. The EU copy applies it locally and answers at once. Every 50 ms it gossips its delta to the leader, which passes it on to the other copies.",
+  "<strong>merge that takes from a quantity</strong>: a buyer in São Paulo calls <code>buy()</code>. The SA copy spends a ticket from its own share. It only talks to the leader when its share runs low, and then it borrows ahead of time.",
   "<strong>exclusive</strong>: <code>addTickets(500)</code> from Asia must go to the leader, 150 ms round trip, where it gets the next number in a single total order.",
   "If most exclusive work comes from Europe, the leader <strong>moves</strong> there: a fenced handoff to a new object in eu. The old leader only forwards from then on.",
 ];

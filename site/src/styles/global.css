@@ -10,7 +10,7 @@
   --text: #dfe3ea;
   --text-2: #b4bccb;
   --dim: #8891a5;
-  --muted: #7a839a; /* was #5f6880 (3.3:1 on --bg); now about 4.8:1 for small text */
+  --muted: #858ea4; /* small text: at least 4.5:1 on the background and on panels */
 
   --blue: #58c4dd;
   --blue-2: #3a9ab3;
@@ -493,3 +493,107 @@ svg.viz .t-serif {
     min-width: 640px;
   }
 }
+
+/* ---------- live figures: panels, chips and logs ---------- */
+.panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0.8em;
+}
+.pane {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.8em 0.95em;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  color: var(--text-2);
+  min-width: 0;
+  transition: border-color 600ms var(--ease);
+}
+.pane h4 {
+  font-family: var(--sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 0.5em;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+}
+.pane h4 small {
+  color: var(--dim);
+  font-weight: 400;
+}
+.pane .big {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  color: var(--text);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  min-height: 1.9em;
+}
+.chip {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  padding: 0.05em 0.55em;
+  border-radius: 6px;
+  border: 1px solid var(--c, var(--line-2));
+  color: var(--text);
+  background: color-mix(in srgb, var(--c, #34405a) 10%, transparent);
+  overflow-wrap: anywhere;
+}
+.chip.new {
+  animation: chip-in 900ms var(--ease);
+}
+@keyframes chip-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.lab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  align-items: center;
+  margin: 0.7em 0;
+  font-family: var(--sans);
+  font-size: 0.74rem;
+  color: var(--dim);
+}
+.seg {
+  flex-wrap: wrap;
+  border-radius: 14px;
+}
+.say {
+  font-family: var(--sans);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-2);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--c, var(--blue));
+  border-radius: 8px;
+  padding: 0.6em 0.95em;
+  margin-top: 0.8em;
+  min-height: 3.2em;
+}
+.say b { color: var(--c, var(--text)); }
+.evlog {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.6;
+  color: var(--text-2);
+  max-height: 11.5em;
+  overflow: auto;
+  margin: 0.6em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.evlog li { margin: 0; }
+.evlog .t { color: var(--dim); margin-right: 0.8em; }

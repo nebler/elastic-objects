@@ -55,7 +55,7 @@ const R = { "us-east": P(-77.4, 38.9), "us-west": P(-122, 37.4), eu: P(8.7, 50.1
       const t = T % CYCLE;
       // 0–4 s: one object; 4–7 s: copies fly out; 7–14 s: local service + gossip; 14–16 s: hold
       const spread = t < 4 ? 0 : t < 7 ? ease.inOut((t - 4) / 3) : t < 15 ? 1 : 1 - ease.inOut((t - 15) / 1);
-      phase.textContent = t < 4 ? "one object: every request crosses the planet" : t < 7 ? "it gets hot, so it copies itself toward its users" : "reads, merges and escrow are served locally; deltas gossip to the leader";
+      phase.textContent = t < 4 ? "one object: every request crosses the planet" : t < 7 ? "it gets hot, so it copies itself toward its users" : "reads, votes and purchases are answered nearby; copies tell each other later";
       copies.forEach((c, i) => {
         const [x, y] = qpt(L0, R[c.o]!, spread);
         c.g.setAttribute("transform", `translate(${x} ${y}) scale(${0.3 + 0.7 * spread})`);

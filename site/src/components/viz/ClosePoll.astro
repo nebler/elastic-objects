@@ -1,0 +1,64 @@
+---
+/** Closing a poll under load on the real runtime: a plain exclusive against one that sees every acknowledged vote. */
+---
+<div data-close>
+  <svg class="viz" viewBox="0 0 860 190" role="img" aria-label="Votes acknowledged on copies, and what the leader has heard">
+    <g class="g"></g>
+  </svg>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-play>Pause</button>
+    <button class="btn" type="button" data-do="closeNow">closeNow()</button>
+    <button class="btn" type="button" data-do="closeExact">closeExact() · sees: "acknowledged"</button>
+    <label class="ctl grow">votes <b><span data-o="r">200</span>/s per region</b><input type="range" min="20" max="400" step="20" value="200" data-rate aria-label="Votes per second and region" /></label>
+  </div>
+  <div class="say" data-o="say" aria-live="polite">Blue is what the leader knows. Yellow is what copies have acknowledged and the leader has not heard yet. Press a button to close the poll.</div>
+</div>
+<script>
+  import { mount, svgEl, reduced } from "../../lib/viz";
+  import { Poll } from "../../snippets/poll";
+  import { SimWorld, start, pump, playButton, pacer, skip, leaderOf, REGIONS } from "../../lib/rt";
+  mount("[data-close]", (root) => {
+    const g = root.querySelector(".g")!;
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const rows = REGIONS.map((r, i) => {
+      const y = 8 + i * 30;
+      const t = svgEl("text", { x: 0, y: y + 15, "font-size": 12 }, g); t.textContent = r;
+      svgEl("rect", { x: 80, y, width: 700, height: 22, rx: 4, fill: "#131a28" }, g);
+      return { r, a: svgEl("rect", { x: 80, y, height: 22, rx: 4, fill: "#e8c468", width: 0 }, g), k: svgEl("rect", { x: 80, y, height: 22, rx: 4, fill: "#1c758a", width: 0 }, g), n: svgEl("text", { x: 860, y: y + 15, "text-anchor": "end", "font-size": 11, class: "t-dim" }, g) };
+    });
+    const foot = svgEl("text", { x: 80, y: 182, "font-size": 12, fill: "#b4bccb" }, g);
+    let w: SimWorld | null = null, acked: Record<string, number> = {}, pace = pacer(), seed = 1;
+    const rate = root.querySelector<HTMLInputElement>("[data-rate]")!;
+    const step = (ms: number) => { for (const r of REGIONS) pace(r, Number(rate.value), ms, () => { const me = w!; void me.client.call(r, "vote", { option: r }).then((o) => { if (me === w && o.ok) acked[r] = (acked[r] ?? 0) + 1; }); }); };
+    const known = () => Object.fromEntries(Object.entries<any>(leaderOf(w!)?.state.votes ?? {}).map(([k, s]) => [k, Object.values<any>(s).reduce((n, [, t]) => n + t, 0)]));
+    const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+    function draw() {
+      if (!w) return;
+      const k = known(), top = Math.max(200, ...Object.values(acked)) * 1.05;
+      for (const x of rows) {
+        const a = acked[x.r] ?? 0, h = Math.min(a, k[x.r] ?? 0);
+        x.a.setAttribute("width", String((a / top) * 700)); x.k.setAttribute("width", String((h / top) * 700));
+        x.n.textContent = a - h ? `${a - h} unheard` : "";
+      }
+      foot.textContent = `${sum(acked).toLocaleString("en-US")} votes acknowledged · ${Math.max(0, sum(acked) - sum(k)).toLocaleString("en-US")} the leader has not heard of`;
+    }
+    async function restart() { w = null; const f = await start(Poll.core, {}, REGIONS, { seed: seed++ }); acked = {}; pace = pacer(); w = f; await skip(w, reduced() ? 1500 : 400, step); draw(); }
+    const l = pump(root, () => w, { speed: () => 0.25, step, draw });
+    playButton(root, l);
+    root.querySelectorAll<HTMLButtonElement>("[data-do]").forEach((b) => b.addEventListener("click", async () => {
+      const me = w; if (!me) return;
+      const before = sum(acked), t0 = me.clock.now();
+      const call = me.client.call("us-east", b.dataset.do!, {});
+      if (!l.running) void skip(me, 600, step).then(draw);
+      const o: any = await call;
+      if (!o.ok || me !== w) return;
+      const counted = sum(o.value), missed = Math.max(0, before - counted), took = me.clock.now() - t0;
+      const exact = b.dataset.do === "closeExact";
+      $("say").style.setProperty("--c", missed ? "#fc6255" : "#83c167");
+      $("say").innerHTML = `<b>${missed ? `${missed} acknowledged votes were not counted.` : "Every vote acknowledged before the call was counted."}</b> ${before} had been acknowledged, the result says ${counted}, and it took ${took.toFixed(0)} simulated ms. ${exact ? "The leader asked every copy first. Votes accepted while it asked may be in the result too, and copies still accept votes afterwards." : "The leader decided from what gossip had brought it."}`;
+    }));
+    rate.addEventListener("input", () => ($("r").textContent = rate.value));
+    void restart();
+  });
+</script>
+<style>.grow { flex: 1 1 200px; }</style>

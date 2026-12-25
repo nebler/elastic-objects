@@ -1,13 +1,13 @@
 ---
-/** Why a stale message cannot undo a handoff: the directory accepts only newer (epoch, version) topologies. */
+/** Why a stale message cannot undo a handoff: the directory accepts only newer (epoch, leader, version) topologies (node.ts `topoOrder`). */
 import Stepper from "../ui/Stepper.astro";
 const steps = [
-  "The <strong>directory</strong> is a small Durable Object in the home region. It holds the current topology: which object is the leader, which copies exist, tagged with an <strong>(epoch, version)</strong> pair. Routers cache it for 200 ms.",
-  "A handoff to eu finishes. The new leader publishes topology <strong>(3, 8)</strong>. The directory compares: 8 is newer than 7, so it accepts.",
-  "A router still holds the old topology (3, 7) and sends an exclusive op to us-east. That leader is sealed, so it forwards to eu. One extra hop; the right answer.",
-  "A delayed publish from earlier, (3, 7), finally arrives. It is not newer than (3, 8), so the directory ignores it. Old news can never overwrite new news.",
-  "A <strong>reset</strong> starts a new sale under a new epoch, (4, 0). Every node of epoch 3 is retired, and anything still tagged epoch 3 is rejected. Resets are serialized, so two concurrent resets mint tickets once (a bug the demo benchmark found). A reset that lands in the middle of a handoff now aborts the handoff, so no successor comes alive in the dead epoch (a bug the code review found). Still open: the <code>retire</code> message is sent once, so if it is lost the old epoch keeps running until something else retires it.",
-  "What this does <em>not</em> survive: a crash in the middle of a handoff. The fence lives inside the protocol (seal + forward + compare at the directory). The research notes say a crash-safe version must <strong>stall exclusive ops</strong> rather than guess, until the seal can be proven.",
+  "The <strong>directory</strong> is a small Durable Object in the home region. It holds the current topology: which object is the leader, which copies exist, tagged with <strong>(epoch, leader, version)</strong>: which life of the object, which leader in that life, which change by that leader. A router asks for it once, and then learns of changes from the answers it gets.",
+  "A handoff to eu finishes. The new leader is the second one of this life, so it publishes <strong>(3, 1, 8)</strong>. That is newer than (3, 0, 7), and the directory accepts it.",
+  "A router still holds the old topology and sends an exclusive call to us-east. That leader is sealed, so it forwards to eu. One extra hop, the right answer, and the new topology comes with it.",
+  "A publish from the sealed leader arrives late. Even if its version number were higher, leader 0 is older than leader 1, so the directory ignores it. (The platform review found that an earlier order without the leader number accepted such a message.)",
+  "<strong>destroy</strong>, then <strong>create</strong>, starts a new life: epoch 4. Nodes of epoch 3 are stopped, and anything still tagged with 3 is refused. The directory keeps the messages it still owes in its own storage and repeats them until they are answered.",
+  "<strong>And after a crash?</strong> A leader that restarts keeps its gate closed until the directory confirms that its epoch still counts. If the directory cannot be reached, it waits. There is no failover: if the leader is gone, exclusive calls wait for it, because nobody can prove from outside that it has stopped.",
 ];
 ---
 <Stepper steps={steps} label="Epoch and version fencing">
@@ -16,10 +16,10 @@ const steps = [
     <g transform="translate(330 30)">
       <rect width="200" height="74" rx="10" fill="#1a2233" stroke="#e8c468" stroke-width="1.6" />
       <text x="100" y="20" text-anchor="middle" font-size="11" class="t-dim">directory</text>
-      <text data-show="0" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(3, 7) us-east</text>
-      <text data-show="1-3" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(3, 8) eu</text>
-      <text data-show="4-5" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(4, 0) us-east</text>
-      <text x="100" y="66" text-anchor="middle" font-size="10" class="t-dim">accepts only newer (epoch, version)</text>
+      <text data-show="0" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(3, 0, 7) us-east</text>
+      <text data-show="1-3" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(3, 1, 8) eu</text>
+      <text data-show="4-5" x="100" y="48" text-anchor="middle" font-size="20" class="t-serif" fill="#dfe3ea">(4, 0, 1) us-east</text>
+      <text x="100" y="66" text-anchor="middle" font-size="10" class="t-dim">accepts only what is newer</text>
     </g>
     <g>
       <rect x="100" y="150" width="24" height="24" transform="rotate(45 112 162)" fill="#1a2233" stroke="#c69c6d" stroke-width="2" />
@@ -30,27 +30,27 @@ const steps = [
     </g>
     <g data-show="1">
       <path d="M 712 150 C 640 90, 600 70, 534 68" fill="none" stroke="#83c167" stroke-width="1.6" marker-end="url(#fe-a)" />
-      <text x="610" y="110" font-size="11" fill="#83c167">publish (3, 8) ✓</text>
+      <text x="610" y="110" font-size="11" fill="#83c167">publish (3, 1, 8) ✓</text>
     </g>
     <g data-show="2">
       <circle cx="300" cy="200" r="16" fill="#1a2233" stroke="#58c4dd" />
       <text x="300" y="204" text-anchor="middle" font-size="9" fill="#58c4dd">router</text>
-      <text x="300" y="236" text-anchor="middle" font-size="10" class="t-dim">cached (3, 7)</text>
+      <text x="300" y="236" text-anchor="middle" font-size="10" class="t-dim">cached (3, 0, 7)</text>
       <path d="M 284 196 L 136 168" stroke="#fc6255" stroke-width="1.4" marker-end="url(#fe-a)" />
       <path d="M 136 156 C 300 120, 560 120, 708 156" fill="none" stroke="#fc6255" stroke-dasharray="4 4" stroke-width="1.4" marker-end="url(#fe-a)" />
       <text x="420" y="138" text-anchor="middle" font-size="11" fill="#fc6255">forwarded: one extra hop</text>
     </g>
     <g data-show="3">
       <path d="M 130 140 C 200 80, 260 70, 326 68" fill="none" stroke="#8891a5" stroke-dasharray="3 4" stroke-width="1.4" marker-end="url(#fe-a)" />
-      <text x="170" y="96" font-size="11" fill="#fc6255">late publish (3, 7) ✗ ignored</text>
+      <text x="170" y="96" font-size="11" fill="#fc6255">late publish (3, 0, 9) ✗ ignored</text>
     </g>
     <g data-show="4">
-      <text x="430" y="170" text-anchor="middle" font-size="12" fill="#e8c468">reset → epoch 4; all epoch-3 nodes retire</text>
-      <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">names carry the epoch: TicketSale/4/leader/us-east/…</text>
+      <text x="430" y="170" text-anchor="middle" font-size="12" fill="#e8c468">destroy + create → epoch 4; epoch-3 nodes are stopped</text>
+      <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">names carry both: TicketSale:show-7/4/leader/us-east/0</text>
     </g>
     <g data-show="5">
-      <text x="430" y="170" text-anchor="middle" font-size="12" fill="#fc6255">crash mid-handoff: not handled</text>
-      <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">needs durable phase records and a seal that survives restart</text>
+      <text x="430" y="170" text-anchor="middle" font-size="12" fill="#83c167">a restarted leader asks first: “epoch 4, do I still lead?”</text>
+      <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">how far a move got is in the journal, so it resumes</text>
     </g>
   </svg>
 </Stepper>

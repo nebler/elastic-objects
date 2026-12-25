@@ -1,0 +1,45 @@
+---
+/** The same core on three hosts (adapters/rivet/README.md "How it maps", runtime/src/do.ts, runtime/src/core/sim.ts). */
+const hosts = [["do", "Durable Objects"], ["rivet", "Rivet Actors"], ["sim", "the simulator"]];
+const rows = [
+  { n: "a node", core: "TicketSale:show-7/3/copy/eu/2", v: { do: "idFromName(name)", rivet: "actor key [\"TicketSale:show-7\", \"3\", \"copy\", \"eu\", \"2\"]", sim: "an entry in a Map" } },
+  { n: "send a message", core: "net.call(from, to, method, args)", v: { do: "stub RPC", rivet: "an action call through the gateway", sim: "a clone, delivered on the virtual clock" } },
+  { n: "write to disk", core: "storage.write(rows)", v: { do: "batched put, then sync()", rivet: "a SQLite transaction", sim: "a Map that survives a crash" } },
+  { n: "wake me often", core: "setTick(ms, keepAlive)", v: { do: "in-memory timer + 5 s alarm", rivet: "timer + keepAwake + a 5 s cron job", sim: "a timer on the virtual clock" } },
+  { n: "live in a region", core: "a region name", v: { do: "a location hint: best effort", rivet: "a node pool: strict", sim: "a row in the latency table" } },
+  { n: "I am broken", core: "fatal(error)", v: { do: "ctx.abort()", rivet: "c.sleep()", sim: "crash, then restart" } },
+];
+---
+<div data-hosts>
+  <div class="seg" role="group" aria-label="Host">{hosts.map(([k, l], i) => <button type="button" data-h={k} aria-pressed={i === 0 ? "true" : "false"}>{l}</button>)}</div>
+  <div class="hs">
+    <div class="head"><span>the core asks for</span><span data-o="host">Durable Objects</span></div>
+    {rows.map((r) => (
+      <div class="r">
+        <div class="a"><b>{r.n}</b><code>{r.core}</code></div>
+        <svg viewBox="0 0 60 20" aria-hidden="true"><path d="M2 10 H 50 M44 5 L52 10 L44 15" fill="none" stroke="#c69c6d" stroke-width="1.6" /></svg>
+        <div class="b">{hosts.map(([k]) => <span data-v={k}>{(r.v as Record<string, string>)[k!]}</span>)}</div>
+      </div>
+    ))}
+  </div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-hosts]", (root) => {
+    const set = (k: string) => {
+      root.querySelectorAll<HTMLElement>("[data-h]").forEach((b) => { const on = b.dataset.h === k; b.setAttribute("aria-pressed", String(on)); if (on) root.querySelector('[data-o="host"]')!.textContent = b.textContent; });
+      root.querySelectorAll<HTMLElement>("[data-v]").forEach((v) => v.classList.toggle("on", v.dataset.v === k));
+    };
+    root.querySelectorAll<HTMLElement>("[data-h]").forEach((b) => b.addEventListener("click", () => set(b.dataset.h!)));
+    set("do");
+  });
+</script>
+<style>
+  .hs { font-family: var(--sans); font-size: 0.78rem; margin-top: 0.8em; }
+  .head, .r { display: grid; grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr); gap: 0.6em; align-items: center; }
+  .head { color: var(--tan); font-size: 0.68rem; letter-spacing: 0.08em; padding-bottom: 0.4em; } .head span:last-child { grid-column: 3; }
+  .r { padding: 0.45em 0; border-top: 1px solid var(--line); }
+  .a b { display: block; font-weight: 600; } .a code { font-size: 0.68rem; background: none; border: 0; padding: 0; color: var(--dim); overflow-wrap: anywhere; }
+  .b { display: grid; } .b span { grid-area: 1 / 1; opacity: 0; transform: translateX(-8px); transition: opacity 500ms var(--ease), transform 500ms var(--ease); overflow-wrap: anywhere; } .b .on { opacity: 1; transform: none; }
+  @media (max-width: 560px) { .head, .r { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); } }
+</style>

@@ -1,13 +1,13 @@
 ---
-/** One call, end to end: client.call("eu", "buy", …) through router, copy and leader (runtime/src/core/client.ts, copy.ts). */
+/** One call, end to end: sales.get("show-7", { region: "eu" }).buy(…) through router, copy and leader (runtime/src/core/client.ts, copy.ts). */
 import Stepper from "../ui/Stepper.astro";
 const lanes = [["Worker · ElasticClient", 110], ["directory", 250], ["copy eu/0", 400], ["leader us-east", 560]] as const;
 const steps = [
-  "<code>client.call(\"eu\", \"buy\", { userId })</code> runs in the stateless Worker. First it needs the topology: who is the leader, which copies exist where.",
-  "The topology is cached for <code>topologyTtlMs</code> (200 ms). If the cache is stale, whichever request notices fetches it from the directory.",
-  "<code>classOf(\"buy\")</code> is <code>escrow</code>, so the router picks a copy in the caller's region (eu), or the nearest region with one, or the leader if that is nearer.",
-  "The copy checks its virtual CPU (over <code>maxQueueMs</code> of queued work → <code>overloaded</code>, and the router retries one other copy), takes a token from its share and runs <code>apply</code> with it.",
-  "It answers at once: <code>{ ok: true, value: { ticketId }, served: \"TicketSale/3/copy/eu/0\" }</code>. The sale's delta is buffered. If the share fell below low water, a borrow goes out in the background.",
+  "<code>sales.get(\"show-7\", { region: \"eu\" })</code> sends nothing. <code>.buy({ userId })</code> does. The router in the Worker first needs the topology: who leads, and which copies exist where.",
+  "It asks the directory <strong>once</strong>. After that, nodes attach a newer topology to their answers, and one older than 30 s is refreshed in the background. No later call waits for the directory.",
+  "<code>buy</code> is a <code>merge</code>, so the router picks a copy in the caller's region (eu), or the nearest region with one, or the leader if that is nearer.",
+  "The copy checks its virtual CPU (over <code>maxQueueMs</code> of queued work → <code>overloaded</code>, and the router retries one other copy), and runs the method. <code>take(1)</code> finds a ticket in the copy's share.",
+  "The answer waits until the sale and the spent ticket are on the copy's disk, in one row. Then the caller gets what the method returned. If the share fell below low water, a borrow goes out in the background.",
   "Within <code>gossipMs</code> (50 ms) the copy gossips the delta to the leader and gets back what it has not seen. Exclusive calls skip all this and go straight to the leader.",
 ];
 ---
@@ -25,23 +25,23 @@ const steps = [
     <g data-show="1+">
       <line x1="114" x2="246" y1="78" y2="78" stroke="#e8c468" marker-end="url(#cl-a)" />
       <line x1="246" x2="114" y1="96" y2="96" stroke="#e8c468" stroke-dasharray="3 3" marker-end="url(#cl-a)" />
-      <text x="180" y="72" text-anchor="middle" font-size="10" fill="#e8c468">topology? (if stale)</text>
+      <text x="180" y="72" text-anchor="middle" font-size="10" fill="#e8c468">topology? (first call)</text>
       <text x="180" y="110" text-anchor="middle" font-size="10" class="t-dim">epoch, leader, copies</text>
     </g>
     <g data-show="2+">
       <rect x="40" y="120" width="140" height="22" rx="5" fill="#131a28" stroke="#c69c6d" />
-      <text x="110" y="135" text-anchor="middle" font-size="10" fill="#c69c6d">classOf(buy) = escrow</text>
+      <text x="110" y="135" text-anchor="middle" font-size="10" fill="#c69c6d">buy: merge → nearest copy</text>
     </g>
     <g data-show="3+">
       <line x1="114" x2="396" y1="154" y2="154" stroke="#c69c6d" marker-end="url(#cl-a)" />
       <text x="255" y="148" text-anchor="middle" font-size="10" fill="#c69c6d">op · origin eu</text>
       <rect x="406" y="146" width="128" height="34" rx="5" fill="#131a28" stroke="#c69c6d" />
       <text x="470" y="160" text-anchor="middle" font-size="10" fill="#dfe3ea">cpu ok · take #917</text>
-      <text x="470" y="174" text-anchor="middle" font-size="10" fill="#dfe3ea">apply → result, delta</text>
+      <text x="470" y="174" text-anchor="middle" font-size="10" fill="#dfe3ea">→ delta → disk</text>
     </g>
     <g data-show="4+">
       <line x1="396" x2="114" y1="196" y2="196" stroke="#83c167" marker-end="url(#cl-a)" />
-      <text x="255" y="190" text-anchor="middle" font-size="10" fill="#83c167">{"{ ok, value: { ticketId: 917 }, served }"}</text>
+      <text x="255" y="190" text-anchor="middle" font-size="10" fill="#83c167">{"{ soldOut: false, ticketId: 917 }"}</text>
     </g>
     <g data-show="5">
       <line x1="404" x2="556" y1="214" y2="214" stroke="#83c167" stroke-dasharray="4 3" marker-end="url(#cl-a)" />

@@ -5,7 +5,7 @@ const steps = [
   "Sixteen keys, one of them hot (red). The question every system answers differently: when one key is too hot for one machine, what do you split?",
   "<strong>Split the keyspace.</strong> Flink key groups, Akka Cluster Sharding, CockroachDB, Spanner and Bigtable range splits move or split <em>ranges of keys</em>. Load spreads across shards, but the hot key is indivisible: its shard stays red.",
   "<strong>Split one key, if its value merges.</strong> Anna replicates hot lattice keys; CRDTs, Doppel and Multi-Record Values split one contended value. This does spread the hot key, but only for data whose updates combine.",
-  "<strong>Split one identity by method.</strong> The proposal: one object whose reads go to copies, merges run anywhere, escrow spends local shares and only exclusive methods stay on one movable leader, with copies added and retired by demand. Akka already does two of these routes; the combination on one identity, with safe resizing, is what this project tests.",
+  "<strong>Split one identity by method.</strong> The proposal: one object whose reads go to copies, merges run anywhere, quantities are spent from local shares and only exclusive methods stay on one movable leader, with copies added and retired by demand. Akka already does two of these routes; the combination on one identity, with safe resizing, is what this project tests.",
 ];
 ---
 <Stepper steps={steps} label="Three ways to split">
@@ -35,7 +35,7 @@ const steps = [
       <text x="430" y="180" text-anchor="middle" font-size="11" class="t-dim">works for counters and sets; not for “is there a ticket left?”</text>
     </g>
     <g data-show="3">
-      {[["read", "#58c4dd"], ["merge", "#83c167"], ["escrow", "#c69c6d"]].map(([n, c], i) => (
+      {[["read", "#58c4dd"], ["merge", "#83c167"], ["quantity", "#c69c6d"]].map(([n, c], i) => (
         <g>
           {[0, 1, 2, 3].map((r) => <circle cx={200 + r * 50} cy={50 + i * 50} r="14" fill="#1a2233" stroke={c} stroke-width="1.6" />)}
           <text x="170" y={54 + i * 50} text-anchor="end" font-size="12" fill={c}>{n} → copies</text>

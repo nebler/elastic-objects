@@ -1,19 +1,18 @@
-// Smoke-test every interactive control on every page and report console errors.
-// Usage: node scripts/interact.mjs [baseUrl]
+// Use every control in every figure, and fail on console errors or a control that cannot be used.
+// Usage: node scripts/interact.mjs [baseUrl] [page ...]
 import { chromium } from "playwright-core";
+import { pages as all } from "./pages.mjs";
 
 const base = process.argv[2] ?? "http://localhost:4321/elastic-objects";
-const pages = ["", "docs/why/", "docs/from-scratch/", "docs/method-classes/", "docs/merging/", "docs/leader-and-migration/",
-  "docs/escrow/", "docs/scaling/", "docs/blood/", "docs/prior-art/", "docs/demo/", "docs/limits/", "docs/api/"];
+const pages = process.argv.length > 3 ? process.argv.slice(3) : all;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 let total = 0;
+let errs = [];
+page.on("console", (m) => { if (["error", "warning"].includes(m.type())) errs.push(m.text()); });
+page.on("pageerror", (e) => errs.push(String(e)));
 for (const p of pages) {
-  const errs = [];
-  page.removeAllListeners("console");
-  page.removeAllListeners("pageerror");
-  page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
-  page.on("pageerror", (e) => errs.push(String(e)));
+  errs = [];
   await page.goto(`${base}/${p}`, { waitUntil: "networkidle" });
   let n = 0;
   // step through every stepper to its end
@@ -34,15 +33,16 @@ for (const p of pages) {
     n++;
     await page.waitForTimeout(150);
   }
-  // press segmented buttons, toggles, game options and other buttons inside figures
-  for (const b of await page.$$("figure .seg button, figure input[type=checkbox], figure .opt, figure [data-preset], figure [data-run], figure [data-mint], figure [data-reset], figure button.c, figure [data-note], figure [data-calm] .btn")) {
-    if (!(await b.isVisible())) continue;
-    await b.scrollIntoViewIfNeeded();
-    await b.click({ timeout: 2000 }).catch(() => {});
+  // press every other control once, and see whether the page survives
+  const controls = "figure button:not([data-prev]):not([data-next]):not([data-goto]), figure input[type=checkbox], figure [data-note], figure [data-col]";
+  for (const b of await page.$$(controls)) {
+    if (!(await b.isVisible().catch(() => false)) || !(await b.isEnabled().catch(() => false))) continue;
+    await b.scrollIntoViewIfNeeded().catch(() => {});
+    await b.click({ timeout: 2000 }).catch((e) => { if (!/not attached|detached/.test(String(e))) errs.push(`cannot click: ${String(e).slice(0, 160)}`); });
     n++;
   }
   await page.waitForTimeout(1500);
-  console.log(`${p || "/"}: ${n} interactions${errs.length ? "  ERRORS: " + errs.join(" | ").slice(0, 800) : ""}`);
+  console.log(`${p || "/"}: ${n} interactions${errs.length ? "  ERRORS: " + errs.join(" | ").slice(0, 900) : ""}`);
   total += errs.length;
 }
 await browser.close();

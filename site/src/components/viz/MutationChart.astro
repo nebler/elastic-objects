@@ -1,0 +1,19 @@
+---
+import { mutations } from "../../data/reviews";
+---
+<div class="ms">
+  {mutations.map((m) => (
+    <div class="m">
+      <div class="h"><b>{m.name}</b><span>{m.caught} of {m.broke} noticed</span></div>
+      <div class="dots" aria-hidden="true">{Array.from({ length: m.broke }, (_, i) => <i class={i < m.caught ? "y" : "n"}></i>)}</div>
+      <p>{m.note} <code>{m.src}</code></p>
+    </div>
+  ))}
+</div>
+<style>
+  .ms { display: grid; gap: 1em; font-family: var(--sans); font-size: 0.78rem; }
+  .h { display: flex; justify-content: space-between; gap: 1em; } .h span { color: var(--dim); }
+  .dots { display: flex; flex-wrap: wrap; gap: 5px; margin: 0.4em 0; }
+  .dots i { width: 15px; height: 15px; border-radius: 4px; } .y { background: var(--green); opacity: 0.8; } .n { border: 1.5px solid var(--red); }
+  p { margin: 0; font-size: 0.72rem; color: var(--dim); } p code { font-size: 0.95em; background: none; border: 0; padding: 0; color: var(--muted); }
+</style>

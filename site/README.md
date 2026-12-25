@@ -1,8 +1,11 @@
 # Elastic Objects: documentation site
 
-An Astro static site that explains elastic objects from scratch: twelve chapters written in MDX, with a landing page and
-about 45 visualizations (step-through diagrams, live models, interactive charts). It is built for GitHub Pages at
-`https://nebler.github.io/elastic-objects/`.
+An Astro static site that explains elastic objects from scratch: twenty chapters in MDX, a landing page and 79
+visualizations. It is built for GitHub Pages at `https://nebler.github.io/elastic-objects/`.
+
+**Many figures run the real runtime.** `runtime/src/core` and its simulator import nothing of Cloudflare's or Node's, so
+`src/lib/rt.ts` loads them in the browser: real copies, gossip, borrowing, journals and leader moves on a virtual clock.
+These figures are labelled *real runtime · simulated time*. If the runtime changes, they change with the next build.
 
 ## Develop
 
@@ -23,28 +26,44 @@ npm run preview      # serves dist/ at http://localhost:4321/elastic-objects/
 
 The build reads files from outside `site/`, so run it from a full checkout of the repository:
 
-- `../blood/ticket_sale.blood`: shown with annotations on the Blood page. The annotations find their lines by
-  searching the source.
-- `../blood/ticket_sale.wasm`: bundled as an asset. The Blood page and the escrow page call it in the browser.
-- `../runtime/src/core/regions.ts` and `node.ts`: the RTT matrix and the default config are imported from here.
-- `../experiments/simulation/results/*.json`: time series are extracted into `src/data/sim-series.json` by
-  `python3 scripts/extract-sim.py`. Run it again after the simulation is re-run.
+| what | where it is used |
+|---|---|
+| `runtime/src/` | the live figures, the RTT matrix, the table of defaults. `explore` runs during the build for chapter 3 |
+| `runtime/examples/`, `examples/agent-swarm/swarm-board.ts` | code samples, through `components/ui/Source.astro` |
+| `runtime/CONTRACT.md` | the contract figure. The build fails if the file changes its shape |
+| `experiments/limits/results/*.json`, `examples/agent-swarm/results/*.jsonl` | charts |
+| `demo/showcase/*.jpg` | the stills of the demo |
+| `blood/ticket_sale.blood`, `blood/ticket_sale.wasm` | the Blood page; the module is also called in the browser |
+| `experiments/simulation/results/*.json` | extracted into `src/data/sim-series.json` by `python3 scripts/extract-sim.py`. Run it again after the simulation is run again |
 
-The other numbers are copied by hand into `src/data/results.ts`, and each block names the results file it comes
-from. Every figure says where its numbers come from: *measured*, *simulated*, *live model* (the mechanism
-re-implemented in the browser), *real code* or *illustration*.
+Other numbers are copied by hand into `src/data/results.ts` and `src/data/reviews.ts`, and into a few components. Each
+block names its source.
+
+**Code samples** are never typed into a chapter. They come from the repository, or from `src/snippets/`, whose files are also what
+the figures run. Check them against the runtime (it needs `npm ci` in `runtime/` first):
+
+```sh
+npm run check:snippets
+```
+
+Every figure says where it comes from: *measured*, *simulated*, *arithmetic*, *real runtime*, *live model* (the mechanism
+written again for the browser), *real code*, *from the repository* or *illustration*.
 
 ## Check
 
-With `npm run preview` running on port 4321:
+With `npm run preview` running on port 4321, one at a time (each starts one headless Chrome):
 
 ```sh
-node scripts/screenshots.mjs http://localhost:4321/elastic-objects   # full-page shots → screenshots/, exits 1 on console errors
-node scripts/figshots.mjs http://localhost:4321/elastic-objects docs/escrow/   # one shot per figure → screenshots/figs/
-node scripts/interact.mjs http://localhost:4321/elastic-objects      # clicks every stepper, slider and toggle; exits 1 on errors
+node scripts/links.mjs        # after a build: internal links, anchors, and paths in the repository. No browser
+node scripts/screenshots.mjs  # every page at desktop and phone width → screenshots/. Fails on console output and overflow
+node scripts/interact.mjs     # uses every stepper, slider, button and switch
+node scripts/scenarios.mjs    # plays the live figures to the end and checks what they claim → screenshots/scenarios/
+node scripts/access.mjs       # visible keyboard focus, search, and nothing that moves under reduced motion
+node scripts/figshots.mjs http://localhost:4321/elastic-objects docs/fields/   # one picture per figure; PHONE=1, STEP=2, REDUCED=1
 ```
 
-These scripts use `playwright-core` with the system Chrome (`channel: "chrome"`).
+The pages come from `src/content/docs`, so a new chapter is checked without a change to the scripts. They use `playwright-core` with the system Chrome
+(`channel: "chrome"`). `astro preview` may go on running in the background: stop it with `npx astro preview stop`.
 
 ## Deploy to GitHub Pages
 
@@ -56,7 +75,7 @@ settings.
 ```yaml
 name: site
 on:
-  push: { branches: [main], paths: ["site/**", "blood/**", "runtime/src/**", "experiments/simulation/results/**"] }
+  push: { branches: [main], paths: ["site/**", "blood/**", "runtime/**", "examples/**", "demo/showcase/**", "experiments/**"] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
@@ -92,14 +111,16 @@ src/
   pages/index.astro          landing page
   pages/docs/[slug].astro    chapter layout: sidebar, table of contents, prev/next
   layouts/Base.astro         shell, top bar, search dialog, chart draw-in
-  components/ui/             Figure, Stepper (step-through), Callout, Eq, Img
+  components/ui/             Figure, Stepper (step-through), Source (code from the repository), Callout, Eq, Img
   components/chart/          build-time SVG LineChart and BarChart
   components/viz/            one component per visualization
   lib/viz.ts                 rAF loop gated on visibility, reduced-motion check, seeded RNG, tween
+  lib/rt.ts                  runs the runtime on its simulator in the browser: start a world, advance it while visible
+  snippets/                  the objects that figures run and chapters show, type-checked against the runtime
   lib/blood.ts               loads ticket_sale.wasm in the browser
   lib/blood.tmLanguage.json  a small TextMate grammar so Blood code is highlighted as Blood
   lib/world.ts               continent outlines (copied from demo/dashboard)
-  data/                      numbers from the results files
+  data/                      numbers from the results files and findings from the reviews
 ```
 
 ## Design notes

@@ -1,0 +1,168 @@
+---
+/**
+ * Two copies edit one field, apart, then exchange deltas. State, deltas and
+ * joins come from the real `defineElastic` (src/snippets/playground.ts).
+ */
+const kinds = ["counter", "max", "set", "log", "each", "quantity", "register", "table"];
+---
+<div data-gallery>
+  <div class="seg" role="group" aria-label="Kind of field">
+    {kinds.map((k, i) => <button type="button" data-kind={k} aria-pressed={i === 0 ? "true" : "false"}>{k}</button>)}
+  </div>
+  <div class="panes two">
+    {[0, 1].map((i) => (
+      <div class="pane" data-pane={i}>
+        <h4><span data-o="name"></span><small data-o="where"></small></h4>
+        <div class="big"><span data-o="peek"></span></div>
+        <div class="lbl">stored</div>
+        <div class="chips" data-o="stored"></div>
+        <div class="lbl">not sent yet</div>
+        <div class="chips" data-o="pending"></div>
+        <div class="lab-row" data-o="ops"></div>
+      </div>
+    ))}
+  </div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-act="swap">Exchange deltas</button>
+    <button class="btn" type="button" data-act="again">Deliver the same deltas again</button>
+    <button class="btn" type="button" data-act="reset">Start over</button>
+  </div>
+  <div class="say" aria-live="polite" data-o="say"></div>
+</div>
+<script>
+  import { mount, onceVisible, reduced } from "../../lib/viz";
+  import { Playground } from "../../snippets/playground";
+  import { Till, Tokens } from "../../../../runtime/src/core/escrow";
+  import { detach } from "../../../../runtime/src/core/guard";
+
+  type Op = [label: string, method: string, args: () => any];
+  const COLORS: Record<string, string> = { eu: "#c69c6d", asia: "#83c167", "us-east": "#58c4dd", create: "#8891a5" };
+  const pick = <T,>(xs: T[]) => { let i = 0; return () => xs[i++ % xs.length]!; };
+  const word = pick(["hello", "is this on?", "sold!", "nice"]), viewers = pick([40, 25, 90, 60]), tag = pick(["rock", "live", "rock", "new"]);
+  const title = pick(["Tonight", "Tonight, 8 pm", "Sold out"]), dish = pick(["pizza", "sushi"]);
+  const K: Record<string, { field: string; ops: Op[]; leader?: boolean; show: (v: any) => string; rule: string }> = {
+    counter: { field: "likes", ops: [["add(1)", "like", () => ({ by: 1 })], ["add(5)", "like", () => ({ by: 5 })]], show: String,
+      rule: "Each copy has its own slot: how often it added, and its running total. Joining keeps, for each slot, the entry with more adds. The value is the sum of the slots." },
+    max: { field: "peak", ops: [["raise(next)", "watch", () => ({ viewers: viewers() })]], show: String, rule: "One number. Joining keeps the higher one, so order and repeats cannot matter. A raise below the current value writes nothing." },
+    set: { field: "tags", ops: [["add(next tag)", "tag", () => ({ tag: tag() })]], show: (v) => `{ ${[...v].join(", ")} }`, rule: "Joining is the union. Two copies that add the same member have added it once." },
+    log: { field: "notes", ops: [["append(…)", "note", () => ({ text: word() })]], show: (v) => `${v.length} record${v.length === 1 ? "" : "s"}`, rule: "Every record gets a name: its writer and a number. Joining is the union by name, so equal texts stay two records and a repeated delivery adds nothing." },
+    each: { field: "votes", ops: [["at(next dish).add(1)", "vote", () => ({ option: dish() })]], show: (v) => [...v].map(([k, h]: any) => `${k} ${h.peek()}`).join(" · ") || "empty", rule: "A field per key, made by the first write. Joining goes key by key and uses the inner field's join: here, a counter's." },
+    quantity: { field: "stock", ops: [["take(1)", "take", () => ({ n: 1 })], ["take(2)", "take", () => ({ n: 2 })], ["put(1)", "refund", () => ({ n: 1 })]], show: (v) => `${v} left`,
+      rule: "Two totals per writer: units put (+) and units taken (−). Each copy may take only units it holds, here six each, so the sum never goes below zero. The Quantities chapter shows how units move." },
+    register: { field: "title", leader: true, ops: [["set(next)", "rename", () => ({ title: title() })]], show: (v) => `“${v}”`, rule: "Only exclusive methods can set it, so the leader hands out the revisions, one after another. Joining keeps the higher revision. A merge gets a handle without set()." },
+    table: { field: "tasks", leader: true, ops: [["set(paint, toggled)", "toggle", () => ({ id: "paint" })], ["set(sand, toggled)", "toggle", () => ({ id: "sand" })], ["delete(paint)", "remove", () => ({ id: "paint" })]],
+      show: (v) => [...v].map(([k, r]: any) => `${k} ${r.done ? "✓" : "○"}`).join(" · ") || "empty", rule: "A register per row. A deleted row leaves its revision behind as a marker, so an old delta that arrives late cannot bring the row back." },
+  };
+  const core = Playground.core;
+  const clone = <T,>(v: T): T => structuredClone(v);
+
+  /** The stored form of one field, as (writer or key, text) pairs. */
+  function parts(kind: string, st: any): [who: string, text: string][] {
+    if (!st) return [];
+    const q = (v: unknown) => JSON.stringify(v);
+    if (kind === "max") return st.length ? [["", String(st[0])]] : [];
+    if (kind === "register") return st.length ? [["us-east", `revision ${st[0]}: ${q(st[1])}`]] : [];
+    if (kind === "counter") return Object.entries<any>(st).map(([w, [n, t]]) => [w, `${w}: ${n} add${n === 1 ? "" : "s"}, total ${t}`]);
+    if (kind === "quantity") return Object.entries<any>(st).map(([k, n]) => [k.slice(1), `${k[0] === "+" ? "+" : "−"}${k.slice(1)}: ${n}`]);
+    if (kind === "set") return Object.keys(st).map((k) => ["", k.slice(1)]);
+    if (kind === "log") return Object.entries<any>(st).map(([k, v]) => [k.replace(/^#+/, "").split("#")[0]!, k[0] === "#" ? `${k.slice(1)} has written ${v}` : `${k}: ${q(v)}`]);
+    if (kind === "table") return Object.entries<any>(st).map(([k, v]) => ["us-east", `${k} · revision ${v[0]}: ${v.length > 1 ? (v[1].done ? "done" : "open") : "deleted"}`]);
+    return Object.entries<any>(st).flatMap(([k, inner]) => Object.entries<any>(inner).map(([w, [n]]) => [w, `${k} · ${w}: ${n}`] as [string, string]));
+  }
+
+  mount("[data-gallery]", (root) => {
+    let kind = "counter";
+    let copies: { name: string; state: any; pending: any; last: any; tokens: Tokens; puts: number }[] = [];
+    let touched = false;
+    const say = root.querySelector<HTMLElement>('[data-o="say"]')!;
+    const panes = [...root.querySelectorAll<HTMLElement>("[data-pane]")];
+
+    function reset() {
+      const init = core.init({ stock: 12 }, new Till({ count: () => 0, peek: () => [], room: () => 1e9, leased: () => true }))!;
+      copies = [K[kind]!.leader ? "us-east" : "eu", "asia"].map((name, i) => ({
+        name, state: core.join(core.state(), clone(init)), pending: null, last: null, tokens: new Tokens([[i * 6, i * 6 + 6]]), puts: 0,
+      }));
+      say.innerHTML = K[kind]!.rule;
+      draw();
+    }
+    function run(i: number, method: string, args: any) {
+      const c = copies[i]!;
+      const till = new Till({ count: () => c.tokens.count, peek: (_, n, skip) => c.tokens.peek(n, skip), room: () => 1e9, leased: () => true }, new Map([["stock", c.tokens.count + 1]]));
+      const { result, delta } = core.write(method, c.state, args, { region: c.name, replica: c.name, origin: c.name, now: 0 }, till);
+      for (const n of till.taken.values()) c.tokens.take(n);
+      if (delta) {
+        c.state = core.join(c.state, clone(detach(delta as any)));
+        c.pending = core.join(c.pending ?? core.state(), clone(detach(delta as any)));
+      }
+      const wrote = delta && (delta as any)[K[kind]!.field];
+      say.innerHTML = delta
+        ? `<b>${method}</b> on ${c.name} wrote the delta <code>${JSON.stringify(wrote).replace(/</g, "&lt;")}</code>${method === "take" ? ` and returned serial ${result}` : ""}. It carries the new total, not “+1”.`
+        : method === "take" ? `<b>${c.name} holds no more units</b>, so take() has nothing to give here. The runtime would now borrow from the leader and run the method again.` : `Nothing to write: the value is already there.`;
+      if (["register", "table", "set", "max", "log"].includes(kind)) say.innerHTML = say.innerHTML.replace(" It carries the new total, not “+1”.", "");
+      draw();
+    }
+    function deliver(again: boolean) {
+      const d = copies.map((c) => (again ? c.last : c.pending));
+      if (!again) for (const c of copies) { c.last = c.pending ?? c.last; c.pending = null; }
+      copies.forEach((c, i) => { const from = d[1 - i]; if (from) c.state = core.join(c.state, clone(from)); });
+      say.innerHTML = again
+        ? `The same deltas arrived a second time. <b>Nothing changed</b>: every join keeps the newer of two entries, and these are the same entries.`
+        : `Both copies joined what they had not seen, and <b>now store the same thing</b>. ${K[kind]!.rule}`;
+      draw(true);
+    }
+    function draw(fresh = false) {
+      copies.forEach((c, i) => {
+        const p = panes[i]!, k = K[kind]!;
+        const $ = (s: string) => p.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+        const lead = k.leader && i === 0;
+        $("name").textContent = lead ? "leader · us-east" : `copy · ${c.name}`;
+        $("where").textContent = k.leader ? (lead ? "exclusive methods" : "reads only here") : "merge methods";
+        $("peek").textContent = k.show(peekOf(c.state, k.field));
+        const chips = (el: HTMLElement, st: any, empty: string) => {
+          const xs = parts(kind, st);
+          el.innerHTML = xs.length ? xs.map(([w, t]) => `<span class="chip${fresh ? " new" : ""}" style="--c:${COLORS[w] ?? "#58c4dd"}"></span>`).join("") : `<span class="none">${empty}</span>`;
+          el.querySelectorAll(".chip").forEach((x, j) => (x.textContent = xs[j]![1]));
+        };
+        chips($("stored"), c.state[k.field], "nothing yet");
+        chips($("pending"), c.pending?.[k.field], "nothing");
+        const ops = $("ops");
+        ops.replaceChildren(...(k.leader && !lead ? [Object.assign(document.createElement("span"), { textContent: "Writes go to the leader." })] : k.ops.map(([label, m, a]) => {
+          const b = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: label });
+          b.setAttribute("aria-label", `${label} on ${c.name}`);
+          b.addEventListener("click", () => { touched = true; run(i, m, a()); ([...ops.querySelectorAll("button")] as HTMLElement[]).find((x) => x.textContent === label)?.focus(); });
+          return b;
+        })));
+      });
+      root.querySelector<HTMLButtonElement>('[data-act="swap"]')!.disabled = !copies.some((c) => c.pending);
+      root.querySelector<HTMLButtonElement>('[data-act="again"]')!.disabled = !copies.some((c) => c.last);
+    }
+    /** What `peek()` says, through the field's own handle. */
+    function peekOf(state: any, field: string) {
+      const h = (Playground.state as any)[field].open({ path: field, field, base: state[field], own: () => undefined, draft: () => ({}), run: { where: "read", writer: "", till: null, live: true } });
+      return field === "votes" || field === "tasks" ? [...h.peekEntries()] : h.peek();
+    }
+    root.querySelectorAll<HTMLButtonElement>("[data-kind]").forEach((b) => b.addEventListener("click", () => {
+      touched = true;
+      kind = b.dataset.kind!;
+      root.querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      reset();
+    }));
+    root.querySelector('[data-act="swap"]')!.addEventListener("click", () => { touched = true; deliver(false); });
+    root.querySelector('[data-act="again"]')!.addEventListener("click", () => { touched = true; deliver(true); });
+    root.querySelector('[data-act="reset"]')!.addEventListener("click", () => { touched = true; reset(); });
+    reset();
+    // Shows itself once, until somebody takes over.
+    onceVisible(root, async () => {
+      const wait = () => new Promise((r) => setTimeout(r, reduced() ? 0 : 1300));
+      const demo = [() => run(0, "like", { by: 1 }), () => run(1, "like", { by: 5 }), () => run(0, "like", { by: 1 }), () => deliver(false)];
+      for (const f of demo) { await wait(); if (touched) return; f(); }
+    }, 0.6);
+  });
+</script>
+<style>
+  .two { margin-top: 0.9em; }
+  .lbl { font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); margin: 0.7em 0 0.35em; }
+  .chips :global(.none) { color: var(--dim); font-size: 0.72rem; }
+  .pane :global(.lab-row) { margin-bottom: 0; min-height: 2em; }
+  .big { overflow-wrap: anywhere; }
+</style>

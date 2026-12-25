@@ -1,86 +1,69 @@
 ---
-/** The router's retry decision, transcribed from runtime/src/core/client.ts `dispatch` (after REVIEW.md finding 4). */
-const classes = ["read", "merge", "escrow", "exclusive"];
-const outcomes = [
-  ["ok", "answer: ok"],
-  ["overloaded", "answer: overloaded"],
-  ["retired", "answer: retired"],
-  ["error", "answer: error"],
-  ["threw", "the RPC threw"],
+/** `ran` and `retryable`, and what the router does by itself. Transcribed from runtime/src/core/client.ts `dispatch` and errors.ts. */
+const kinds = [["read", "a read"], ["plain", "a write without a key"], ["keyed", "a write with a key"]];
+const codes = [
+  ["lost", "the answer was lost"], ["timeout", "timeout"], ["overloaded", "overloaded"], ["retired", "retired"], ["unreachable", "unreachable: a holder of units is silent"],
+  ["threw", "threw"], ["bad_argument", "bad_argument"], ["not_found", "not_found"], ["version", "version"],
 ];
 ---
-<div class="rr" data-retry>
-  <div class="row">
-    <span class="lab">method class</span>
-    <div class="seg" role="group" aria-label="Method class">
-      {classes.map((c, i) => <button type="button" data-c={c} aria-pressed={i === 2 ? "true" : "false"}>{c}</button>)}
-    </div>
-  </div>
-  <div class="row">
-    <span class="lab">first attempt</span>
-    <div class="seg" role="group" aria-label="What happened on the first attempt">
-      {outcomes.map(([k, l], i) => <button type="button" data-k={k} aria-pressed={i === 4 ? "true" : "false"}>{l}</button>)}
-    </div>
-  </div>
-  <div class="verdict" aria-live="polite">
-    <div class="act" data-o="act"></div>
-    <p data-o="why"></p>
+<div data-ran>
+  <div class="row"><span class="lab">the call was</span>
+    <div class="seg" role="group" aria-label="Kind of call">{kinds.map(([k, l], i) => <button type="button" data-k={k} aria-pressed={i === 1 ? "true" : "false"}>{l}</button>)}</div></div>
+  <div class="row"><span class="lab">an attempt ended with</span>
+    <div class="seg" role="group" aria-label="How the attempt ended">{codes.map(([k, l], i) => <button type="button" data-c={k} aria-pressed={i === 0 ? "true" : "false"}>{l}</button>)}</div></div>
+  <div class="panes" aria-live="polite">
+    <div class="pane"><h4>Did it run?</h4><div class="big" data-o="ran"></div><p data-o="why"></p></div>
+    <div class="pane"><h4>What the router does</h4><p data-o="router"></p></div>
+    <div class="pane"><h4>What you should do</h4><div class="big" data-o="retry"></div><p data-o="you"></p></div>
   </div>
 </div>
 <script>
   import { mount } from "../../lib/viz";
-  type V = { act: string; tone: "good" | "warn" | "bad"; why: string };
-  function decide(c: string, k: string): V {
-    if (k === "ok") return { act: "return the result", tone: "good", why: "Nothing to do." };
-    if (k === "threw" && c !== "read")
-      return {
-        act: "report the error; do not retry",
-        tone: "bad",
-        why: `The call may have run on the far side and only the reply was lost. Running ${c === "exclusive" ? "an exclusive op" : c === "escrow" ? "an escrow op such as <code>buy</code>" : "a merge such as <code>join</code>"} again could take effect twice (a second ticket, a second mint), so the router refreshes its topology for the <em>next</em> call and hands the error to the caller.`,
-      };
-    if (k === "threw")
-      return { act: "refresh the topology, retry once", tone: "warn", why: "A read changes nothing, so running it twice is harmless even if the first attempt did run." };
-    if (k === "retired" || k === "error")
-      return {
-        act: "refresh the topology, retry once",
-        tone: "warn",
-        why: "The node answered, so the op did not run: <code>retired</code> comes from a leader whose epoch was reset, or from a copy that was never initialised, so the route is stale (a copy that is merely retiring forwards to the leader instead); an <code>error</code> answer means it refused the op. The router fetches a fresh topology and tries the new target once.",
-      };
-    if (k === "overloaded" && c !== "exclusive")
-      return { act: "try one other copy", tone: "warn", why: "The copy refused before running anything (more than <code>maxQueueMs</code> of queued work). The router picks another copy in the same or the next-nearest region, once." };
-    return { act: "return overloaded", tone: "bad", why: "There is only one leader, so there is no other place to try. The caller sees <code>overloaded</code>." };
-  }
-  mount("[data-retry]", (root) => {
-    let c = "escrow", k = "threw";
-    const act = root.querySelector<HTMLElement>('[data-o="act"]')!;
-    const why = root.querySelector<HTMLElement>('[data-o="why"]')!;
-    const render = () => {
-      const v = decide(c, k);
-      act.textContent = v.act;
-      act.dataset.tone = v.tone;
-      why.innerHTML = v.why + (v.act.includes("retry once") || v.act.includes("other copy") ? " If the second attempt fails too, its answer is returned as it is." : "");
-    };
-    const bind = (attr: string, set: (v: string) => void) =>
-      root.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`).forEach((b) =>
-        b.addEventListener("click", () => {
-          set(b.getAttribute(`data-${attr}`)!);
-          root.querySelectorAll(`[data-${attr}]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-          render();
-        }),
-      );
-    bind("c", (v) => (c = v));
-    bind("k", (v) => (k = v));
+  import { failure } from "../../../../runtime/src/core/errors";
+  const WHY: Record<string, string> = {
+    lost: "Nobody but the node knows. The request or the reply was lost, and both look the same from here.",
+    timeout: "The deadline passed while a node still had the call. It may finish it later.",
+    overloaded: "The node refused before it ran anything: too much queued work, or no room for another key.",
+    retired: "The node is no longer in service, so the route was old.",
+    unreachable: "The node answered that it did not run the call: a copy that may hold units is silent, and “none left” would be a guess.",
+    threw: "Your method threw. Its changes were discarded.",
+    bad_argument: "Refused before it ran: not a whole number of units, an unknown region, or a key that belongs to another call.",
+    not_found: "The object was never created, or it was destroyed.",
+    version: "The caller and the node run code that does not fit together.",
+  };
+  mount("[data-ran]", (root) => {
+    let k = "plain", c = "lost";
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    function render() {
+      const doubt = c === "lost" || c === "timeout";
+      const ran = doubt ? "unknown" : "no";
+      const retryable = doubt ? k !== "plain" : failure(c as any, "no").retryable;
+      $("ran").textContent = k === "read" && doubt ? "“unknown”, and it does not matter" : `“${ran}”`;
+      $("ran").style.color = ran === "no" ? "var(--green)" : "var(--yellow)";
+      $("why").textContent = WHY[c]!;
+      $("router").textContent = c === "timeout" ? "Nothing more: the time is over."
+        : doubt ? (k === "read" ? "Asks another node, up to three attempts, and avoids the silent one for 2 s." : k === "plain" ? "Reports the failure. It never repeats a write without a key. The next call avoids that node for 2 s." : "Repeats it by itself, up to five attempts within the deadline. The repeats go to the leader, which finds the first answer or makes sure that the key never runs elsewhere.")
+        : c === "overloaded" ? (k === "keyed" ? "Reports it. (If an earlier attempt of this call may have run, it says “unknown”.)" : "Tries one other copy. An exclusive call has only the leader.")
+        : c === "retired" ? "Asks the directory for the new topology and tries again once."
+        : c === "unreachable" ? "Reports it. The leader has already asked every holder." : "Reports it. Another node would say the same.";
+      $("retry").textContent = retryable ? "retryable: true" : "retryable: false";
+      $("retry").style.color = retryable ? "var(--green)" : "var(--red)";
+      $("you").textContent = doubt ? (k === "plain" ? "Do not simply repeat it: it could run twice. Find out first, or send a key next time." : k === "read" ? "Repeat it." : "Repeat it with the same key and the same arguments, and without first.")
+        : retryable ? "Repeat it later. Nothing has happened." : "Fix the call. Repeating it gives the same answer.";
+    }
+    for (const [attr, set] of [["k", (v: string) => (k = v)], ["c", (v: string) => (c = v)]] as const)
+      root.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`).forEach((b) => b.addEventListener("click", () => {
+        set(b.getAttribute(`data-${attr}`)!);
+        root.querySelectorAll(`[data-${attr}]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        render();
+      }));
     render();
   });
 </script>
 <style>
-  .rr .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; margin-bottom: 0.7em; }
-  .rr .lab { font-family: var(--sans); font-size: 0.72rem; color: var(--dim); width: 8.5em; }
-  .rr .seg { flex-wrap: wrap; border-radius: 14px; }
-  .verdict { margin-top: 0.6em; background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 0.8em 1em; }
-  .act { font-family: var(--serif); font-size: 1.3rem; }
-  .act[data-tone="good"] { color: var(--green); }
-  .act[data-tone="warn"] { color: var(--yellow); }
-  .act[data-tone="bad"] { color: var(--red); }
-  .verdict p { margin: 0.4em 0 0; font-family: var(--sans); font-size: 0.82rem; color: var(--text-2); line-height: 1.55; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; margin-bottom: 0.7em; }
+  .lab { font-family: var(--sans); font-size: 0.72rem; color: var(--dim); min-width: 11em; }
+  .seg { border-radius: 14px; }
+  .pane p { margin: 0.3em 0 0; line-height: 1.5; }
+  .pane .big { font-size: 1.2rem; }
 </style>

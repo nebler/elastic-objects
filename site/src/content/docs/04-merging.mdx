@@ -47,8 +47,9 @@ So we want a second property, **idempotence**: applying a change twice is the sa
 
 "+1" is not idempotent. `max` is. The trick that makes counters work is to stop sending "+1" and send
 *cumulative* counts instead: each copy keeps its own tally and sends "my tally is now 17". Combining two such
-messages is a `max` per copy, and `max` does not care about order or duplicates. The runtime README makes this a
-rule for object authors: "A merge returns a delta, never an increment."
+messages is a `max` per copy, and `max` does not care about order or duplicates. In the first version of the runtime this was
+a rule that authors had to follow. Today they cannot break it: they write `s.likes.add(1)`, and the field sends the new
+total.
 
 ## Step 3: lattices
 
@@ -74,26 +75,16 @@ join, copies that have heard the same set of changes are in the same state.** No
 
 ## Step 4: CRDTs
 
-A **CRDT** (conflict-free replicated data type) is a data structure built to be a lattice. Two of them carry the
-whole ticket-sale demo:
+A **CRDT** (conflict-free replicated data type) is a data structure built to be a lattice. Two simple ones carry most
+of the ticket sale:
 
-- A **G-counter** (grow-only counter) is a map from copy to that copy's own count. Join is pointwise `max`; the
-  value is the sum. Each copy only ever increments its own slot.
+- A **G-counter** (grow-only counter) is a map from copy to that copy's own count. Join is the larger count, slot by
+  slot; the value is the sum. Each copy only ever writes its own slot.
 - A **grow-only set or map** only adds. Join is union.
 
-The demo's `TicketSale` state is just these, side by side: `total` (a max), `soldBy` and `joined` (G-counters)
-and `sales` (a grow-only map from sale id to ticket number). Its `join` is four lines.
-
-```ts
-// runtime/README.md, the TicketSale join
-join(a, b) {                                   // commutative, associative, idempotent
-  a.total = Math.max(a.total, b.total);
-  lattice.maxMap(a.soldBy, b.soldBy);
-  lattice.union(a.sales, b.sales);
-  lattice.maxMap(a.joined, b.joined);
-  return a;
-},
-```
+You will not have to write one. The state of an elastic object is made of **typed fields**, and each kind of field
+brings its own join. `counter()` is a counter as above, `set()` and `log()` are unions, `max()` is a maximum. The
+[next chapter](../fields/) takes them apart, with the runtime's real joins running in the page.
 
 ## Step 5: gossip, live
 
@@ -127,18 +118,24 @@ that shape:
   </Fragment>
 </Figure>
 
-The runtime adds two refinements: gossip is **adaptive** (every 50 ms while busy, one heartbeat per second when
-idle, because empty RPCs dominate the bill), and staleness is **bounded**: a read older than `maxStalenessMs`
-(default 1,000 ms) first triggers a sync, waiting at most a quarter of the bound, and always reports its age.
+The runtime adds two refinements. Gossip is **adaptive**: every 50 ms while busy, one heartbeat a second with nothing
+to say, and nothing at all once the object is idle. And every read reports how old its answer can be. `ctx.stalenessMs`
+is an upper bound on the age of any write the read may miss, wherever that write was made. Nothing keeps the bound
+small: it grows while any copy is out of contact.
 
-Delta gossip has one trap, and the code review found the runtime had fallen into it (`REVIEW.md` finding 2). The
-leader keeps a log of recent deltas and answers each copy with the entries newer than the version that copy last
-saw; if the copy is older than the log reaches, it must get a full snapshot instead. After the leader moved, the new
-leader's log started at the handoff, so a copy that had been idle and behind received an empty delta, advanced its
-version anyway, and never learned what the others had written before the move. In the review's test, four of five
-copies stayed at 757–799 of 800 joins for good. The leader now remembers the oldest version its log can answer from
-(`logFloor`) and sends a snapshot to any copy older than that. Lattices make replays harmless; they do not make
-*missing* messages harmless.
+<Callout kind="note" title="Two measures of age">
+  The chart above is the age of the copy's snapshot. What a reader misses is older, because a write first has to
+  travel from another copy to the leader. The limits study measured that age against a list of every acknowledged
+  write: 315 ms at the median and 538 ms at p99 with the default gossip
+  (<a href="../where-it-stops/#what-readers-see">simulated</a>). The runtime used to report the smaller number; two
+  studies called that out, and it now reports the honest one.
+</Callout>
+
+Delta gossip has a trap. The leader keeps a log of recent deltas and answers each copy with the entries it has not
+seen; a copy that is too far behind must get the whole state instead. The first version decided that wrongly after a
+quiet move of the leader. A copy received an empty answer, marked itself as up to date, and never learned what the
+others had written: in the test, four of five copies stayed at 757 to 799 of 800 for good. Lattices make *repeated*
+messages harmless. They do not make *missing* ones harmless.
 
 ## Step 6: the CALM theorem
 
@@ -161,12 +158,12 @@ questions.
 </Figure>
 
 “Is there a ticket left?” is non-monotone in exactly this way: selling one more ticket can turn yes into no. So
-`buy` cannot be a merge. It is either exclusive, or it needs a different trick that turns the non-monotone
-question into many small monotone ones. That trick is escrow, and it gets its own chapter after the leader.
+`buy` cannot be a merge that looks at a count. It is either exclusive, or it needs a trick that turns the non-monotone
+question into many small ones that each copy can answer alone. That trick is the [quantity](../quantities/), and it
+gets its own chapter after the leader.
 
 <Callout kind="honest">
-  Nothing in the runtime or the Blood compiler checks that a <code>join</code> is really commutative,
-  associative and idempotent. The runtime's tests check it for the demo object (“merges converge on every copy
-  after quiescence”, and a randomized harness across seeds, including one that drops 3% of data-path messages). A
-  wrong join would silently break convergence.
+  Because the joins are generated, one correct implementation per kind of field serves every object, and the
+  runtime's tests check the three laws on random states of a real run. You can repeat that check in the next chapter.
+  What no join can fix is a method that <em>decides</em> from old data.
 </Callout>

@@ -1,0 +1,176 @@
+---
+title: Runtime API reference
+short: API reference
+description: Define an object, test it, host it and call it. Fields, method classes, errors, keys, versions and configuration of the elastic-objects runtime, version 0.3.
+order: 20
+part: Reference
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import NameDecoder from "../../components/viz/NameDecoder.astro";
+import ConfigTable from "../../components/viz/ConfigTable.astro";
+import CallLifecycle from "../../components/viz/CallLifecycle.astro";
+import HandleMatrix from "../../components/viz/HandleMatrix.astro";
+
+This page follows `runtime/README.md` and `runtime/CONTRACT.md`. The three files below are the quick start of the
+repository. They are read from there when the site is built, and the runtime's tests run them.
+
+| entry point | for |
+|---|---|
+| `@elastic-objects/runtime` | definitions. Imports nothing of Cloudflare's, so a unit test can load the file |
+| `@elastic-objects/runtime/cloudflare` | `elasticObject` and `elasticClient` |
+| `@elastic-objects/runtime/test` | `simulate` and `explore` |
+| `@elastic-objects/runtime/core` | for adapters that host the runtime elsewhere |
+
+The package is not on npm. Install it from a clone, with the types that its source needs, and set
+`"skipLibCheck": true`:
+
+```sh
+npm i ../elastic-objects/runtime
+npm i -D @cloudflare/workers-types @types/node typescript vitest wrangler
+```
+
+## 1. Define
+
+<Source file="runtime/examples/quick-start/ticket-sale.ts" title="ticket-sale.ts" />
+
+| part of the definition | |
+|---|---|
+| `name` | the type's name. Many objects share it, and each has its own id |
+| `state` | the fields. Names must not start with a digit or an underscore |
+| `create(s, params)` | runs once in the life of an object, before any other call |
+| `methods` | each made with `read`, `merge` or `exclusive` |
+| `version`, `renamed`, `removed` | for [changing a definition](../durability/#two-versions-at-once) |
+| `summary` | optional: numbers for `admin(id).stats()` |
+
+Annotate the arguments of every method. Without a type TypeScript takes them for `any`, at the caller too, and says
+nothing.
+
+### Methods
+
+| made with | runs on | may |
+|---|---|---|
+| `read((s, args, ctx) => …)` | nearest copy | look |
+| `merge((s, args, ctx) => …)` | nearest copy | look, and write what commutes |
+| `exclusive((s, args, ctx) => …)` | the leader, one at a time | everything |
+| `exclusive({ sees: "acknowledged" }, …)` | the leader, after asking every copy | everything, and `value()` works on every field |
+| `exclusive({ key: "taskId" }, …)` | the leader | the same, but promises an order only between calls with the same key |
+
+`ctx` has `now`, the clock of the machine; `region`, the caller's; and `key`, the idempotency key if there is one. Reads
+also get `sinceSyncMs` and `stalenessMs`. A method is synchronous. It returns plain values, not a handle and not what
+`take` returned. It must have no effect outside its handles.
+
+### Fields
+
+| field | holds | read | a merge adds | an exclusive adds |
+|---|---|---|---|---|
+| `quantity({ typicalTake? })` | a total that never goes below zero | `peek` | `take(n)`, `put(n)` | |
+| `counter()` | a sum, negative amounts allowed | `peek` | `add(n)` | |
+| `max(floor = 0)` | the highest value seen | `peek` | `raise(n)` | |
+| `set<T>()` | strings or numbers, grow-only | `peek`, `peekHas`, `peekSize` | `add(v)` | |
+| `log<T>()` | records, each kept once, in no fixed order | `peek`, `peekSize` | `append(v)` | `dropWhile(test)` |
+| `register(initial)` | one value | `peek` | | `value`, `set` |
+| `table<Row>()` | rows by string key | `peek(key)`, `peekEntries` | | `get`, `entries`, `set`, `delete` |
+| `each(field)` | a counter, max, set, log or `each` per string key | `at(key)`, `peekEntries` | | |
+
+<Figure kind="illustrative" title="The same table, by class" source="runtime/src/core/fields.ts">
+  <HandleMatrix />
+</Figure>
+
+What a handle returns is read-only. To change a row, `set` a changed copy: `{ ...row, done: true }`. Records and rows may
+hold what JSON can, plus `Map`, `Set`, `Date`, `bigint`, `Uint8Array` and `undefined`.
+
+## 2. Test
+
+<Source file="runtime/examples/quick-start/ticket-sale.test.ts" title="ticket-sale.test.ts" />
+
+`simulate` runs the object with a copy in every region, on virtual time. The same seed gives the same run.
+
+| it returns | |
+|---|---|
+| `create`, `get`, `destroy`, `admin` | the same client as in a Worker |
+| `regions` | the names of the five regions |
+| `settle()` | let every copy hear everything |
+| `sleep(ms)` | let virtual time pass. It starts near 0, and moves only while a call is waiting |
+| `exact(id)` | the state with every write in it. Throws if units are missing |
+
+`explore` looks for merges that decide from old data. This is how [this site](../method-classes/#what-the-compiler-catches-and-what-it-cannot) calls it:
+
+<Source file="site/src/snippets/explore.ts" title="Looking for a counterexample" />
+
+## 3. Host and call
+
+<Source file="runtime/examples/quick-start/worker.ts" title="worker.ts" />
+
+<Source file="runtime/examples/quick-start/wrangler.jsonc" title="wrangler.jsonc" />
+
+Every node, the directory included, is an instance of the one class that `elasticObject` returns.
+
+<Figure kind="illustrative" title="One call, end to end" source="runtime/src/core/client.ts, copy.ts">
+  <CallLifecycle />
+</Figure>
+
+| call | what it does |
+|---|---|
+| `create(id, params)` | makes the object unless it exists, and returns `{ created }`. Repeat it, race it: nothing is erased |
+| `get(id, { region })` | the object's methods. `region` is where the caller is. Nothing is sent |
+| `.method(args, { key, first, timeoutMs })` | returns what the method returned, or throws an `ElasticError` |
+| `destroy(id)` | stops every node and returns `{ destroyed, silent }` |
+| `admin(id)` | `audit()`, `stats()`, `topology()`, `moveLeader(region)`, and `reset(params)`, which **erases** a live object. For operators and tests, not part of the contract |
+
+<Callout kind="note" title="Before production">
+  Without options, <code>elasticObject</code> injects the latency of simulated regions and charges 1 ms of virtual CPU for each
+  call. Set <code>latency: {"{ scale: 0 }"}</code> and <code>locationHints: true</code>. Without a <code>secret</code>,
+  every piece of code that has the binding is trusted. And read <a href="../limits/">Limits</a>: nobody has done this yet.
+</Callout>
+
+## Errors
+
+Every failure is an `ElasticError` with `code`, `ran` and `retryable`. [Did it run?](../retries/) explains them.
+
+| code | ran | meaning |
+|---|---|---|
+| `overloaded` | no | too much queued work, or no room to remember another key |
+| `retired` | no | the route was stale twice |
+| `unreachable` | either | a node that had to answer did not |
+| `timeout` | unknown | the deadline passed (`timeoutMs`, 10 s by default) |
+| `not_found` | no | never created, or destroyed |
+| `bad_argument` | no | not a whole number of units, an unknown region, a value that state cannot hold, a key used for another call |
+| `threw` | no | your method threw. Its changes were discarded |
+| `unknown_op`, `version` | no | the caller and the node, or two nodes, run code that does not fit together |
+| `unauthorized` | no | the secret is missing or wrong |
+| `storage` | no | the node could not read its disk |
+
+If an earlier attempt of the same keyed call may have run, any of these comes with `ran: "unknown"`.
+
+## Node names
+
+<Figure kind="real" title="Decode a node name" source="runtime/src/core/node.ts (names)">
+  <NameDecoder />
+</Figure>
+
+## Configuration
+
+Pass a partial `config` in the options of `elasticObject` and `elasticClient`. These are the defaults, read from the
+runtime when this site was built:
+
+<ConfigTable />
+
+## Source map
+
+| piece | file |
+|---|---|
+| definitions, fields and their joins | `core/elastic.ts`, `core/fields.ts` |
+| the typed client, the router | `core/typed.ts`, `core/client.ts` |
+| copies, the leader, the directory | `core/copy.ts`, `core/leader.ts`, `core/directory.ts` |
+| quantities | `core/escrow.ts` |
+| keys | `core/keys.ts` |
+| the journal and its output gate | `core/journal.ts`, `core/durable.ts` |
+| versions | `core/schema.ts`, `core/envelope.ts` |
+| when to add copies and move the leader | `core/policy.ts` |
+| the simulator | `core/sim.ts` |
+| Durable Objects | `do.ts` |
+| the test kit | `simulate.ts`, `explore.ts` |
+
+All under `runtime/src`. `npm test` there runs about 180 tests in the simulator and 10 in workerd.

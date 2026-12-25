@@ -2,7 +2,7 @@
 title: Prior art, and what is actually new
 short: Prior art
 description: Almost every piece of this design exists somewhere. This chapter maps who does what for one hot identity, and states the narrower claim that survives the comparison.
-order: 9
+order: 15
 part: Context
 ---
 import Figure from "../../components/ui/Figure.astro";
@@ -11,6 +11,7 @@ import NoveltyMatrix from "../../components/viz/NoveltyMatrix.astro";
 import SplitSpectrum from "../../components/viz/SplitSpectrum.astro";
 import PrimaryMoves from "../../components/viz/PrimaryMoves.astro";
 import PoolShapes from "../../components/viz/PoolShapes.astro";
+import WhoShips from "../../components/viz/WhoShips.astro";
 
 The honest starting point, from the project's own landscape review (`research/landscape.md`):
 
@@ -33,7 +34,7 @@ survives failures.
 
 The test is one concert, one document or one SKU whose ID never changes. Click a cell for the evidence.
 
-<Figure kind="illustrative" title="Five behaviours, ten systems" source="research/landscape.md (System comparison, closest matches)">
+<Figure kind="illustrative" title="Five behaviours, ten systems" source="research/landscape.md; Durable Objects updated from research/positioning.md">
   <NoveltyMatrix />
   <Fragment slot="caption">
     A summary of the landscape review's table, simplified to five columns. “Configured” means copies can serve the
@@ -69,7 +70,7 @@ programs need no coordination, and Hydro builds a compiler and runtime around a 
 targets a dataflow language inside Rust, not the ordinary methods of an actor, and no runtime that resizes an actor's
 serving set was found.
 
-**CRDTs** make replicated state mergeable, and the runtime's state is built from them (G-counters, grow-only maps).
+**CRDTs** make replicated state mergeable, and the fields of the runtime are small ones (G-counters, grow-only maps, registers with revisions).
 Production CRDTs are libraries: you opt into the type and lose invariants that need coordination, unless you add
 something like bounded counters (Balegas et al.; AntidoteDB's implementation).
 
@@ -80,12 +81,12 @@ grain into a geo-replicated set and back.
 **Calvin** fixes a global order with a sequencer, so deterministic replicas agree without two-phase commit. The
 leader's `seq` is the same idea at the scale of one object. Ordering is still coordination.
 
-**Shopify's inventory reservations** are the strongest production evidence for the escrow idea: after contention on
+**Shopify's inventory reservations** are the strongest production evidence for the idea behind quantities: after contention on
 a quantity row, Shopify moved to a pool of up to 1,000 unit rows per item and location, claimed with
 `SKIP LOCKED` and replenished by a ledger. A pool resembles pre-allocated rights; it lives in one database rather
 than in independent geographic writers.
 
-Escrow's relatives all split one scarce quantity into pieces that can be spent without touching the others. They
+The relatives of a quantity all split one scarce quantity into pieces that can be spent without touching the others. They
 differ in *where* the pieces live and who moves them:
 
 <Figure kind="illustrative" title="Four ways to split one quantity" source="research/landscape.md (System comparison; Shopify, MRV, AntidoteDB)">
@@ -116,13 +117,27 @@ The review lists four things that would make the claim real:
    shifts, a cut link during borrowing, a duplicated payment callback and a replica retired with delayed updates.
    A safe refusal and an incorrect sale are different outcomes.
 
-None of the four is done. The runtime has a per-method contract and reports staleness, and its tests cover
-reordering, leader moves and lost messages (the code review added fault injection), but not crashes, partitions or
-the baselines above.
+Since that review the runtime has a written contract per method, a bound on staleness, and tests that lose, repeat and
+delay messages and crash every node. It still has no session guarantee, no way to close a sale against copies that go
+on selling, and **no benchmark against any of these baselines**.
 
-## Who could ship this first
+## What is still worth building?
 
-The review's judgement, with no private roadmap information: **Akka** has the closest API; **Cloudflare** already runs
-regional replicas for D1 on Durable Object infrastructure and owns routing and placement; **Orleans** has most of the
-mechanisms; **Restate** and **Rivet** have the keyed APIs; and a database vendor may solve inventory without offering
-actors at all. "Regional read speed alone would reproduce an existing feature."
+A later look at the market (`research/positioning.md`) narrowed the claim further.
+
+<Figure kind="illustrative" title="Four parts, and who ships them" source="research/positioning.md, research/bolder-paths.md (December 2026)">
+  <WhoShips />
+</Figure>
+
+So a pitch built on "regional read copies" would have a short life. If a platform ships its own, this runtime should
+use them and delete its read path. What remains is **writes to one hot key**. Even there it is not alone.
+[ThrottleKit](https://github.com/AmeyaBorkar/throttlekit), a library for rate limits, documents leases that bound what
+regions admit, with regional shares and token escrow. The review did not verify its claims independently, and says it deserves a
+fair comparison.
+
+## Who could ship it first
+
+The review's judgement, with no private roadmap information: **Akka** has the closest API. **Cloudflare** owns routing,
+placement and the storage layer, and is already testing read replicas. **Orleans** has most of the mechanisms.
+**Restate** and **Rivet** have the keyed APIs. And a database vendor may solve inventory without offering actors at
+all.

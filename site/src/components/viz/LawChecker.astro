@@ -1,0 +1,89 @@
+---
+/** The three laws, checked on random states with the real generated join, next to a wrong hand-written one. */
+---
+<div data-laws>
+  <div class="lab-row">
+    <div class="seg" role="group" aria-label="Which join">
+      <button type="button" data-j="real" aria-pressed="true">generated join</button>
+      <button type="button" data-j="wrong" aria-pressed="false">hand-written: adds the totals</button>
+    </div>
+    <button class="btn primary" type="button" data-run>Check 1,000 random states</button>
+  </div>
+  <div class="panes">
+    {[["commutative", "a ⊔ b = b ⊔ a", "order does not matter"], ["associative", "(a ⊔ b) ⊔ c = a ⊔ (b ⊔ c)", "grouping does not matter"], ["idempotent", "(a ⊔ b) ⊔ b = a ⊔ b", "repeats do not matter"]].map(([k, f, d]) => (
+      <div class="pane law" data-law={k}>
+        <h4>{k}<small>{d}</small></h4>
+        <div class="f">{f}</div>
+        <div class="track"><i></i></div>
+        <div class="res" data-o="res">not checked yet</div>
+      </div>
+    ))}
+  </div>
+</div>
+<script>
+  import { mount, rng, onceVisible, reduced } from "../../lib/viz";
+  import { Playground } from "../../snippets/playground";
+  const core = Playground.core;
+  const clone = <T,>(v: T): T => structuredClone(v);
+  /** Same content, whatever the order of keys. */
+  const canon = (v: any): string => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+  mount("[data-laws]", (root) => {
+    let which = "real", round = 0;
+    const wrong = (a: any, b: any) => {
+      for (const w in b.likes) a.likes[w] = [(a.likes[w]?.[0] ?? 0) + b.likes[w][0], (a.likes[w]?.[1] ?? 0) + b.likes[w][1]];
+      return a;
+    };
+    const cards = [...root.querySelectorAll<HTMLElement>("[data-law]")];
+    async function run() {
+      const me = ++round, r = rng(7);
+      const join = (a: any, b: any) => (which === "real" ? core.join(clone(a), clone(b)) : wrong(clone(a), clone(b)));
+      // States of one object: each copy's running history, seen at random moments.
+      const now: Record<string, any> = { eu: core.state(), asia: core.state(), "us-east": core.state() };
+      const seen: any[] = [];
+      for (let i = 0; i < 400; i++) {
+        const w = ["eu", "asia", "us-east"][Math.floor(r() * 3)]!;
+        const ops = w === "us-east" ? ["rename", "toggle", "remove"] : ["like", "watch", "tag", "note", "vote"];
+        const args = { by: 1 + Math.floor(r() * 5), viewers: Math.floor(r() * 99), tag: "abc"[Math.floor(r() * 3)], text: "x", option: "pq"[Math.floor(r() * 2)], title: `t${i}`, id: "mn"[Math.floor(r() * 2)] };
+        const { delta } = core.write(ops[Math.floor(r() * ops.length)]!, now[w], args, { region: w, replica: w, origin: w, now: 0 }, null as any);
+        if (delta) now[w] = core.join(now[w], clone(delta));
+        if (r() < 0.2) now[w] = core.join(now[w], clone(now[["eu", "asia", "us-east"][Math.floor(r() * 3)]!]));
+        seen.push(clone(now[w]));
+      }
+      const pick = () => seen[Math.floor(r() * seen.length)]!;
+      const bad = [0, 0, 0];
+      const example = ["", "", ""];
+      const value = (s: any) => Object.values<any>(s.likes).reduce((n, [, t]) => n + t, 0);
+      for (let i = 1; i <= 1000; i++) {
+        const [a, b, c] = [pick(), pick(), pick()];
+        const sides = [[join(a, b), join(b, a)], [join(join(a, b), c), join(a, join(b, c))], [join(join(a, b), b), join(a, b)]];
+        sides.forEach(([x, y], k) => { if (canon(x) !== canon(y)) { bad[k]!++; example[k] ||= `likes: ${value(x)} instead of ${value(y)}`; } });
+        if (i % 25 === 0) {
+          if (!reduced()) await new Promise((f) => setTimeout(f, 30));
+          if (me !== round) return;
+          cards.forEach((el, k) => {
+            el.querySelector<HTMLElement>("i")!.style.transform = `scaleX(${i / 1000})`;
+            el.classList.toggle("no", bad[k]! > 0);
+            el.classList.toggle("yes", bad[k] === 0);
+            el.querySelector('[data-o="res"]')!.textContent = bad[k] ? `broken in ${bad[k]} of ${i}. First: ${example[k]}` : `holds in ${i} of ${i}`;
+          });
+        }
+      }
+    }
+    root.querySelector("[data-run]")!.addEventListener("click", run);
+    root.querySelectorAll<HTMLButtonElement>("[data-j]").forEach((b) => b.addEventListener("click", () => {
+      which = b.dataset.j!;
+      root.querySelectorAll("[data-j]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      void run();
+    }));
+    onceVisible(root, run, 0.5);
+  });
+</script>
+<style>
+  .f { font-family: var(--serif); font-size: 1.05rem; color: var(--text); }
+  .track { height: 3px; background: var(--line-2); border-radius: 2px; margin: 0.8em 0 0.5em; overflow: hidden; }
+  .track i { display: block; height: 100%; background: var(--green); transform: scaleX(0); transform-origin: 0 50%; }
+  .no .track i { background: var(--red); }
+  .res { font-size: 0.74rem; color: var(--dim); min-height: 2.6em; }
+  .yes .res { color: var(--green); }
+  .no .res { color: var(--red); }
+</style>

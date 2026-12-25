@@ -1,0 +1,123 @@
+---
+title: Crashes, sleep and rolling deploys
+short: Durability and deploys
+description: An acknowledged call survives the crash of any node. Old and new code can run side by side. An idle object goes to sleep. This chapter lets you crash, upgrade and wake the real runtime.
+order: 9
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import OutputGate from "../../components/viz/OutputGate.astro";
+import CrashLab from "../../components/viz/CrashLab.astro";
+import DurabilityCost from "../../components/viz/DurabilityCost.astro";
+import RollingDeploy from "../../components/viz/RollingDeploy.astro";
+import SleepWake from "../../components/viz/SleepWake.astro";
+
+A platform moves, restarts and upgrades objects whenever it likes. The first version of the runtime kept everything in
+memory, so any of that lost sales. Now the promise is one sentence: **once a call has returned, its effect survives the
+loss of any node's memory, or of all of them at once.**
+
+## Write it down before you say it
+
+Each node keeps a **journal**: a log of its changes in its own storage. The order of steps is what matters.
+
+<Figure kind="illustrative" title="The output gate" source="runtime/src/core/journal.ts, durable.ts, replica.ts">
+  <OutputGate />
+</Figure>
+
+The gate sits in one place that every reply and every message passes through. So no path through the code can answer
+first and write later. What each node writes down differs:
+
+| node | keeps on disk | after a restart |
+|---|---|---|
+| leader | the state, the log of deltas, keys, where every unit is, how far a move got | stays closed until the directory confirms that it still leads |
+| copy | only what nobody else has: writes and keys it has not reported, its share, units it is returning | fetches the state from the leader, sends what it had not sent, and only then serves |
+| directory | which nodes exist, and messages it still owes | sends them again until they are answered |
+
+## Crash it
+
+Three copies sell 60 tickets a second. Crash anything, as often as you like, then stop and count. After that, untick
+`durable` and crash the leader once.
+
+<Figure kind="runtime" title="A sale, and your crashes" source="runtime/src/core, running runtime/examples/ticket-sale.ts on runtime/src/core/sim.ts">
+  <CrashLab />
+  <Fragment slot="caption">
+    The count compares the ticket numbers that buyers were told with the records in the object. Calls that were under way
+    at a crash end as <code>ran: "unknown"</code>: some of them did buy a ticket, and the buyer does not know. That is what
+    <a href="../retries/">keys</a> are for.
+  </Fragment>
+</Figure>
+
+## What it costs
+
+A write waits for one commit. Calls that arrive while a commit is under way share the next one, so the number of rows
+per call falls as the load rises.
+
+<Figure kind="simulated" title="Time of a merge, with and without a disk" source="runtime/README.md (Cost of durability); 8 seeds, virtual time">
+  <DurabilityCost which="latency" />
+  <Fragment slot="caption">How long a commit takes on Cloudflare has not been measured. 2 and 10 ms are assumptions, so the added time is one too.</Fragment>
+</Figure>
+
+<Figure kind="simulated" title="Rows written for each write call" source="runtime/README.md (Cost of durability)">
+  <DurabilityCost which="rows" />
+  <Fragment slot="caption">At $1 per million rows, a million writes cost about $0.50 to $1.40 in rows. On a laptop, where all objects share one disk, saturated throughput fell by a factor of 4 to 6 (measured, and noisy).</Fragment>
+</Figure>
+
+## Two versions at once
+
+A deploy does not reach every node at the same moment. For seconds or minutes, a copy with the new code reports to a
+leader with the old one. Say version 2 adds a field. The old leader does not know it, and would drop the writes while
+acknowledging them. A review did exactly this to the first durable runtime: **0 of 100** acknowledged writes to the new
+field were left at the end.
+
+<Figure kind="runtime" title="A rolling deploy, node by node" source="runtime/src/core/schema.ts, copy.ts, running site/src/snippets/versions.ts">
+  <RollingDeploy />
+</Figure>
+
+Every message and every stored state now says which fields its sender has, and of what kind. What a peer cannot store
+is not sent; the sender keeps it on its own disk. What you have to do depends on the change:
+
+| change | what to do |
+|---|---|
+| add a field or a method | nothing |
+| rename a field | raise `version`, and say `renamed: { newName: "oldName" }`. Not for a quantity |
+| remove a field | raise `version`, and list it in `removed` |
+| change a method's class | raise `version` |
+| change what a register, row or record holds | the runtime does not look inside. Accept both shapes |
+| change a field's kind | give it a new name |
+
+<Source file="site/src/snippets/versions.ts" from="// Renaming or removing" to="  removed" title="Version 2 of the Shop object, the part that matters" />
+
+If you forget, nothing is lost: state with a field that is not accounted for is **refused**, with `version` and
+`ran: "no"`. The same happens when somebody rolls back to code that cannot read the stored state. Deploy the newer code
+again, and the object goes on.
+
+## Sleep
+
+Most objects are idle most of the time. An idle Durable Object costs almost nothing, because the platform can remove it
+from memory. The first elastic leader set a timer when it started and never stopped it. The limits study worked out the
+price: **$4.74 a month for an object that nobody uses**, or $4.7 million for a million of them.
+
+Now a leader without copies stops its timers one second after the last call.
+
+<Figure kind="runtime" title="A crowd comes and goes" source="runtime/src/core/leader.ts (maybeSleep), policy.ts">
+  <SleepWake />
+  <Fragment slot="caption">
+    Copies leave after five quiet seconds and hand their units back. Then nothing ticks. The next call wakes the leader,
+    and a cold object is simply one ordinary Durable Object again, plus a sleeping directory. The runtime's tests also check this on
+    local workerd. Nobody has seen it on a real bill.
+  </Fragment>
+</Figure>
+
+## From create to destroy
+
+Each object has an id, and `create(id, params)` makes it unless it exists. Call it from ten places at once: one object
+is made, and nothing is erased. `destroy(id)` stops the leader and every copy, and returns only then. A node that cannot
+be reached is listed in `silent`: it may go on accepting calls until it is back, and those are lost.
+
+<Callout kind="honest">
+  What is not covered: the loss of a node's <em>storage</em>, and anything about how deployed Durable Objects behave.
+  Every crash in the tests is a crash in the simulator, or of an object in local workerd. A node that is down is
+  waited for; nobody takes its place.
+</Callout>

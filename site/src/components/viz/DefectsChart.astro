@@ -1,0 +1,61 @@
+---
+/** Findings per review round, stacked by severity. Click a round to read them. */
+import { rounds, type Sev } from "../../data/reviews";
+const sevs: Sev[] = ["critical", "high", "medium", "low"];
+const col: Record<Sev, string> = { critical: "#fc6255", high: "#e8c468", medium: "#58c4dd", low: "#5b6785" };
+const W = 860, base = 226, unit = 9, gw = W / rounds.length;
+---
+<div data-defects>
+  <svg class="viz chart" viewBox={`0 0 ${W} 262`} role="img" aria-label="Defects found per round, by severity">
+    {sevs.map((s, i) => <g transform={`translate(${i * 95} 12)`}><rect width="11" height="11" y="-9" rx="2" fill={col[s]} /><text x="17" y="1" font-size="11.5">{s}</text></g>)}
+    {rounds.map((r, i) => {
+      let y = base;
+      return (
+        <g class="col" data-col={r.id}>
+          <rect class="hit" x={i * gw + 4} y="22" width={gw - 8} height="236" rx="8" fill="transparent" />
+          {[...sevs].reverse().map((s) => {
+            const n = r.found.filter(([x]) => x === s).length;
+            const h = n * unit; y -= h;
+            return n ? <g><rect class="bar" x={i * gw + gw / 2 - 24} y={y} width="48" height={h - 1.5} rx="2" fill={col[s]} style={`transition-delay:${i * 120}ms`} /><text x={i * gw + gw / 2} y={y + h / 2 + 4} text-anchor="middle" font-size="11" fill={s === "low" ? "#dfe3ea" : "#0f1420"}>{n}</text></g> : null;
+          })}
+          <text x={i * gw + gw / 2} y={y - 7} text-anchor="middle" font-size="13" class="t-serif" fill="#dfe3ea">{r.found.length}</text>
+          <text x={i * gw + gw / 2} y="246" text-anchor="middle" font-size="11">{r.name}</text>
+        </g>
+      );
+    })}
+    <line x1="0" x2={W} y1={base} y2={base} stroke="#34405a" />
+  </svg>
+  <div class="seg" role="group" aria-label="Round">{rounds.map((r, i) => <button type="button" data-round={r.id} aria-pressed={i === rounds.length - 1 ? "true" : "false"}>{r.name}</button>)}</div>
+  {rounds.map((r) => (
+    <div class="pane list" data-list={r.id}>
+      <h4>{r.name}<small>{r.src}</small></h4>
+      <p>{r.about}</p>
+      <ul>{r.found.map(([s, t]) => <li><i style={`background:${col[s]}`}></i><span class="sv">{s}</span><span>{t}</span></li>)}</ul>
+    </div>
+  ))}
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-defects]", (root) => {
+    const pick = (id: string) => {
+      root.querySelectorAll("[data-round]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-round") === id)));
+      root.querySelectorAll<HTMLElement>("[data-list]").forEach((l) => (l.hidden = l.dataset.list !== id));
+      root.querySelectorAll("[data-col]").forEach((c) => c.classList.toggle("on", c.getAttribute("data-col") === id));
+    };
+    root.querySelectorAll<HTMLElement>("[data-round]").forEach((b) => b.addEventListener("click", () => pick(b.dataset.round!)));
+    root.querySelectorAll("[data-col]").forEach((c) => c.addEventListener("click", () => pick(c.getAttribute("data-col")!)));
+    pick("r3");
+  });
+</script>
+<style>
+  .col { cursor: pointer; }
+  .hit { transition: fill 400ms; }
+  .col.on .hit { fill: rgba(255, 255, 255, 0.05); }
+  .seg { margin: 0.6em 0 0.8em; border-radius: 14px; }
+  .list p { margin: 0 0 0.6em; color: var(--dim); }
+  .list ul { list-style: none; margin: 0; padding: 0; }
+  .list li { display: grid; grid-template-columns: 0.8em 4.4em 1fr; gap: 0.6em; align-items: baseline; margin: 0.25em 0; line-height: 1.45; }
+  .list i { width: 0.65em; height: 0.65em; border-radius: 2px; }
+  .sv { color: var(--dim); font-size: 0.7rem; }
+  .list[hidden] { display: none; }
+</style>

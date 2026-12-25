@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && pagefind --site dist",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "check:snippets": "../runtime/node_modules/.bin/tsc -p tsconfig.snippets.json"
   },
   "dependencies": {
     "@astrojs/mdx": "8.2.1",

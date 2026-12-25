@@ -1,0 +1,92 @@
+---
+/** A region is cut off with units in its share, on the real runtime (messages to and from asia fail). */
+---
+<div data-strand>
+  <div class="panes">
+    <div class="pane" data-side="asia"><h4>asia <small data-o="link">connected</small></h4><div class="big" data-o="share">0</div><p>units in its share</p><div class="bar"><i data-o="bar"></i></div></div>
+    <div class="pane"><h4>everybody else</h4><div class="big" data-o="rest">0</div><p>units in the pool and in other shares</p><div class="bar"><i class="b" data-o="bar2"></i></div></div>
+    <div class="pane"><h4>answers in the last second</h4><div class="ans"><span class="g">sold <b data-o="aok">0</b></span><span class="y">sold out <b data-o="aso">0</b></span><span class="r">refused <b data-o="ano">0</b></span></div></div>
+  </div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-cut>Cut asia off</button>
+    <button class="btn" type="button" data-play>Pause</button>
+    <button class="btn" type="button" data-restart>Start again</button>
+    <label class="tog"><input type="checkbox" data-buyers checked /> asia's buyers can reach their copy</label>
+    <label class="tog"><input type="checkbox" data-lease /> escrow.leaseMs: 2000</label>
+  </div>
+  <div class="readout">
+    <div class="good"><span>sold</span><b data-o="sold">0</b><i>of 900</i></div>
+    <div><span>refused, ran: "no"</span><b data-o="no">0</b><i data-o="maybe">the runtime does not guess</i></div>
+    <div><span>told “sold out”</span><b data-o="so">0</b><i data-o="early"></i></div>
+    <div><span>since the cut</span><b data-o="t">–</b><i>simulated seconds</i></div>
+  </div>
+  <div class="say" data-o="say" aria-live="polite">80 purchases a second, half of them in asia. Cut the region off before the stock runs out.</div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  import { TicketSale } from "../../../../runtime/examples/ticket-sale";
+  import { SimWorld, start, pump, playButton, pacer, skip, leaderOf, copiesOf, copyIn, shareOf, poolOf, count } from "../../lib/rt";
+  mount("[data-strand]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const box = (s: string) => root.querySelector<HTMLInputElement>(`[data-${s}]`)!;
+    const say = (t: string, c = "#58c4dd") => { if ($("say").dataset.t !== t) { $("say").innerHTML = t; $("say").dataset.t = t; } $("say").style.setProperty("--c", c); };
+    let w: SimWorld | null = null, cut = false, cutAt = 0, sold = 0, no = 0, so = 0, unk = 0, seed = 1, pace = pacer(), healed = false;
+    let recent: [number, string][] = [];
+    const RATE: Record<string, number> = { asia: 40, eu: 25, "us-east": 15 };
+    const step = (ms: number) => { for (const r in RATE) pace(r, RATE[r]!, ms, () => {
+      if (cut && r === "asia" && !box("buyers").checked) return;
+      const me = w!;
+      void me.client.call(r, "buy", { userId: "fan" }).then((o: any) => { if (me !== w) return; const k = !o.ok ? o.ran : o.value.soldOut ? "so" : "ok"; if (k === "ok") sold++; else if (k === "so") so++; else if (k === "no") no++; else unk++; recent.push([me.clock.t, k]); });
+    }); };
+    function draw() {
+      if (!w) return;
+      const c0 = copyIn(w, "asia");
+      // Units it is handing back count too: they stay with it until the leader has answered.
+      const a = count(shareOf(c0, "stock")) + (c0?.returning ?? []).reduce((n: number, t: any) => n + count(t.ranges?.stock ?? []), 0), rest = count(poolOf(leaderOf(w), "stock")) + copiesOf(w).filter((c) => c.region !== "asia").reduce((n, c) => n + count(shareOf(c, "stock")), 0);
+      $("share").textContent = String(a); $("rest").textContent = String(rest);
+      $("bar").style.transform = `scaleX(${Math.min(1, a / 90)})`; $("bar2").style.transform = `scaleX(${rest / 900})`;
+      recent = recent.filter(([t]) => t > w!.clock.t - 1000);
+      const c = (k: string) => recent.filter(([, x]) => x === k).length;
+      $("aok").textContent = String(c("ok")); $("aso").textContent = String(c("so")); $("ano").textContent = String(c("no"));
+      $("sold").textContent = String(sold); $("no").textContent = String(no); $("so").textContent = String(so); $("maybe").textContent = unk ? `${unk} more may have run` : "the runtime does not guess";
+      $("t").textContent = cut ? ((w.clock.t - cutAt) / 1000).toFixed(1) : "–";
+      $("early").textContent = so && a ? `${a} were still free in asia` : "";
+      $("link").textContent = cut ? "cut off" : "connected";
+      root.querySelector<HTMLElement>('[data-side="asia"]')!.style.borderColor = cut ? "#fc6255" : "";
+      const lease = box("lease").checked;
+      if (cut && !rest && a) say(lease && (w.clock.t - cutAt) > 2300 ? `<b>${a} units are written off for now.</b> Asia's copy stopped selling when its lease ended, so the leader can say “sold out” without it. If asia comes back, its unsold units go on sale again.` : `<b>${a} units are stranded.</b> Nobody else can sell them, and nobody can say “sold out” either, because asia may still hold some. So buyers elsewhere are refused with <code>unreachable</code>, <code>ran: "no"</code>.`, "#e8c468");
+      else if (cut && !a) say("Asia's copy <b>sold its own share</b> without asking anyone, and now it has none left and cannot borrow. Its buyers are refused until the region is back.", "#e8c468");
+      else if (cut) say("Asia is cut off. Its copy goes on selling from its share, and the others go on as before.", "#fc6255");
+      else if (healed) say("Asia is back. It reports what it sold and borrows again. No unit was sold twice.", "#83c167");
+    }
+    async function restart() {
+      w = null; cut = healed = false;
+      const f = await start(TicketSale.core, { tickets: 900 }, ["asia", "eu", "us-east"], {
+        seed: seed++, config: { escrow: { leaseMs: box("lease").checked ? 2000 : 0 } as any },
+        // Only messages that cross the cut are lost. A buyer in asia still reaches the copy in asia.
+        fault: ({ from, to }) => (cut && (from === "asia") !== (to.split("/")[3] === "asia") ? "request" : null),
+      });
+      sold = no = so = unk = 0; recent = []; pace = pacer(); w = f; root.querySelector("[data-cut]")!.textContent = "Cut asia off";
+      say("80 purchases a second, half of them in asia. Cut the region off before the stock runs out.");
+      await skip(w, 1500, step); draw();
+    }
+    const l = pump(root, () => w, { step, draw });
+    playButton(root, l);
+    root.querySelector("[data-cut]")!.addEventListener("click", (e) => {
+      cut = !cut; healed = !cut; cutAt = w!.clock.t;
+      (e.target as HTMLElement).textContent = cut ? "Reconnect asia" : "Cut asia off";
+      if (!l.running) void skip(w!, cut ? 14000 : 3000, step).then(draw); else draw();
+    });
+    root.querySelector("[data-restart]")!.addEventListener("click", restart);
+    box("lease").addEventListener("change", restart);
+    void restart();
+  });
+</script>
+<style>
+  .pane p { margin: 0.2em 0 0.6em; font-size: 0.72rem; color: var(--dim); }
+  .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--green); transform-origin: 0 50%; transform: scaleX(0); }
+  .bar i.b { background: var(--tan); }
+  .ans { display: grid; gap: 0.25em; } .ans span { display: flex; justify-content: space-between; }
+  .ans b { font-variant-numeric: tabular-nums; } .g { color: var(--green); } .y { color: var(--yellow); } .r { color: var(--red); }
+</style>

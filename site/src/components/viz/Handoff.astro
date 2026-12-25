@@ -11,9 +11,9 @@ const steps = [
   "Before the move. Clients send exclusive ops to the old leader in us-east, which runs them one at a time in its total order (<code>seq</code> 1, 2, 3, …).",
   "<strong>1 · Pre-copy.</strong> A new leader is created as a <em>different</em> Durable Object in eu (a DO cannot move). The old one sends it a full image of its state while it keeps serving.",
   "<strong>2 · Pause.</strong> The old leader closes its <em>gate</em>. New ops wait at the gate. Ops already in flight run to completion: the old leader waits until its in-flight count reaches zero.",
-  "<strong>3 · Catch up and activate.</strong> Only the tail moves now: the deltas logged since the pre-copy, plus the token pool, the copy list and the policy state (if the log was trimmed past the pre-copy, the whole state goes instead). The new leader joins the tail into its image, becomes active and publishes a newer topology to the directory. If the <code>activate</code> call fails, the old leader retries it with the gate still closed: it cannot tell a lost request from a lost reply.",
-  "<strong>4 · Seal.</strong> Only once <code>activate</code> has answered does the old leader mark itself moved and reopen the gate. From now on it only <em>forwards</em>. The ops that waited at the gate are forwarded to eu, still in order.",
-  "<strong>After.</strong> Routers refresh their cached topology (it lives 200 ms) and call eu directly. A router that is still stale reaches the sealed leader and pays one extra hop, but gets the right answer.",
+  "<strong>3 · Catch up and activate.</strong> Only the tail moves now: the deltas logged since the pre-copy, plus the token pool, the copy list and the policy state (if the log was trimmed past the pre-copy, the whole state goes instead). The new leader joins the tail into its image, writes to its own disk that it leads, and answers. The pause is one round trip. If the <code>activate</code> call fails, the old leader retries it with the gate still closed: it cannot tell a lost request from a lost reply.",
+  "<strong>4 · Seal.</strong> The old leader wrote down its intent before it called <code>activate</code>, so a crash anywhere in between resumes the move. Only once <code>activate</code> has answered does the old leader mark itself moved and reopen the gate. From now on it only <em>forwards</em>. The ops that waited at the gate are forwarded to eu, still in order.",
+  "<strong>After.</strong> The new leader publishes the new topology to the directory, and nodes attach it to their answers. So a router with an old route pays one extra hop once, gets the right answer, and learns the new route from it.",
 ];
 ---
 <Stepper steps={steps} label="Leader handoff timeline">
@@ -65,7 +65,7 @@ const steps = [
       <circle cx={X[3] + 36} cy={L.nw} r="7" fill="#c69c6d" />
       <text x={X[3] + 48} y={L.nw + 18} font-size="10" fill="#c69c6d">active</text>
       <path d={`M ${X[3] + 40} ${L.nw + 8} L ${X[3] + 56} ${L.dir - 6}`} stroke="#e8c468" stroke-width="1.6" marker-end="url(#ho-y)" />
-      <text x={X[3] + 62} y={L.dir - 8} font-size="11" fill="#e8c468">publish topology (epoch, version + 1)</text>
+      <text x={X[3] + 62} y={L.dir - 8} font-size="11" fill="#e8c468">then publish (epoch, leader 1, version)</text>
     </g>
     <!-- step 4: seal, forward, publish -->
     <g data-show="4+">

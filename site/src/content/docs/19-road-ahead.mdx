@@ -1,0 +1,90 @@
+---
+title: The road ahead
+short: The road ahead
+description: Which part of this could become a product, who would have to want it, and what is unproven. The research names one first bet, a prepaid allowance for AI gateways, and found zero confirmed buyers.
+order: 19
+part: In practice
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import AllowanceLedger from "../../components/viz/AllowanceLedger.astro";
+import Funnel from "../../components/viz/Funnel.astro";
+
+The other chapters ask whether elastic objects *work*. This one asks whether they are *worth it*. The answer so far:
+nobody knows, and there are reasons to doubt.
+
+## Reasons to doubt
+
+- **Hot keys are rare.** When Cloudflare announced global rate limiting in December 2026, it estimated from
+  sampled traffic that about 99% of counter keys were incremented from a single data center.
+- **Half of it is coming anyway.** Cloudflare is testing read replicas for Durable Objects ([Prior art](../prior-art/#what-is-still-worth-building)).
+- **People get by.** LiteLLM's guide for several regions describes the exact trade-off, and says that most deployments
+  accept a limit per region.
+- **Two hundred lines may do.** A counter split by hand is not hard to write.
+
+What is left is narrow: one bounded amount that several regions spend at once, where going over costs money and a
+round trip for each call is too slow.
+
+## The first bet: a prepaid allowance
+
+An operator of an AI gateway sells a customer a bundle of credits. The customer's workers run in several regions. Each
+job must be checked before it starts, and the bundle must not be overspent. After a timeout, somebody asks the hard
+question: *which credits can I use again?*
+
+<Figure kind="illustrative" title="Where every credit is. Proposed, not built" source="research/bolder-paths.md (What the first allowance would promise)">
+  <AllowanceLedger />
+</Figure>
+
+The runtime has most of the parts: quantities, keys, `ran: "unknown"`. What it does not have is the **hold** as a thing
+of its own: reserved, then settled, or in doubt. It can be written today as a `take` and a record of it, but settling is then an
+exclusive call to a possibly distant leader.
+
+A refill can be written too, and shows the same gap. Something has to call it:
+
+<Source file="site/src/snippets/budget.ts" from="    // An object has no timer" to="    })," title="A budget that refills, if somebody asks" />
+
+**The promise would be about authorized spending, not about the bill.** It holds only if every call that costs money
+passes through the gateway, and only if the estimate is a true upper bound.
+
+## Who would buy it?
+
+**Confirmed buyers: zero.** The research did no interviews. It offers a planning model instead, and is open about its
+filters: they are invented, to see how sensitive the result is.
+
+<Figure kind="arithmetic" title="A planning model, with invented filters" source="research/bolder-paths.md (How many teams?)">
+  <Funnel />
+</Figure>
+
+## How to find out
+
+The proposed experiment replays one operator's busiest shared account against four designs: a central reservation in one place, fixed shares for each region, an
+existing lease library, and adaptive shares as here. The criteria are fixed in advance:
+
+- no credit in two places, no acknowledged hold lost, no job started twice;
+- a tenth of the waiting time of the central design for remote callers;
+- fewer than 1% of affordable requests refused.
+
+**If a fixed split or the library is as good, use that and stop.** The note calls this the most informative result.
+
+## Other paths
+
+| path | what would make it happen | what would end it |
+|---|---|---|
+| a small library on Durable Objects, for quantities and merges | one real deployment in three regions that beats a hand-split version, with the bill | few people have the problem |
+| a short specification with tests that any host can run | a second, independent implementation | nobody wants to implement it |
+| part of an engine such as Rivet | maintainers who want it, and regions in the engine | the engine cannot refuse the writes of a replaced node |
+| a request to Cloudflare: route by method, a primary that moves, a counter that replicas can spend from | numbers from a real deployment | they consider a library enough |
+
+## Still unproven
+
+1. **Anything on deployed Durable Objects.** Latency, commit times, eviction, cost. This comes first, whatever else is built.
+2. **That it beats the simple designs.** There is no benchmark against a hand-split object or a lease library.
+3. **That authors get the classes right.** A reviewer wrote two objects from the README alone, and it went well. That was not a typical user.
+4. **That anybody needs it.**
+
+<Callout kind="key">
+  Is it a third primitive, next to the Worker and the Durable Object? The research sets the bar: only if a second kind of
+  workload needs the same thing, and a second implementation can keep the same promises. Today it is a prototype with
+  a good test suite and an open question.
+</Callout>

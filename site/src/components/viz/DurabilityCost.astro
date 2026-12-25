@@ -1,0 +1,9 @@
+---
+/** runtime/README.md "Cost of durability", simulator table: p50 of the join method and rows per write. */
+import BarChart from "../chart/BarChart.astro";
+interface Props { which: "latency" | "rows" }
+const { which } = Astro.props;
+const g = ["200 calls/s", "1,000 calls/s", "3,000 calls/s"];
+---
+{which === "latency" ? <BarChart height={270} unit=" ms" groups={g} series={[{ name: "in memory", color: "#5b6785", values: [3.5, 3.5, 3.5] }, { name: "a commit takes 2 ms", color: "#58c4dd", values: [5.5, 5.5, 5.6] }, { name: "a commit takes 10 ms", color: "#c69c6d", values: [13.5, 16.6, 18.1] }]} y={{ domain: [0, 20], ticks: [0, 5, 10, 15, 20], label: "median of a merge, ms" }} />
+ : <BarChart height={270} unit=" rows" groups={g} series={[{ name: "a commit takes 2 ms", color: "#58c4dd", values: [1.37, 1.09, 1.03] }, { name: "a commit takes 10 ms", color: "#c69c6d", values: [1.36, 0.87, 0.52] }]} y={{ domain: [0, 1.6], ticks: [0, 0.4, 0.8, 1.2, 1.6], label: "rows written per write call" }} />}

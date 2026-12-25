@@ -1,0 +1,16 @@
+---
+/** Stills of the recorded showcase (demo/showcase), with what each shows (SHOWCASE.md). */
+import { Image } from "astro:assets";
+import a from "../../../../demo/showcase/1-crowd.jpg";
+import b from "../../../../demo/showcase/2-copies.jpg";
+import c from "../../../../demo/showcase/3-leader.jpg";
+import d from "../../../../demo/showcase/4-borrow.jpg";
+import e from "../../../../demo/showcase/5-sold-out.jpg";
+import f from "../../../../demo/showcase/6-audit.jpg";
+import Stepper from "../ui/Stepper.astro";
+const s = [[a, "The crowd arrives. Every request goes to both sides. One object can only do so much, so the left side turns away about four of five people."], [b, "Copies appear where people are. Each holds a few tickets, so it can sell them on the spot."], [c, "The crowd follows the sun, and the leader moves with it: here to Asia. Copies sell while hand-outs pause."], [d, "A crowd appears in South America, where almost no tickets are. The copies there borrow."], [e, "The last tickets, with copies on every continent selling at once."], [f, "The audit. 3,000 tickets, 3,000 different buyers, none sold twice. The single object had sold 675."]] as const;
+---
+<Stepper steps={s.map(([, t]) => t)} label="The showcase in six stills">
+  <div class="st">{s.map(([img, t], i) => <div data-show={String(i)}><Image src={img} width={1100} quality={70} alt={t} loading="lazy" /></div>)}</div>
+</Stepper>
+<style>.st { display: grid; } .st > div { grid-area: 1 / 1; } .st :global(img) { display: block; width: 100%; border-radius: 8px; border: 1px solid var(--line); }</style>

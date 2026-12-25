@@ -1,0 +1,74 @@
+---
+/** The decision guide of experiments/limits/RESULTS.md as questions. The thresholds are the study's. */
+const kinds = [
+  { k: "worker", n: "a Worker", ex: "rendering, auth checks, API gateways" },
+  { k: "do", n: "a Durable Object", ex: "chat room, document, cart, game session, lock" },
+  { k: "split", n: "Durable Objects split by key", ex: "per-user quotas, usernames, seat maps by section" },
+  { k: "elastic", n: "an elastic object", ex: "ticket drop, like counter, live poll, flash-sale stock, global budget" },
+  { k: "db", n: "a database", ex: "bank transfers, bookings with foreign keys, anything you report on" },
+];
+const qs = [
+  { k: "state", q: "Does the request need shared state?", a: [["no", "no, or only cached data"], ["yes", "yes"]] },
+  { k: "span", q: "Do its rules or queries span several objects, or is it more than tens of MiB?", a: [["yes", "yes"], ["no", "no"]] },
+  { k: "hot", q: "Is one identity too hot (above about 500 ops/s), or are its users far apart?", a: [["no", "no, or most objects are idle"], ["yes", "yes"]] },
+  { k: "order", q: "Do most operations need a strict order, or must users see their own writes at once?", a: [["yes", "yes"], ["no", "no"]] },
+  { k: "indep", q: "Is the state many independent items, with the hottest shard's share below your exclusive share?", a: [["yes", "yes"], ["no", "no, one thing is hot"]] },
+  { k: "stale", q: "Can readers live with data about half a second old, and is the state under a few MiB?", a: [["yes", "yes"], ["no", "no"]] },
+];
+---
+<div data-guide>
+  <ol class="qs">
+    {qs.map((q) => (
+      <li data-q={q.k}>
+        <span>{q.q}</span>
+        <div class="seg" role="group" aria-label={q.q}>{q.a.map(([v, l]) => <button type="button" data-v={v} aria-pressed="false">{l}</button>)}</div>
+      </li>
+    ))}
+  </ol>
+  <div class="ks">{kinds.map((k) => <div class="k" data-kind={k.k}><b>{k.n}</b><span>{k.ex}</span></div>)}</div>
+  <div class="say" data-o="say" aria-live="polite">Answer from the top. The first answer that settles it wins.</div>
+  <div class="lab-row"><button class="btn" type="button" data-reset>Start over</button></div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-guide]", (root) => {
+    const ans: Record<string, string> = {};
+    const order = [...root.querySelectorAll<HTMLElement>("[data-q]")].map((e) => e.dataset.q!);
+    const END: Record<string, (v: string) => [string, string] | null> = {
+      state: (v) => (v === "no" ? ["worker", "Nothing has to agree with anything, so every copy of the code can run anywhere."] : null),
+      span: (v) => (v === "yes" ? ["db", "No call spans two elastic objects, nothing can be queried across them, and an object is copied whole."] : null),
+      hot: (v) => (v === "no" ? ["do", "One object keeps up. It is simpler, reads are never stale, and it costs nothing while it sleeps. This is most applications."] : null),
+      order: (v) => (v === "yes" ? ["do", "All ordered calls go to one leader, so an elastic object has the same ceiling, about 1,100 ÷ x ops/s for an exclusive share x, and more parts. Split by key if you can."] : null),
+      indep: (v) => (v === "yes" ? ["split", "Split objects are limited by the hottest shard, an elastic object by its exclusive share. Here the shard is the smaller limit."] : null),
+      stale: (v) => (v === "yes" ? ["elastic", "One hot identity, mostly reads and merges, readers who accept a small lag. This is what it is for."] : ["do", "Elastic copies would show old data, or would be slow to move. Keep one object, and shrink what it has to do."]),
+    };
+    function render() {
+      let done: [string, string] | null = null;
+      for (const q of order) {
+        const el = root.querySelector<HTMLElement>(`[data-q="${q}"]`)!;
+        el.classList.toggle("off", !!done);
+        el.querySelectorAll("button").forEach((b) => { b.disabled = !!done; b.setAttribute("aria-pressed", String(!done && ans[q] === b.dataset.v)); });
+        if (!done && ans[q]) done = END[q]!(ans[q]!);
+        else if (!done) { el.classList.remove("off"); root.querySelectorAll<HTMLElement>("[data-q]").forEach((x) => { if (order.indexOf(x.dataset.q!) > order.indexOf(q)) { x.classList.add("off"); x.querySelectorAll("button").forEach((b) => { b.disabled = true; b.setAttribute("aria-pressed", "false"); }); } }); break; }
+      }
+      root.querySelectorAll<HTMLElement>("[data-kind]").forEach((k) => { k.classList.toggle("on", k.dataset.kind === done?.[0]); k.classList.toggle("dim", !!done && k.dataset.kind !== done[0]); });
+      const s = root.querySelector<HTMLElement>('[data-o="say"]')!;
+      s.innerHTML = done ? `<b>Use ${root.querySelector(`[data-kind="${done[0]}"] b`)!.textContent}.</b> ${done[1]}` : "Answer from the top. The first answer that settles it wins.";
+      s.style.setProperty("--c", done ? "#e8c468" : "#58c4dd");
+    }
+    root.querySelectorAll<HTMLButtonElement>("[data-v]").forEach((b) => b.addEventListener("click", () => { ans[b.closest<HTMLElement>("[data-q]")!.dataset.q!] = b.dataset.v!; render(); }));
+    root.querySelector("[data-reset]")!.addEventListener("click", () => { for (const k in ans) delete ans[k]; render(); });
+    render();
+  });
+</script>
+<style>
+  .qs { margin: 0; padding-left: 1.4em; font-family: var(--sans); font-size: 0.82rem; }
+  .qs li { display: list-item; margin: 0 0 0.7em; transition: opacity 600ms var(--ease); }
+  .qs li > span { display: block; margin-bottom: 0.35em; }
+  .qs li.off { opacity: 0.38; }
+  .ks { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 0.6em; margin-top: 1em; }
+  .k { border: 1px solid var(--line); border-radius: 10px; padding: 0.6em 0.8em; font-family: var(--sans); display: grid; gap: 0.3em; align-content: start; transition: border-color 600ms var(--ease), opacity 600ms var(--ease), background 600ms var(--ease); }
+  .k b { font-size: 0.8rem; } .k span { font-size: 0.7rem; color: var(--dim); line-height: 1.4; }
+  .k.on { border-color: var(--yellow); background: rgba(232, 196, 104, 0.09); }
+  .k.dim { opacity: 0.45; }
+</style>

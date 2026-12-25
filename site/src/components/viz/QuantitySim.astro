@@ -1,0 +1,157 @@
+---
+/**
+ * A sale on the real runtime. Each cell is one ticket number; its colour says
+ * which node holds it, read from the nodes themselves. Copies come and go by
+ * the runtime's own policy.
+ */
+const regions = [["us-west", 3], ["us-east", 12], ["eu", 24], ["asia", 9], ["sa", 0]] as const;
+---
+<div data-qsim>
+  <svg class="viz" viewBox="0 0 860 236" role="img" aria-label="400 ticket numbers, coloured by the node that holds them">
+    <g class="cells"></g>
+    <g class="key" transform="translate(0 228)"></g>
+  </svg>
+  <div class="rates">
+    {regions.map(([r, v]) => (
+      <label class="ctl" data-region={r}>
+        <span><i class="dot"></i>{r} <b><span data-o="rate">{v}</span> buys/s</b></span>
+        <input type="range" min="0" max="60" value={v} aria-label={`Purchases per second from ${r}`} />
+        <span class="st" data-o="st">no copy</span>
+      </label>
+    ))}
+  </div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-play>Pause</button>
+    <button class="btn" type="button" data-restart>New sale</button>
+    <button class="btn" type="button" data-add>addTickets(100)</button>
+    <button class="btn" type="button" data-audit>Audit</button>
+    <div class="seg" role="group" aria-label="Speed">
+      {[0.1, 0.5, 1].map((s) => <button type="button" data-speed={s} aria-pressed={s === 0.5 ? "true" : "false"}>{s}×</button>)}
+    </div>
+  </div>
+  <div class="readout">
+    <div class="tan"><span>leader's pool</span><b data-o="pool">400</b><i data-o="where">us-east</i></div>
+    <div class="blue"><span>held by copies</span><b data-o="held">0</b><i data-o="move"></i></div>
+    <div><span>sold</span><b data-o="sold">0</b><i data-o="local"></i></div>
+    <div><span>typical buy</span><b data-o="p50">–</b><i>median of the last 60, simulated ms</i></div>
+    <div data-o="dupbox"><span>sold twice</span><b data-o="dup">0</b><i>numbers seen by two buyers</i></div>
+  </div>
+  <div class="say" data-o="say" aria-live="polite">Every number starts in the leader's pool. Copies appear where the buyers are.</div>
+  <ul class="evlog" data-o="log" aria-label="Events from the leader" tabindex="0"></ul>
+</div>
+<script>
+  import { mount, svgEl, reduced, REGION_COLORS } from "../../lib/viz";
+  import { TicketSale } from "../../../../runtime/examples/ticket-sale";
+  import { SimWorld, start, pump, playButton, pacer, skip, leaderOf, copiesOf, shareOf, poolOf, count, REGIONS } from "../../lib/rt";
+  mount("[data-qsim]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const cellG = root.querySelector(".cells")!, key = root.querySelector(".key")!;
+    const cells: SVGRectElement[] = [];
+    let x = 0;
+    for (const [label, fill, stroke] of [["leader's pool", "#4a3a2c", "#c69c6d"], ...REGIONS.map((r) => [`share of ${r}`, REGION_COLORS[r]!, REGION_COLORS[r]!]), ["sold", "#1a2233", "#273145"]] as const) {
+      svgEl("rect", { x, y: -9, width: 11, height: 11, rx: 2, fill, stroke }, key);
+      const t = svgEl("text", { x: x + 16, y: 1, "font-size": 11 }, key);
+      t.textContent = label;
+      x += 28 + label.length * 6.3;
+    }
+    let w: SimWorld | null = null, speed = 0.5, seed = 1, total = 400;
+    let sold: number[] = [], lat: number[] = [], refused = 0, seen = new Set<number>(), dup = 0;
+    const rate = (r: string) => Number(root.querySelector<HTMLInputElement>(`[data-region="${r}"] input`)!.value);
+    let pace = pacer();
+    const step = (ms: number) => {
+      for (const r of REGIONS) pace(r, rate(r), ms, () => {
+        const me = w!, t0 = me.clock.now();
+        void me.client.call(r, "buy", { userId: "fan" }).then((o: any) => {
+          if (me !== w) return;
+          if (!o.ok || o.value.soldOut) return void refused++;
+          lat.push(me.clock.now() - t0); if (lat.length > 60) lat.shift();
+          sold.push(o.value.ticketId);
+          if (seen.has(o.value.ticketId)) dup++;
+          seen.add(o.value.ticketId);
+        });
+      });
+    };
+    function grid(n: number) {
+      cellG.replaceChildren(); cells.length = 0;
+      const cols = 50, s = 860 / cols, h = Math.min(24, 208 / Math.ceil(n / cols));
+      for (let i = 0; i < n; i++) cells.push(svgEl("rect", { x: (i % cols) * s + 1, y: Math.floor(i / cols) * h + 1, width: s - 2, height: h - 2, rx: 2.5, fill: "#1a2233", stroke: "#273145", class: "cell" }, cellG));
+    }
+    function draw() {
+      if (!w) return;
+      const l = leaderOf(w), cs = copiesOf(w);
+      const minted = l?.pools.get("stock")?.minted ?? total;
+      if (minted !== cells.length) grid(minted);
+      const hold: string[] = Array(minted).fill("");
+      for (const [a, b] of poolOf(l, "stock")) for (let i = a; i < b; i++) hold[i] = "pool";
+      for (const c of cs) for (const [a, b] of [...shareOf(c, "stock"), ...c.returning.flatMap((t: any) => t.ranges?.stock ?? [])]) for (let i = a; i < b; i++) hold[i] = c.region;
+      cells.forEach((el, i) => {
+        const h = hold[i]!;
+        if (el.dataset.h === h) return;
+        el.dataset.h = h;
+        el.setAttribute("fill", h === "pool" ? "#4a3a2c" : h ? REGION_COLORS[h]! : "#1a2233");
+        el.setAttribute("stroke", h === "pool" ? "#c69c6d" : h ? REGION_COLORS[h]! : "#273145");
+      });
+      const held = cs.reduce((n, c) => n + count(shareOf(c, "stock")), 0);
+      $("pool").textContent = String(count(poolOf(l, "stock")));
+      $("where").textContent = l ? `leader in ${l.region}` : "leader is moving";
+      $("held").textContent = String(held);
+      $("move").textContent = `${cs.length} cop${cs.length === 1 ? "y" : "ies"}`;
+      $("sold").textContent = String(sold.length);
+      $("local").textContent = refused ? `${refused} told “sold out”` : `of ${minted}`;
+      const s = [...lat].sort((a, b) => a - b);
+      $("p50").textContent = s.length ? `${s[Math.floor(s.length / 2)]!.toFixed(0)} ms` : "–";
+      $("dup").textContent = String(dup);
+      $("dupbox").classList.toggle("good", !dup); $("dupbox").classList.toggle("bad", !!dup);
+      for (const r of REGIONS) {
+        const mine = cs.filter((c) => c.region === r);
+        root.querySelector(`[data-region="${r}"] [data-o="st"]`)!.textContent = mine.length ? `holds ${mine.reduce((n, c) => n + count(shareOf(c, "stock")), 0)}` : rate(r) ? "no copy: asks the nearest node" : "no copy";
+      }
+      const ev = (l?.events.recent(40) ?? []).slice().reverse();
+      const html = ev.map((e: any) => `<li><span class="t">${(e.t / 1000).toFixed(2)} s</span>${e.kind} · ${e.region}: ${e.detail}</li>`).join("");
+      if ($("log").dataset.n !== String(ev[0]?.t)) { $("log").innerHTML = html; $("log").dataset.n = String(ev[0]?.t); }
+      if (sold.length >= minted) say(`<b>Sold out.</b> ${sold.length} buyers hold ${seen.size} different numbers. Near the end the leader asked copies to give units back, so that the last tickets went to whoever asked.`, "#83c167");
+    }
+    const say = (t: string, c = "#58c4dd") => { if ($("say").innerHTML !== t) $("say").innerHTML = t; $("say").style.setProperty("--c", c); };
+    async function restart() {
+      w = null;
+      const fresh = await start(TicketSale.core, { tickets: 400 }, [], { seed: seed++ });
+      sold = []; lat = []; refused = 0; seen = new Set(); dup = 0; pace = pacer();
+      grid(400);
+      w = fresh;
+      say("Every number starts in the leader's pool. Copies appear where the buyers are.");
+      if (reduced()) await skip(w, 3500, step);
+      draw();
+    }
+    const l = pump(root, () => w, { speed: () => speed, step, draw });
+    const show = playButton(root, l);
+    root.querySelector("[data-restart]")!.addEventListener("click", restart);
+    root.querySelector("[data-add]")!.addEventListener("click", () => {
+      void w?.client.call("us-east", "addTickets", { n: 100 }).then((o: any) => say(o.ok ? "<b>addTickets</b> is exclusive: the leader issued 100 new serials into its pool." : `addTickets failed: ${o.code}`, "#fc6255"));
+      if (!l.running) { l.start(); show(); }
+    });
+    root.querySelector("[data-audit]")!.addEventListener("click", () => {
+      const me = w!;
+      void me.client.audit().then((a) => {
+        const p = a!.pools.stock!, held = Object.values(p.shares).reduce((x, y) => x + y, 0);
+        say(`<b>${a!.consistent ? "Consistent." : "Not consistent."}</b> pool ${p.pool} + shares ${held} + spent ${p.spent} = ${p.pool + held + p.spent}, and ${p.minted} were issued. The leader paused for one round trip to count.`, a!.consistent ? "#83c167" : "#fc6255");
+      });
+      if (!l.running) void skip(me, 600).then(draw);
+    });
+    root.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((b) => b.addEventListener("click", () => {
+      speed = Number(b.dataset.speed);
+      root.querySelectorAll("[data-speed]").forEach((q) => q.setAttribute("aria-pressed", String(q === b)));
+    }));
+    root.querySelectorAll<HTMLElement>("[data-region]").forEach((el) => {
+      el.querySelector<HTMLElement>(".dot")!.style.background = REGION_COLORS[el.dataset.region!]!;
+      const i = el.querySelector("input")!;
+      i.addEventListener("input", () => (el.querySelector('[data-o="rate"]')!.textContent = i.value));
+    });
+    void restart();
+  });
+</script>
+<style>
+  .viz :global(.cell) { transition: fill 350ms var(--ease), stroke 350ms var(--ease); }
+  .rates { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6em 1em; margin-top: 0.6em; }
+  .dot { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: 0.45em; }
+  .st { font-size: 0.68rem; }
+</style>

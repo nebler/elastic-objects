@@ -91,5 +91,5 @@ So one object has two independent problems:
 
 Copying the object fixes both, *if* the copies can stay correct. The obvious objection is the lost update from
 the top of this page: two copies that both accept writes will disagree. The way out is to notice that not all
-writes are alike. Some can be applied in any order and still agree. Some cannot, but can be made safe with a
-budget. A few really do need a single place. The next chapter sorts them.
+writes are alike. Some can be applied in any order and still agree. Some cannot, but can be made safe by
+handing out a budget in advance. A few really do need a single place. The next chapter sorts them.

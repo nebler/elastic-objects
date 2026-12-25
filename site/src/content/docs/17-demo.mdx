@@ -1,0 +1,118 @@
+---
+title: The demo, a flash sale
+short: The demo
+description: The same crowd buys from two backends at the same moment, one ordinary Durable Object and one elastic object. This chapter shows the recorded run, how to repeat it, and what is real in it.
+order: 17
+part: In practice
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import StoryStills from "../../components/viz/StoryStills.astro";
+import DemoBenchChart from "../../components/viz/DemoBenchChart.astro";
+import Scenarios from "../../components/viz/Scenarios.astro";
+
+One crowd, 3,000 tickets, two backends. On the left an ordinary Durable Object. On the right the `TicketSale` elastic
+object. Every request goes to both.
+
+<Figure kind="measured" title="A recorded run on local workerd" source="demo/showcase, SHOWCASE.md">
+  <StoryStills />
+  <Fragment slot="caption">
+    Requests, refusals and tickets are real: a load generator calls a real Worker with real Durable Objects. How fast
+    one object is and how far apart the regions are is modelled, because all of it runs on one laptop.
+  </Fragment>
+</Figure>
+
+| in the recorded run | Durable Object | elastic object |
+|---|---|---|
+| tickets sold | 675 of 3,000 | 3,000 of 3,000 |
+| different buyers | 675 | 3,000 |
+| sold twice, or beyond the stock | 0 | 0 |
+| requests answered | 21% | 99.7% |
+| typical wait | 358 ms | 33 ms |
+
+<small>2026-12-24, Apple M4 Pro, 250 requests a second to each side. One object is modelled at 50 a second, 20 times less than the
+real soft limit, so that the laptop does not become the bottleneck. Both sides keep their state in memory in
+this demo. The 52 requests that the elastic object refused came when the crowd jumped faster than copies could start.</small>
+
+"Isn't the left side only slow because you made it slow?" Yes: its limit is set. Each copy on the right has exactly the
+same limit. The demo shows that copies can share the work without overselling, not how fast the hardware is.
+
+## Run it
+
+```sh
+cd demo && npm run showcase
+```
+
+Open http://localhost:8788 and press **Play the story**; it takes about 90 seconds. **Break it yourself** has the
+manual controls: force the leader to another region, move or double the crowd, release more tickets, and audit. The
+first run installs what is missing. It needs Node 22 or later.
+
+By hand:
+
+```sh
+cd demo/worker && npm install && npm run serve        # workerd, on http://127.0.0.1:8787
+
+B=http://localhost:8787/api
+curl -XPOST $B/elastic/reset -d '{"tickets":1000}'
+curl -XPOST $B/elastic/buy   -d '{"region":"asia","userId":"u1"}'
+curl "$B/elastic/stock?region=sa"
+curl -XPOST $B/elastic/move  -d '{"region":"eu"}'     # force a leader move
+curl $B/elastic/audit
+```
+
+Swap `elastic` for `plain` to talk to the other side.
+
+## What the load looks like
+
+<Figure kind="record" title="Load generator scenarios" source="demo/load/README.md">
+  <Scenarios />
+  <Fragment slot="caption">
+    Two more: <code>live</code> is a steady crowd that the story steers, and <code>sellout</code> resets to 10,000 tickets and
+    sends a buy-heavy mix until both sides report that they are sold out.
+  </Fragment>
+</Figure>
+
+## What the benchmark measured
+
+Open-loop load, so a slow backend does not slow the crowd down: 80% stock, 15% join, 5% buy, from five weighted regions.
+Here one object is modelled at 200 calls a second.
+
+<Figure kind="measured" title="Requests answered, by offered load" source="demo/RESULTS.md (local workerd, one run per point)">
+  <DemoBenchChart which="ok" />
+</Figure>
+
+<Figure kind="measured" title="Typical latency, by offered load" source="demo/RESULTS.md">
+  <DemoBenchChart which="p50" />
+  <Fragment slot="caption">
+    Below its limit the plain object is bound by distance: most clients are far from us-east. The elastic object answers in the
+    region: 2 ms of injected round trip, 5 ms of modelled CPU and a little queueing.
+  </Fragment>
+</Figure>
+
+| mode | offered/s | answered/s | refused | p50 ms | p99 ms | copies |
+|---|---|---|---|---|---|---|
+| plain | 200 | 197 | 0% | 105 | 191 | – |
+| elastic | 200 | 200 | 0% | **11** | 17 | 5 |
+| plain | 400 | 193 | **49.9%** | 326 | 410 | – |
+| elastic | 400 | **400** | 0% | 11 | 27 | 7 |
+| plain | 800 | 193 | **75.0%** | 336 | 420 | – |
+| elastic | 800 | **796** | 0% | 11 | 40 | 11 |
+
+<small>`demo/RESULTS.md`. Every run audited 0 oversold and 0 duplicate tickets.</small>
+
+With `DURABLE=1` the elastic side writes every call to disk before it answers. On this laptop, where all objects share
+one process and one disk, that worked at 200 calls a second (median 60 ms) and not at 400. The plain object of the demo
+never writes, so the two cannot be compared then.
+
+<Callout kind="honest">
+  An earlier version of this table showed the plain object above its own limit, and a ceiling of 600 requests a second
+  for the machine. The first was an error in the benchmark, which divided by the planned time and not by the time the run took. The second came from
+  <code>wrangler dev</code>, whose proxy and logs cost more than the objects. A review found the first; both are corrected.
+</Callout>
+
+## What the demo found
+
+1. **Timers.** With a few hundred timers pending, workerd fired a 5 ms timer 800 ms late. Every Durable Object now uses
+   one timer for everything.
+2. **Too many connections.** The load generator opened a socket for each request in flight, which looked like a slow server.
+3. **Two resets at once** could issue the same tickets twice. Resets now wait for each other.

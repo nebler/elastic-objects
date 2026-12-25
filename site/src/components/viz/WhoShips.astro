@@ -1,0 +1,19 @@
+---
+/** Which part of the idea a platform may simply ship (research/positioning.md, research/bolder-paths.md; December 2026). */
+import Stepper from "../ui/Stepper.astro";
+const cells = [["read", "copies near readers", "#58c4dd"], ["merge", "commuting writes on any copy", "#83c167"], ["quantity", "a bounded total, spent locally", "#c69c6d"], ["leader", "one ordered writer that moves", "#fc6255"]];
+const steps = [
+  "The idea in four parts. How much of it is still worth building as a library?",
+  "<strong>Read copies are coming anyway.</strong> The open-source Workers runtime has an experimental <code>configureReadReplication({ mode: \"auto\" })</code> for Durable Objects, and a Cloudflare pull request from April 2026 speaks of the time before it “becomes generally available”. No launch or public guarantee was found.",
+  "<strong>Moving the writer exists.</strong> Akka moves an entity's primary to the region that writes. Its SDK also routes read-only methods to regional copies.",
+  "<strong>What is left is writes to one hot key:</strong> commuting writes, and above all a quantity that every region can spend without going below zero. The review found no mainstream stateful serverless platform with either as a feature.",
+];
+---
+<Stepper steps={steps} label="What is left to build">
+  <svg class="viz" viewBox="0 0 860 150" aria-hidden="true">
+    {cells.map(([n, d, c], i) => <g><rect x={i * 217} y="16" width="205" height="84" rx="12" fill="#131a28" stroke={c} stroke-width="1.6" /><text x={i * 217 + 102} y="52" text-anchor="middle" font-size="17" class="t-serif" fill={c}>{n}</text><text x={i * 217 + 102} y="76" text-anchor="middle" font-size="11.5" class="t-dim">{d}</text></g>)}
+    <g data-show="1+"><rect x="0" y="16" width="205" height="84" rx="12" fill="#0f1420" opacity="0.7" /><text x="102" y="124" text-anchor="middle" font-size="11.5" fill="#e8c468">Cloudflare, experimental</text></g>
+    <g data-show="2+"><rect x="651" y="16" width="205" height="84" rx="12" fill="#0f1420" opacity="0.7" /><text x="753" y="124" text-anchor="middle" font-size="11.5" fill="#e8c468">Akka, in production</text></g>
+    <g data-show="3"><rect x="213" y="10" width="430" height="96" rx="15" fill="none" stroke="#f1f3f7" stroke-width="1.6" stroke-dasharray="5 5" /><text x="428" y="124" text-anchor="middle" font-size="12.5" fill="#f1f3f7">the defensible part</text></g>
+  </svg>
+</Stepper>

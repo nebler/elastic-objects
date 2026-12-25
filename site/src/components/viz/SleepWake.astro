@@ -1,0 +1,63 @@
+---
+/** An object that wakes under load, spreads, shrinks and sleeps: timer ticks of all its nodes on the real runtime. */
+---
+<div data-sleep>
+  <svg class="viz" viewBox="0 0 860 220" role="img" aria-label="Calls, copies and timer ticks over the last 24 seconds">
+    <text x="0" y="24" font-size="11" fill="#58c4dd">calls/s</text><text x="0" y="94" font-size="11" fill="#c69c6d">nodes</text><text x="0" y="164" font-size="11" fill="#e8c468">timer ticks/s</text>
+    {[60, 130, 200].map((y) => <line x1="90" x2="860" y1={y} y2={y} stroke="#273145" />)}
+    <path class="calls" fill="none" stroke="#58c4dd" stroke-width="2" /><path class="nodes" fill="none" stroke="#c69c6d" stroke-width="2" /><path class="ticks" fill="none" stroke="#e8c468" stroke-width="2" />
+    <text x="860" y="216" text-anchor="end" font-size="11" class="t-dim">now</text><text x="90" y="216" font-size="11" class="t-dim">24 s ago</text>
+  </svg>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-burst>A crowd arrives for 3 s</button>
+    <button class="btn" type="button" data-one>One call</button>
+    <button class="btn" type="button" data-play>Pause</button>
+  </div>
+  <div class="readout">
+    <div data-o="box"><span>state</span><b data-o="st">asleep</b><i data-o="why">no timer, no alarm</i></div>
+    <div><span>copies</span><b data-o="c">0</b><i>beside the leader</i></div>
+    <div><span>timer ticks so far</span><b data-o="t">0</b><i>of all nodes together</i></div>
+    <div><span>the last call took</span><b data-o="ms">–</b><i>simulated ms, from eu</i></div>
+  </div>
+</div>
+<script>
+  import { mount, reduced } from "../../lib/viz";
+  import { TicketSale } from "../../../../runtime/examples/ticket-sale";
+  import { SimWorld, start, pump, playButton, pacer, skip, copiesOf } from "../../lib/rt";
+  mount("[data-sleep]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    let w: SimWorld | null = null, until = -1, calls = 0, pace = pacer();
+    const N = 192, H = { calls: [] as number[], nodes: [] as number[], ticks: [] as number[] };
+    let at = 0, c0 = 0, t0 = 0;
+    const call = (r: string) => { calls++; const me = w!, s = me.clock.now(); void me.client.call(r, "buy", { userId: "x" }).then(() => { if (r === "eu") $("ms").textContent = `${(me.clock.now() - s).toFixed(0)} ms`; }); };
+    const step = (ms: number) => { sample(); if (w!.clock.t < until) for (const r of ["eu", "asia", "sa"]) pace(r, 30, ms, () => call(r)); };
+    function sample() {
+      while (w!.clock.t - at >= 125) {
+        at += 125;
+        H.calls.push((calls - c0) * 8); H.nodes.push(copiesOf(w!).length + 1); H.ticks.push((w!.ticks - t0) * 8);
+        c0 = calls; t0 = w!.ticks;
+        for (const k of Object.values(H)) if (k.length > N) k.shift();
+      }
+    }
+    function draw() {
+      if (!w) return;
+      sample();
+      const line = (cls: string, xs: number[], base: number, top: number) => root.querySelector(`.${cls}`)!.setAttribute("d", xs.map((v, i) => `${i ? "L" : "M"}${(860 - (xs.length - 1 - i) * (770 / N)).toFixed(1)},${(base - Math.min(1, v / top) * 46).toFixed(1)}`).join(""));
+      line("calls", H.calls, 60, 110); line("nodes", H.nodes, 130, 5); line("ticks", H.ticks, 200, 110);
+      const quiet = H.ticks.slice(-8).every((x) => !x), copies = copiesOf(w).length;
+      $("st").textContent = quiet ? "asleep" : "awake"; $("box").className = quiet ? "good" : "tan";
+      $("why").textContent = quiet ? "no timer, no alarm: costs storage only" : copies ? "copies gossip and hold shares" : "stops its timers after 1 s without a call";
+      $("c").textContent = String(copies); $("t").textContent = String(w.ticks);
+    }
+    const l = pump(root, () => w, { speed: () => 1.5, step, draw });
+    const show = playButton(root, l);
+    const go = (ms: number) => { if (!l.running) { if (reduced()) void skip(w!, ms, step, 125).then(draw); else { l.start(); show(); } } };
+    root.querySelector("[data-burst]")!.addEventListener("click", () => { until = w!.clock.t + 3000; go(6000); });
+    root.querySelector("[data-one]")!.addEventListener("click", () => { call("eu"); go(800); });
+    void (async () => {
+      const f = await start(TicketSale.core, { tickets: 100000 }, [], { seed: 5 });
+      await skip(f, 3000); w = f; at = f.clock.t; t0 = f.ticks;
+      until = f.clock.t + 3000; await skip(f, 4500, step, 125); draw();
+    })();
+  });
+</script>

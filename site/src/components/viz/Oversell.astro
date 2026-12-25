@@ -4,12 +4,12 @@ const steps = [
   "One ticket left. Copies in Europe and Asia both have an up-to-date snapshot: <code>stock() → 1</code>.",
   "A buyer arrives at each copy at the same moment. If <code>buy</code> were a merge, each copy would check its snapshot (“1 left, fine”), sell, and gossip “sold 1” later.",
   "When the gossip meets, the counters merge perfectly: sold = 2. Of 1 ticket. The merge did its job; the <em>decision</em> was wrong, because “is there a ticket left?” is not monotone.",
-  "Escrow changes what a copy owns. Instead of a view of the count, each copy holds specific ticket <strong>numbers</strong>. Europe holds #999; Asia holds none.",
-  "Europe sells #999 locally, no messages needed. Asia has nothing to spend, so it asks the leader to borrow. The leader's pool is empty and nobody can give it more: Asia answers <code>sold_out</code>.",
+  "A <strong>quantity</strong> changes what a copy owns. Instead of a view of the count, each copy holds specific ticket <strong>numbers</strong>. Europe holds #999; Asia holds none.",
+  "Europe sells #999 locally, no messages needed. Asia has nothing to spend, so it asks the leader to borrow. The leader's pool is empty and nobody can give it more: <code>take(1)</code> returns <code>null</code>, and the buyer hears “sold out”.",
   "Total sold: 1 of 1. Not because the copies talked before selling, but because they never had the same ticket to sell. Safety comes from <em>disjointness</em>, not from coordination at sale time.",
 ];
 ---
-<Stepper steps={steps} label="Why merging buys oversells, and how escrow prevents it">
+<Stepper steps={steps} label="Why merging buys oversells, and how a quantity prevents it">
   <svg class="viz" viewBox="0 0 860 250" aria-hidden="true">
     {[["eu", 220, "#c69c6d"], ["asia", 640, "#83c167"]].map(([name, x, col]) => (
       <g transform={`translate(${x} 110)`}>

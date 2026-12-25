@@ -1,0 +1,26 @@
+---
+/** SIGSTOP and SIGCONT on the leader's process, on a local Rivet engine (adapters/rivet/README.md). */
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "Five processes, one per region. The leader's process is in us-east, and a sale is running.",
+  "<strong>SIGSTOP.</strong> The process freezes in the middle of its work. It is not dead: its memory is intact, and it does not know that time passes. Copies elsewhere sell from their shares.",
+  "Rivet's engine hears nothing for 7 seconds, which is the threshold the tests set, and starts the same actor in another process. It loads the journal and asks the directory whether it still leads. It answered again after <strong>27 to 31 s</strong>.",
+  "<strong>SIGCONT.</strong> The old process wakes up in the middle of a purchase and still believes that it leads.",
+  "It runs the purchase in memory, but the output gate holds the answer until the change is on disk. <strong>Its commit is refused</strong>, because its activation has been replaced. So the answer never leaves.",
+  "Three runs: no acknowledged sale lost, none twice. The refusal is what the result implies; nobody traced it inside the engine.",
+];
+---
+<Stepper steps={steps} label="A leader that is frozen and wakes up">
+  <svg class="viz" viewBox="0 0 860 210" aria-hidden="true">
+    <defs><marker id="fl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker></defs>
+    <rect x="30" y="30" width="230" height="110" rx="12" fill="#131a28" stroke="#c69c6d" data-show="0,3-5" /><rect x="30" y="30" width="230" height="110" rx="12" fill="#111a2c" stroke="#58c4dd" stroke-dasharray="4 4" data-show="1-2" />
+    <text x="46" y="54" font-size="12" fill="#c69c6d">leader, process A</text>
+    <text x="145" y="98" text-anchor="middle" font-size="14" class="t-serif" fill="#83c167" data-show="0">serving</text><text x="145" y="98" text-anchor="middle" font-size="14" class="t-serif" fill="#58c4dd" data-show="1-2">frozen</text><text x="145" y="92" text-anchor="middle" font-size="14" class="t-serif" fill="#e8c468" data-show="3-4">“I am the leader”</text><text x="145" y="92" text-anchor="middle" font-size="14" class="t-serif" fill="#fc6255" data-show="5">stopped</text>
+    <text x="145" y="116" text-anchor="middle" font-size="11" fill="#e8c468" data-show="4">ticket #88 waits at the gate</text>
+    <rect x="600" y="30" width="230" height="110" rx="12" fill="#131a28" stroke="#83c167" data-show="2+" /><text x="616" y="54" font-size="12" fill="#83c167" data-show="2+">the same leader, process B</text><text x="715" y="98" text-anchor="middle" font-size="14" class="t-serif" fill="#83c167" data-show="2+">serving</text>
+    <rect x="340" y="60" width="180" height="60" rx="8" fill="#1a2233" stroke="#34405a" /><text x="430" y="85" text-anchor="middle" font-size="12">its storage</text><text x="430" y="104" text-anchor="middle" font-size="11" class="t-dim" data-show="0-1">activation 1</text><text x="430" y="104" text-anchor="middle" font-size="11" fill="#83c167" data-show="2+">activation 2</text>
+    <line x1="596" x2="526" y1="90" y2="90" stroke="#83c167" stroke-width="1.6" marker-end="url(#fl-a)" data-show="2+" />
+    <g data-show="4-5"><line x1="264" x2="330" y1="90" y2="90" stroke="#fc6255" stroke-width="1.8" stroke-dasharray="4 3" /><text x="300" y="80" text-anchor="middle" font-size="18" fill="#fc6255">✗</text></g>
+    <text x="430" y="176" text-anchor="middle" font-size="12" class="t-dim" data-show="0">time 0</text><text x="430" y="176" text-anchor="middle" font-size="12" class="t-dim" data-show="1">7 s of silence</text><text x="430" y="176" text-anchor="middle" font-size="12" class="t-dim" data-show="2">after 27 to 31 s</text><text x="430" y="176" text-anchor="middle" font-size="12" fill="#fc6255" data-show="4">commit refused: activation 1 was replaced</text><text x="430" y="176" text-anchor="middle" font-size="12" fill="#83c167" data-show="5">0 lost, 0 duplicates, in 3 runs</text>
+  </svg>
+</Stepper>

@@ -55,6 +55,13 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
         else onceVisible(c, () => c.classList.add("in"), 0.3);
       });
 
+      // CSS cannot stop <animateMotion>. Hold those dots part of the way along their path instead.
+      if (reduced())
+        document.querySelectorAll<SVGSVGElement>("svg:has(animateMotion)").forEach((s) => {
+          s.setCurrentTime(0.5);
+          s.pauseAnimations();
+        });
+
       // On phones a wide diagram scaled to the screen has unreadable text. Give each wide figure SVG its own
       // horizontal scroller (styled in global.css) so it keeps a legible minimum width; controls stay put.
       document.querySelectorAll<SVGSVGElement>("figure svg.viz").forEach((svg) => {

@@ -1,0 +1,82 @@
+---
+title: Beyond Cloudflare
+short: Beyond Cloudflare
+description: The core of the runtime knows nothing about Cloudflare. It also runs on Rivet Actors, unchanged, and in this page. This chapter shows what a host has to provide, and where the core still assumes too much.
+order: 16
+part: Context
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import HostSwap from "../../components/viz/HostSwap.astro";
+import HostLeaks from "../../components/viz/HostLeaks.astro";
+import FrozenLeader from "../../components/viz/FrozenLeader.astro";
+
+Elastic objects were designed on Durable Objects, but nothing in `runtime/src/core` imports anything of Cloudflare's. A
+node talks to the outside through a few functions: send a message, write to disk, ask for the time. Whoever provides
+those functions is a **host**.
+
+There are three. `src/do.ts` hosts nodes in Durable Objects. The simulator hosts them in one process, and that is what
+runs in the figures of this site. And an adapter hosts them on [Rivet Actors](https://github.com/rivet-dev/rivet), an
+open-source alternative to Durable Objects.
+
+## What a host provides
+
+<Figure kind="record" title="One core, three hosts" source="adapters/rivet/README.md, runtime/src/do.ts, runtime/src/core/sim.ts">
+  <HostSwap />
+</Figure>
+
+The Rivet adapter is one file of about 230 lines. **No line of the core had to change.**
+
+## Does it still sell each ticket once?
+
+The adapter's tests start one Rivet engine and five operating system processes, one for each region, so a copy "in eu" really runs in
+another process than the leader. Everything is on one machine, and the latency between regions is injected at 10% of
+its realistic value.
+
+| test | result |
+|---|---|
+| 25 clients in 5 regions buy 400 tickets while the leader moves from us-east to asia | 400 sold, 0 twice, 0 oversold |
+| 20 clients, 3 leader moves with calls under way | 1,600 to 2,900 exclusive calls, linearizable; pauses of 28 to 112 ms |
+| kill the processes of the leader and of a copy in the middle of a sale (3 runs) | 0 acknowledged sales lost, 0 twice; the leader answers again after 18 to 21 s |
+| freeze the same processes, let replacements take over, wake the old ones (3 runs) | 0 lost, 0 twice; the leader is back after 27 to 31 s |
+
+<small>Measured locally on Rivet 3.1.5, `adapters/rivet/README.md`. All six tests passed again after review round 3. Most of
+the recovery time is Rivet deciding that a silent process is dead: 7 s in the tests' configuration. With the
+engine's own default one run took 45 s.</small>
+
+The last test is the interesting one. A frozen process does not know that it was replaced.
+
+<Figure kind="measured" title="The leader that slept through its own replacement" source="adapters/rivet/README.md (SIGSTOP test); the picture is an illustration">
+  <FrozenLeader />
+</Figure>
+
+This shows what the core silently demands of its host: **there is never more than one live activation of a node, or the
+storage refuses the older one.** Without that, no protocol above it is safe.
+
+## Where the core assumes too much
+
+Porting it was the best way to find out what the core had taken for granted. The adapter's README lists twelve such leaks. Some
+have been closed since.
+
+<Figure kind="record" title="Twelve assumptions" source="adapters/rivet/README.md, runtime/CHANGELOG.md">
+  <HostLeaks />
+</Figure>
+
+## What an engine could do better than a library
+
+This is what Rivet's own building blocks suggest. None of it is built.
+
+- **Move the leader without changing its name.** An engine that already restarts an actor elsewhere, and fences the old
+  one, could turn a handoff into "reschedule it over there".
+- **Start copies from a fork** of the leader's database, instead of sending the state as one message. The fork must
+  drop its share of every quantity first, or the same tickets would exist twice.
+- **Route by method in the gateway**, without a lookup and a cached topology.
+
+The blocker is regions. Rivet 3 runs its control plane in one region today, so an elastic object there can spread its
+load over machines, not over continents.
+
+<Callout kind="honest">
+  Portability is not a selling point by itself. Two products now claim to run unchanged Durable Objects code outside
+  Cloudflare. What the second host is good for is evidence: a bug that shows on two hosts is in the core, and a
+  promise that holds on two is not an accident of one.
+</Callout>

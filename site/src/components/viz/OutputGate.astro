@@ -1,0 +1,31 @@
+---
+/** The journal and its output gate (runtime/src/core/journal.ts, durable.ts). */
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "A <code>buy</code> reaches the copy. The method runs on copies of the state, so everything that can fail fails here, before anything has changed.",
+  "Memory changes first: ticket 41 leaves the share, and the sale is in the state. In the same step one row goes into the journal's queue. It holds <em>both</em>, so a sale without its ticket cannot exist.",
+  "The answer is ready, but the <strong>output gate</strong> holds it. So it does with every message to another node, and with a read that saw the new state. Nobody may see a change that a crash can still undo.",
+  "The commit lands on disk. Calls that arrived meanwhile share the next commit, so rows per call fall as the load rises.",
+  "The gate opens. From here the sale survives the loss of any node's memory, or of all of them at once.",
+  "<strong>A crash before the commit</strong> loses the sale and the answer together. The buyer gets no ticket and sees a failure, and nothing is inconsistent.",
+];
+---
+<Stepper steps={steps} label="Journal and output gate">
+  <svg class="viz" viewBox="0 0 860 210" aria-hidden="true">
+    <defs><marker id="og-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker></defs>
+    <circle cx="46" cy="90" r="14" fill="#1a2233" stroke="#dfe3ea" /><text x="46" y="124" text-anchor="middle" font-size="11">buyer</text>
+    <rect x="230" y="30" width="230" height="120" rx="12" fill="#131a28" stroke="#58c4dd" /><text x="246" y="52" font-size="12" fill="#58c4dd">copy · memory</text>
+    <rect x="600" y="30" width="240" height="120" rx="12" fill="#131a28" stroke="#c69c6d" /><text x="616" y="52" font-size="12" fill="#c69c6d">its disk · journal</text>
+    <line x1="150" x2="150" y1="40" y2="140" stroke="#e8c468" stroke-width="4" data-show="0-3,5" /><line x1="150" x2="150" y1="40" y2="66" stroke="#83c167" stroke-width="4" data-show="4" /><text x="150" y="30" text-anchor="middle" font-size="11" fill="#e8c468">output gate</text>
+    <g data-show="0+"><line x1="66" x2="224" y1="78" y2="78" stroke="#58c4dd" stroke-width="1.6" marker-end="url(#og-a)" /><text x="100" y="70" text-anchor="middle" font-size="11" fill="#58c4dd">buy</text></g>
+    <text x="246" y="80" font-size="12" class="t-mono" data-show="0">share 41–60</text>
+    <g data-show="1-4"><text x="246" y="80" font-size="12" class="t-mono">share 42–60</text><text x="246" y="102" font-size="12" class="t-mono" fill="#83c167">sale: #41 → ann</text></g>
+    <g data-show="1-3"><rect x="478" y="72" width="104" height="26" rx="5" fill="#1a2233" stroke="#e8c468" /><text x="530" y="89" text-anchor="middle" font-size="11">row 118</text><text x="530" y="116" text-anchor="middle" font-size="10" class="t-dim">on its way</text></g>
+    <g data-show="2-3"><rect x="164" y="104" width="54" height="24" rx="5" fill="#1a2233" stroke="#e8c468" /><text x="191" y="120" text-anchor="middle" font-size="11">#41</text><text x="191" y="144" text-anchor="middle" font-size="10" fill="#e8c468">waits</text></g>
+    {[116, 117].map((n, i) => <g><rect x="616" y={64 + i * 24} width="206" height="18" rx="4" fill="#1a2233" stroke="#34405a" /><text x="626" y={77 + i * 24} font-size="10" class="t-dim">row {n}</text></g>)}
+    <g data-show="3-4"><rect x="616" y="112" width="206" height="22" rx="4" fill="#1a2233" stroke="#83c167" /><text x="626" y="127" font-size="11">row 118: #41 spent, sale to ann</text></g>
+    <g data-show="4"><line x1="224" x2="66" y1="104" y2="104" stroke="#83c167" stroke-width="1.8" marker-end="url(#og-a)" /><text x="104" y="98" text-anchor="middle" font-size="11" fill="#83c167">ticket #41</text></g>
+    <g data-show="5"><rect x="230" y="30" width="230" height="120" rx="12" fill="#1c1418" stroke="#fc6255" stroke-dasharray="5 4" /><text x="345" y="94" text-anchor="middle" font-size="13" fill="#fc6255">memory gone</text><text x="66" y="106" font-size="11" fill="#fc6255">ran: unknown</text><text x="719" y="127" text-anchor="middle" font-size="11" class="t-dim">no row 118, so #41 is free</text></g>
+    <text x="430" y="190" text-anchor="middle" font-size="11" class="t-dim">change memory → log → commit → only then let anything out</text>
+  </svg>
+</Stepper>

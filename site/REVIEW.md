@@ -133,3 +133,48 @@ Prior art and API now have 4 figures each.
   caveat rather than recomputing them.
 - **Preview server.** An `astro preview` server for this site was already running on port 4391 (pid 96826, started
   11:11, not by me). I used it and left it running. I started no servers.
+
+# Second edition (2026-12-25)
+
+The site was rewritten for runtime 0.3 and the documents that came after the first edition. It went from 12 to 20 chapters. The
+sections above describe the first edition; several components they name are gone.
+
+## What changed
+
+- **New chapters:** fields, retries and keys, durability and deploys, where it stops working, what the reviews found,
+  beyond Cloudflare, agents, the road ahead.
+- **Rewritten:** method classes (three, not four), leader, quantities (was escrow), limits, demo, API, the landing
+  page. **Updated:** why, merging, scaling, Blood, prior art.
+- **Real code instead of copies.** Samples are read from the repository or type-checked against the runtime. Twelve
+  figures run the real runtime in the page. `EscrowSim`, a model written by hand, is replaced by it.
+- **Removed:** `EscrowSim`, `Eviction`, `SequenceShip`, `HeavyChart`.
+
+## What was checked
+
+On the production build, with headless Chrome, one browser at a time:
+
+| check | result |
+|---|---|
+| `npm ci && npm run build` | 21 pages, 20 indexed, no warnings |
+| `npm run check:snippets` | no type errors |
+| `links.mjs` | 743 links, none broken |
+| `screenshots.mjs` | every page at 1440 and 390 px: no console output, nothing wider than the page |
+| `interact.mjs` | every control used, no console output |
+| `scenarios.mjs` | 19 claims of the live figures hold, such as 400 sold and none twice, no ticket lost in six crashes, and a double count without the fix |
+| `access.mjs` | 1,229 keyboard stops with a visible focus; 95 figures stand still under reduced motion; search finds the new chapters |
+
+I looked at a picture of every new figure on the desktop, at each step of the new steppers, and at most new figures on
+a phone. That led to these fixes: titles squeezed by a long label on phones, cut corners of wrapped button groups, labels that overlapped
+in the crossover, stress, rerun and output-gate figures, a stray message in the retry diagram, a count of stranded units that left
+out units on their way back, small text with too little contrast, and SVG motion that ignored reduced motion.
+
+## What remains
+
+- **Wide diagrams scroll sideways on phones**, as before. There are no separate phone layouts.
+- **The limits study ran on an earlier runtime.** Its thirteen bugs are fixed, and it was not run again. The chapter says so.
+- **Numbers in `reviews.ts`, `DurabilityCost`, `HostLeaks` and part of `LimitChart` are copied by hand.** Nothing notices when
+  their source changes.
+- **Contrast** was checked for the shared text colours, not for each label inside each figure.
+- **Only Chrome was used.** The live figures need `structuredClone`, `MessageChannel` and `:has()`.
+- `llms.txt` in the repository root still lists the old chapter files; it is outside `site/`.
+- The demo page shows stills. The new film is not made yet.

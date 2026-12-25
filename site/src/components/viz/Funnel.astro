@@ -1,0 +1,27 @@
+---
+/** research/bolder-paths.md "How many teams?": a planning model whose filters are invented, on purpose shown as such. */
+const f = [["a", "run gateways in several regions", 25], ["b", "share one binding cap across them", 25], ["c", "are hurt enough by delay or fixed splits to switch", 25]] as const;
+---
+<div data-funnel>
+  <div class="seg" role="group" aria-label="Scenario">{[["low", "10,10,10"], ["working", "25,25,25"], ["high", "50,40,40"]].map(([n, v], i) => <button type="button" data-set={v} aria-pressed={i === 1 ? "true" : "false"}>{n}</button>)}</div>
+  <svg class="viz" viewBox="0 0 860 150" aria-hidden="true">{[0, 1, 2, 3].map((i) => <g data-b={i}><rect x={i * 215} width="205" rx="5" fill={["#273145", "#1c758a", "#3a9ab3", "#e8c468"][i]} /><text x={i * 215 + 102} text-anchor="middle" font-size="17" class="t-serif" fill="#f1f3f7"></text></g>)}</svg>
+  <div class="controls">{f.map(([k, l, v]) => <label class="ctl">{l} <b><span data-o={k}>{v}</span>%</b><input type="range" min="1" max="100" value={v} data-in={k} aria-label={l} /></label>)}</div>
+  <div class="readout"><div><span>teams in the cohort</span><b>250</b><i>assumed: organizations in a vendor's claim</i></div><div class="tan"><span>serious candidates</span><b data-o="out"></b><i>expected value of invented filters</i></div><div class="bad"><span>confirmed buyers</span><b>0</b><i>what the research found</i></div></div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-funnel]", (root) => {
+    const ins = [...root.querySelectorAll<HTMLInputElement>("[data-in]")];
+    function draw() {
+      let n = 250; const ns = [n, ...ins.map((i) => (n *= Number(i.value) / 100))];
+      ns.forEach((v, i) => { const h = Math.max(2, Math.sqrt(v / 250) * 120), g = root.querySelector(`[data-b="${i}"]`)!; const r = g.querySelector("rect")!; r.setAttribute("height", String(h)); r.setAttribute("y", String(146 - h)); const t = g.querySelector("text")!; t.textContent = v < 10 ? String(+v.toFixed(2)) : v.toFixed(0); t.setAttribute("y", String(140 - h)); });
+      ins.forEach((i) => (root.querySelector(`[data-o="${i.dataset.in}"]`)!.textContent = i.value));
+      root.querySelector('[data-o="out"]')!.textContent = n < 10 ? String(+n.toFixed(2)) : n.toFixed(0);
+      root.querySelectorAll<HTMLElement>("[data-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.set === ins.map((i) => i.value).join(","))));
+    }
+    ins.forEach((i) => i.addEventListener("input", draw));
+    root.querySelectorAll<HTMLElement>("[data-set]").forEach((b) => b.addEventListener("click", () => { b.dataset.set!.split(",").forEach((v, i) => (ins[i]!.value = v)); draw(); }));
+    draw();
+  });
+</script>
+<style>.viz { margin-top: 0.8em; }</style>

@@ -1,0 +1,120 @@
+---
+title: A fleet of agents
+short: Agents
+description: What do a thousand coding agents share? A budget, a task board and a pile of findings. This chapter runs such a fleet on one elastic object, shows where it helps, and where a plain object is the better choice.
+order: 18
+part: In practice
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import BudgetRace from "../../components/viz/BudgetRace.astro";
+import SwarmChart from "../../components/viz/SwarmChart.astro";
+import LeaseStepper from "../../components/viz/LeaseStepper.astro";
+
+An agent's own state, its conversation, its plan and its sandbox, has one writer. A plain Durable Object or a durable
+workflow is the right home for it. What does not fit into one object is what a **fleet** shares: one budget, one list
+of tasks, one place for findings.
+
+## One budget, checked nearby
+
+The strongest case is the budget, and the reason has little to do with throughput. The documentation of two large LLM
+gateways says that spending can go over the limit. Cloudflare's older spend limits are "eventually consistent", and a burst
+"can briefly exceed the limit". Vercel's budgets are checked before each request, but "the request that crosses the
+limit can still finish" (both in `research/agentic.md`, December 2026).
+
+The trouble is always the same: every region checks a total that is a little old. A quantity turns it around. Each
+region holds money it alone may spend, so the check is local *and* the limit is hard.
+
+<Figure kind="runtime" title="Sixty dollars, five regions of agents" source="blue: runtime/src/core, running site/src/snippets/budget.ts; red: a model of a counter that syncs">
+  <BudgetRace />
+  <Fragment slot="caption">
+    Each call costs 5 cents. The red line is a simple model, not any vendor's product: regions learn the total at the
+    chosen interval and stop when it has passed the limit. The blue line is the real runtime. Turn the rate up and see
+    how far each goes.
+  </Fragment>
+</Figure>
+
+The cap is on what is *reserved*. You reserve the most a model call can cost before you make it, and give the rest back
+later. If the estimate is too low, no counter in the world will help.
+
+## The board
+
+`SwarmBoard` is the second object in the repository. It holds the tasks, claims, findings, heartbeats, token counts and
+the budget of one large job. Its state is a good tour of the fields:
+
+<Source file="examples/agent-swarm/swarm-board.ts" from="  state: {" title="What the fleet shares" />
+
+| method | class | why |
+|---|---|---|
+| `status`, `open`, `findings` | read | a slightly old answer is fine |
+| `report` | merge | a heartbeat and the agent's **running** token total, so repeating it does no harm |
+| `finding` | merge | a set keyed by content: two agents with the same finding add a vote, not a duplicate |
+| `reserve` | merge | takes cents from this region's share of the budget |
+| `claim`, `claimNext`, `complete` | exclusive | one winner |
+
+An agent can die while it holds a task. So a claim is a lease, and it carries a number:
+
+<Figure kind="illustrative" title="Two agents, one task" source="examples/agent-swarm/swarm-board.ts (LEASE_MS, settle)">
+  <LeaseStepper />
+</Figure>
+
+## Fifty to five thousand agents
+
+The agents in this experiment are scripts, and no model is called. There are three tasks for each agent, 6 to 14 turns
+of about 3 s for each task, and 1% of the tasks lose their agent. The plain object runs the same definition on one node in us-east.
+
+<Figure kind="simulated" title="Time to finish the list" source="examples/agent-swarm/results/sim-next.jsonl (one seed per point)">
+  <SwarmChart which="time" />
+  <Fragment slot="caption">
+    At 5,000 agents the plain object never finished: it was stopped after 514 s with 8,878 of 15,000 tasks done, because
+    the budget was gone. Below a thousand agents the differences are noise.
+  </Fragment>
+</Figure>
+
+<Figure kind="simulated" title="Calls refused" source="examples/agent-swarm/results/sim-next.jsonl">
+  <SwarmChart which="refused" />
+  <Fragment slot="caption">
+    <strong>The crossover is between 1,000 and 2,000 agents</strong>, where the fleet offers more than the 1,000 calls a second that one object
+    can serve. An overloaded plain object fails badly: it drops heartbeats, live agents look dead, their tasks go to
+    others, and work is paid for twice.
+  </Fragment>
+</Figure>
+
+In no run, in either mode, was a task claimed twice or the budget exceeded. What improves before the crossover is latency, and
+only for some calls:
+
+<Figure kind="simulated" title="What one agent waits for" source="examples/agent-swarm/results/sim-next.jsonl">
+  <SwarmChart which="latency" />
+  <Fragment slot="caption">
+    Reads, reports and reservations are answered nearby. Claims go to the leader, and at 500 agents they are
+    <em>slower</em> than on the plain object: 107 ms against 88.
+  </Fragment>
+</Figure>
+
+It also matters who picks the task. If agents read the list and choose, they choose from a slightly old list:
+
+<Figure kind="simulated" title="Claims that lost to another agent" source="examples/agent-swarm/results/sim-pick.jsonl, sim-next.jsonl">
+  <SwarmChart which="conflicts" />
+  <Fragment slot="caption">Let the leader pick, with <code>claimNext</code>, and nobody ever loses.</Fragment>
+</Figure>
+
+These tables were made before the board moved to typed fields. A short run of the new version gives the same picture.
+On local workerd, with real Durable Objects and 50 agents, reads took 14 ms at the median against 84, and claims 107 against 88 (measured,
+with injected latency).
+
+## Where it is the wrong tool
+
+- **An agent's session, plan or conversation.** One writer: use a Durable Object, an actor or a workflow.
+- **A small team on one machine.** Files with locks are fine for five agents.
+- **Locks on files and branches.** They have nothing to do with each other. Use one plain object for each.
+- **A merge queue.** It is slow because of CI, not because of its state.
+- **A queue made only of claims.** Every claim goes to the leader. Split the queue.
+- **Two agents editing the same text.** That is git, or a document CRDT.
+- **Durable steps, retries and timers.** Workflow engines do this. An object is state beside them.
+
+<Callout kind="honest">
+  Published fleets run tens to hundreds of agents on one project. The best public account, Cursor's, found that what
+  helped was structure: planners that create tasks and workers that do them. A faster board would not have
+  replaced that. And budgets that refill every minute need somebody to call <code>refill</code>: an object has no timer.
+</Callout>

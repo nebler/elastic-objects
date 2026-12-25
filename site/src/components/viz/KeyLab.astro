@@ -1,0 +1,130 @@
+---
+/** Real messages of one purchase, drawn as a sequence diagram: with and without an idempotency key, with and without a lost reply. */
+const cases = [
+  ["none", "no key, reply lost"],
+  ["first", "key + first: true, reply lost"],
+  ["fine", "key + first: true, nothing lost"],
+  ["retry", "key, may be a repeat"],
+  ["other", "same key, other arguments"],
+];
+const lanes = [["caller in eu", 70], ["copy eu", 250], ["leader us-east", 450], ["copy asia", 640], ["directory", 790]] as const;
+---
+<div data-keylab>
+  <div class="seg" role="group" aria-label="Scenario">
+    {cases.map(([k, l], i) => <button type="button" data-case={k} aria-pressed={i === 0 ? "true" : "false"}>{l}</button>)}
+  </div>
+  <svg class="viz" viewBox="0 0 860 380" role="img" aria-label="Sequence of messages">
+    <defs>
+      {[["b", "#58c4dd"], ["g", "#83c167"], ["y", "#e8c468"], ["r", "#fc6255"]].map(([k, c]) => (
+        <marker id={`kl-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={c} /></marker>
+      ))}
+    </defs>
+    {lanes.map(([n, x]) => (
+      <g><rect x={x - 62} y="6" width="124" height="26" rx="8" fill="#1a2233" stroke="#34405a" /><text x={x} y="23" text-anchor="middle" font-size="11.5">{n}</text><line x1={x} x2={x} y1="34" y2="372" stroke="#273145" stroke-dasharray="3 4" /></g>
+    ))}
+    <g class="msgs"></g>
+  </svg>
+  <div class="panes">
+    <div class="pane"><h4>What the caller got</h4><div data-o="answers"></div></div>
+    <div class="pane"><h4>Key tables</h4><div class="chips" data-o="keys"></div></div>
+    <div class="pane"><h4>Tickets sold to ann</h4><div class="big" data-o="sold">–</div></div>
+  </div>
+  <div class="say" data-o="say" aria-live="polite"></div>
+</div>
+<script>
+  import { mount, svgEl, tween, reduced, onceVisible } from "../../lib/viz";
+  import { TicketSale } from "../../../../runtime/examples/ticket-sale";
+  import { start, short } from "../../lib/rt";
+  type Msg = { m: string; from: string; to: string; t0: number; t1: number; lost?: boolean };
+  const X: Record<string, number> = { eu: 250, "leader us-east": 450, asia: 640, directory: 790 };
+  const NAME: Record<string, string> = { op: "buy", topology: "who leads?", seek: "seen key order-7?" };
+  const SAY: Record<string, [string, string]> = {
+    none: ["#fc6255", "<b>Two tickets.</b> The copy sold one, but the answer was lost, so the router reported <code>ran: \"unknown\"</code> and did not repeat the call. The application tried again by itself. The runtime cannot tell that this is the same purchase."],
+    first: ["#83c167", "<b>One ticket.</b> The router repeated the call by itself. This time it asked the leader, the one node that can find out whether the key ran. It found the first answer and returned it: <code>replayed</code>."],
+    fine: ["#83c167", "<b>One ticket, one round trip in the region.</b> The caller promised that the key is new, so the nearest copy ran the call at once and stored the key in the same commit."],
+    retry: ["#e8c468", "<b>One ticket, but slower.</b> Without <code>first: true</code> the key may have been used before. The leader asks every copy, and each promises never to run it. Then the leader runs the call itself."],
+    other: ["#fc6255", "<b>Refused.</b> The key covers the method and its arguments. Answering with ann's ticket would tell bob that he bought one."],
+  };
+  mount("[data-keylab]", (root) => {
+    const g = root.querySelector(".msgs")!;
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    let run = 0;
+    async function play(kind: string) {
+      const me = ++run;
+      const w = await start(TicketSale.core, { tickets: 100 }, ["eu", "asia"], { seed: 4 });
+      await w.advance(1500);
+      const net = w.net as any, send = net.call, base = w.clock.t, msgs: Msg[] = [];
+      let ops = 0;
+      const lose = kind === "none" || kind === "first" ? 1 : 0;
+      net.call = async (from: string, to: string, m: string, a: any) => {
+        const rec: Msg = { m, from: from === "eu" && m !== "seek" ? "caller" : "leader us-east", to: short(to), t0: w.clock.t - base, t1: 0 };
+        if (m in NAME) msgs.push(rec);
+        rec.lost = m === "op" && ++ops === lose;
+        try {
+          const r = await send(from, to, m, a);
+          if (rec.lost) throw new Error("the reply was lost");
+          return r;
+        } finally { rec.t1 = w.clock.t - base; }
+      };
+      const out: [string, any][] = [];
+      const buy = async (who: string, o: any) => out.push([`buy(${who}${o.key ? `, key order-7${o.first ? ", first" : ""}` : ""})`, await w.client.call("eu", "buy", { userId: who }, o)]);
+      await w.run(async () => {
+        if (kind === "none") { await buy("ann", {}); await w.clock.sleep(40); await buy("ann", {}); }
+        if (kind === "first" || kind === "fine") await buy("ann", { key: "order-7", first: true });
+        if (kind === "retry") await buy("ann", { key: "order-7" });
+        if (kind === "other") { await buy("ann", { key: "order-7", first: true }); await buy("bob", { key: "order-7" }); }
+      });
+      const end = w.clock.t - base;
+      net.call = send; // the count below is not part of the story
+      const keys = [...w.nodes].filter(([, n]: any) => n.keys).map(([n, x]: any) => [short(n), x.keys.entries()] as const);
+      const audit = await w.run(() => w.client.audit());
+      if (me !== run) return;
+      const sold = Object.entries<any>(audit!.state.sales).filter(([k, v]) => k[0] !== "#" && v.userId === "ann").length;
+
+      const y = (t: number) => 48 + (t / Math.max(end, 60)) * 310;
+      g.replaceChildren();
+      $("answers").innerHTML = ""; $("keys").innerHTML = ""; $("sold").textContent = "–"; $("say").innerHTML = "The messages above are the ones the runtime sent, on the simulator's clock.";
+      const lines: { at: number; el: SVGElement }[] = [];
+      const line = (x1: number, t1: number, x2: number, t2: number, k: "b" | "g" | "y" | "r", label: string, cut = false) => {
+        const col = { b: "#58c4dd", g: "#83c167", y: "#e8c468", r: "#fc6255" }[k];
+        const e = svgEl("g", { opacity: 0 }, g), d = Math.sign(x2 - x1);
+        const [a, b] = [x1 + d * 5, cut ? x1 + (x2 - x1) * 0.55 : x2 - d * 5], [p, q] = [y(t1), cut ? y(t1) + (y(t2) - y(t1)) * 0.55 : y(t2)];
+        const at: Record<string, string | number> = { x1: a, y1: p, x2: b, y2: q, stroke: col, "stroke-width": 1.7 };
+        if (!cut) at["marker-end"] = `url(#kl-${k})`; else at["stroke-dasharray"] = "4 4";
+        svgEl("line", at, e);
+        if (cut) svgEl("text", { x: b, y: q + 5, "font-size": 16, fill: col, "text-anchor": "middle" }, e).textContent = "✗";
+        svgEl("text", { x: (x1 + x2) / 2 + (cut ? d * 18 : 0), y: Math.min(p, q) - 5 + Math.abs(q - p) / 2 - 3, "font-size": 11, fill: col, "text-anchor": "middle", "paint-order": "stroke", stroke: "#141b29", "stroke-width": 4 }, e).textContent = label;
+        lines.push({ at: t1, el: e });
+      };
+      let nth = 0;
+      for (const m of msgs.filter((q) => q.t1 && q.t0 < end)) {
+        const a = m.from === "caller" ? 70 : 450, b = X[m.to] ?? 450, mid = (m.t0 + m.t1) / 2;
+        // An op at the leader spends most of its time there, not on the wire.
+        const inner = m.m === "op" && m.to.startsWith("leader") ? msgs.filter((q) => q.m === "seek" && q.t0 >= m.t0 && q.t1 <= m.t1) : [];
+        const [arrive, leave] = inner.length ? [Math.min(...inner.map((q) => q.t0)) - 3, Math.max(...inner.map((q) => q.t1)) + 3] : [mid, mid];
+        const spread = Math.max(0, 4 - (m.t1 - m.t0)) / 2 + (m.t1 - m.t0 < 20 ? 6 : 0);
+        const o = m.m === "op" ? out[Math.min(nth++, out.length - 1)] : null;
+        line(a, m.t0, b, arrive + spread / 2, m.m === "op" ? "b" : "y", NAME[m.m]!);
+        const reply = m.m === "seek" ? "no, and I promise not to run it" : m.m === "topology" ? "the leader" : o && (o[1].ok || m.lost) ? "ticket" : "refused";
+        line(b, leave + spread, a, m.t1 + spread * 2, m.lost ? "r" : m.m === "op" ? (reply === "refused" ? "r" : "g") : "y", m.lost ? "lost" : reply === "ticket" && o?.[1].replayed ? "the same ticket" : reply, m.lost);
+      }
+      await tween(Math.min(4200, 1200 + end * 8), (p) => { for (const l of lines) if (l.at <= p * end + 1) l.el.setAttribute("opacity", "1"); }, (t) => t);
+      if (me !== run) return;
+      $("answers").innerHTML = out.map(([c, o]) => `<p><code>${c}</code><br>${o.ok ? `ticket #${o.value.ticketId}${o.replayed ? " (replayed)" : ""}` : `code: ${o.code} · ran: “${o.ran}”`}</p>`).join("");
+      $("keys").innerHTML = keys.map(([n, es]) => `<span class="chip" style="--c:${es.length ? "#83c167" : "#34405a"}">${n}: ${es.length ? es.map(([k, r]: any) => `${k} ${r.out ? "→ its answer" : "→ never run here"}`).join(", ") : "empty"}</span>`).join("");
+      $("sold").textContent = String(sold);
+      $("sold").style.color = sold > 1 ? "#fc6255" : "#83c167";
+      const [c, t] = SAY[kind]!;
+      $("say").style.setProperty("--c", c); $("say").innerHTML = t;
+    }
+    root.querySelectorAll<HTMLButtonElement>("[data-case]").forEach((b) => b.addEventListener("click", () => {
+      root.querySelectorAll("[data-case]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      void play(b.dataset.case!);
+    }));
+    if (reduced()) void play("none"); else onceVisible(root, () => { if (!run) void play("none"); }, 0.4);
+  });
+</script>
+<style>
+  .viz { margin: 0.8em 0; }
+  .pane :global(p) { margin: 0 0 0.5em; line-height: 1.6; }
+</style>

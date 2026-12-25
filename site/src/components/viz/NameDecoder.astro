@@ -1,6 +1,6 @@
 ---
 /** Every node is a Durable Object of the same class; its role lives in its name (runtime/src/core/node.ts `names`). */
-const examples = ["TicketSale/3/copy/eu/2", "TicketSale/3/leader/eu/2", "TicketSale/dir/us-east"];
+const examples = ["TicketSale:show-7/3/copy/eu/2", "TicketSale:show-7/3/leader/eu/2", "TicketSale:show-7/dir/us-east"];
 ---
 <div class="nd" data-names>
   <div class="row">
@@ -21,12 +21,12 @@ const examples = ["TicketSale/3/copy/eu/2", "TicketSale/3/leader/eu/2", "TicketS
       const p = inp.value.split("/");
       let labels: string[];
       let ok = true;
-      if (p[1] === "dir") labels = ["object", "role: directory", "home region"];
-      else if (p[2] === "leader") labels = ["object", "epoch", "role: leader", "region", "generation (bumped on each handoff)"];
-      else if (p[2] === "copy") labels = ["object", "epoch", "role: copy", "region", "index within the region"];
+      if (p[1] === "dir") labels = ["definition : object id", "role: directory", "home region"];
+      else if (p[2] === "leader") labels = ["definition : object id", "epoch: which life of the object", "role: leader", "region", "generation (bumped on each handoff)"];
+      else if (p[2] === "copy") labels = ["definition : object id", "epoch: which life of the object", "role: copy", "region", "number of the copy"];
       else { labels = p.map(() => "?"); ok = false; }
       parts.innerHTML = p.map((v, i) => `<div class="pt" style="--c:${COL[i % 5]}"><code>${v.replace(/</g, "&lt;")}</code><span>${labels[i] ?? "unexpected"}</span></div>`).join('<span class="sl">/</span>') +
-        (ok ? "" : `<p class="bad">Not a node name. Names look like object/epoch/role/region/n, or object/dir/home.</p>`);
+        (ok ? "" : `<p class="bad">Not a node name. Names look like Type:id/epoch/role/region/n, or Type:id/dir/home.</p>`);
     }
     inp.addEventListener("input", render);
     root.querySelectorAll<HTMLButtonElement>("[data-ex]").forEach((b) => b.addEventListener("click", () => {

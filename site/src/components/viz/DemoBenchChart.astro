@@ -8,27 +8,25 @@ const el = demoBench.filter((r) => r.mode === "elastic");
 ---
 {which === "ok" ? (
   <LineChart
-    x={{ domain: [80, 620], ticks: [100, 200, 400, 600], label: "offered load (req/s)", format: (v) => `${v}` }}
-    y={{ domain: [0, 650], ticks: [0, 100, 200, 300, 400, 500, 600], label: "served OK (req/s)", format: (v) => `${v}` }}
+    x={{ domain: [60, 840], ticks: [100, 200, 400, 800], label: "offered load (req/s)", format: (v) => `${v}` }}
+    y={{ domain: [0, 850], ticks: [0, 200, 400, 600, 800], label: "served OK (req/s)", format: (v) => `${v}` }}
     series={[
       { name: "plain Durable Object", color: "#c69c6d", points: plain.map((r) => [r.offered, r.ok] as [number, number]), markers: true },
       { name: "elastic object", color: "#58c4dd", points: el.map((r) => [r.offered, r.ok] as [number, number]), markers: true },
-      { name: "offered", color: "#5f6880", points: [[100, 100], [600, 600]] as [number, number][], dash: "3 5", width: 1.2 },
+      { name: "offered", color: "#5f6880", points: [[100, 100], [800, 800]] as [number, number][], dash: "3 5", width: 1.2 },
     ]}
     hlines={[{ y: 200, label: "plain's modelled cap: 200 ops/s (5 ms virtual CPU per op)", color: "#c69c6d", align: "right" }]}
-    bands={[{ x0: 510, x1: 620, label: "host-bound rows" }]}
     height={300}
     unit=" req/s"
   />
 ) : (
   <LineChart
-    x={{ domain: [80, 620], ticks: [100, 200, 400, 600], label: "offered load (req/s)", format: (v) => `${v}` }}
-    y={{ log: true, domain: [10, 3500], ticks: [10, 30, 100, 300, 1000, 3000], label: "p50 latency, client-side (ms)", format: (v) => `${v}` }}
+    x={{ domain: [60, 840], ticks: [100, 200, 400, 800], label: "offered load (req/s)", format: (v) => `${v}` }}
+    y={{ log: true, domain: [8, 600], ticks: [10, 30, 100, 300], label: "p50 latency, client-side (ms)", format: (v) => `${v}` }}
     series={[
       { name: "plain Durable Object", color: "#c69c6d", points: plain.map((r) => [r.offered, r.p50] as [number, number]), markers: true },
       { name: "elastic object", color: "#58c4dd", points: el.map((r) => [r.offered, r.p50] as [number, number]), markers: true },
     ]}
-    bands={[{ x0: 510, x1: 620, label: "host-bound rows" }]}
     height={300}
     unit=" ms"
   />

@@ -1,0 +1,39 @@
+---
+/** What `take` does when the share is too small (runtime/src/core/escrow.ts `Till`, copy.ts `serveMerge`). */
+import Stepper from "../ui/Stepper.astro";
+const steps = [
+  "The copy in Asia holds two seats. <code>buy()</code> starts, and gets a <em>till</em>: a view of the units this copy may spend. Nothing moves until the run is over.",
+  "<code>s.seats.take(1)</code> finds a seat in the till. <code>s.credit.take(25)</code> finds only 10 cents.",
+  "<strong>The run is thrown away.</strong> The seat goes back, and nothing was written. That is why a method must have no effect outside its handles.",
+  "The copy borrows from the leader. The order says what it <em>needs</em>, so the leader grants it whole if it can. If its pool is empty, it first asks the other copies for half of what they hold, and then for everything.",
+  "<strong>The method runs again from the start</strong>, now with enough in the till. Both units and the record of the order are committed in one step, to one journal row.",
+  "If nobody has 25 cents, <code>take</code> returns <strong>null</strong> in the second run, and the method decides what to do. If a copy that may hold some does not answer, there is no null: the call fails with <code>ran: \"no\"</code>, because the runtime does not guess.",
+];
+---
+<Stepper steps={steps} label="A take that finds too little">
+  <svg class="viz" viewBox="0 0 860 230" aria-hidden="true">
+    <defs><marker id="rs-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8891a5" /></marker></defs>
+    <rect x="10" y="26" width="250" height="180" rx="12" fill="#131a28" stroke="#83c167" /><text x="24" y="48" font-size="12" fill="#83c167">copy · asia</text>
+    <rect x="600" y="26" width="250" height="180" rx="12" fill="#131a28" stroke="#c69c6d" /><text x="614" y="48" font-size="12" fill="#c69c6d">leader · us-east</text>
+    <text x="24" y="80" font-size="11" class="t-dim">seats</text>
+    <g data-show="0,2-5">{[0, 1].map((i) => <rect x={80 + i * 26} y="66" width="20" height="20" rx="4" fill="#83c167" />)}</g>
+    <g data-show="1"><rect x="106" y="66" width="20" height="20" rx="4" fill="#83c167" /><rect x="80" y="66" width="20" height="20" rx="4" fill="none" stroke="#83c167" stroke-dasharray="3 3" /></g>
+    <text x="24" y="116" font-size="11" class="t-dim">credit</text>
+    <g data-show="0-3"><rect x="80" y="104" width="30" height="16" rx="4" fill="#c69c6d" /><text x="118" y="117" font-size="11">10 ¢</text></g>
+    <g data-show="4"><rect x="80" y="104" width="105" height="16" rx="4" fill="#c69c6d" /><text x="192" y="117" font-size="11">35 ¢</text></g>
+    <g data-show="5"><rect x="80" y="104" width="30" height="16" rx="4" fill="#c69c6d" /><text x="118" y="117" font-size="11">10 ¢</text></g>
+    <text x="614" y="116" font-size="11" class="t-dim">credit pool</text>
+    <g data-show="0-3"><rect x="690" y="104" width="140" height="16" rx="4" fill="#c69c6d" /></g>
+    <g data-show="4"><rect x="690" y="104" width="65" height="16" rx="4" fill="#c69c6d" /></g>
+    <g data-show="5"><rect x="690" y="104" width="140" height="16" rx="4" fill="none" stroke="#fc6255" stroke-dasharray="4 3" /><text x="760" y="137" text-anchor="middle" font-size="11" fill="#fc6255">empty, everywhere</text></g>
+    <g data-show="1"><text x="24" y="156" font-size="12" class="t-mono" fill="#83c167">take(1)  → seat 40</text><text x="24" y="178" font-size="12" class="t-mono" fill="#fc6255">take(25) → too little</text></g>
+    <g data-show="2"><text x="24" y="166" font-size="13" class="t-serif" fill="#e8c468">run 1: thrown away</text></g>
+    <g data-show="3">
+      <line x1="270" x2="592" y1="80" y2="80" stroke="#c69c6d" stroke-width="1.6" marker-end="url(#rs-a)" /><text x="430" y="70" text-anchor="middle" font-size="12" fill="#c69c6d">borrow: credit, need 25</text>
+      <line x1="592" x2="270" y1="150" y2="150" stroke="#83c167" stroke-width="1.6" marker-end="url(#rs-a)" /><text x="430" y="140" text-anchor="middle" font-size="12" fill="#83c167">grant #8: serials 900–924</text>
+      <text x="430" y="174" text-anchor="middle" font-size="11" class="t-dim">numbered: a lost answer is fetched</text><text x="430" y="189" text-anchor="middle" font-size="11" class="t-dim">again, and not granted twice</text>
+    </g>
+    <g data-show="4"><text x="24" y="156" font-size="13" class="t-serif" fill="#83c167">run 2: seat 40, 25 ¢</text><text x="24" y="180" font-size="11" class="t-dim">one commit: units + order record</text></g>
+    <g data-show="5"><text x="24" y="156" font-size="12" class="t-mono" fill="#e8c468">take(25) → null</text><text x="24" y="180" font-size="11" class="t-dim">put(1) gives the seat back</text></g>
+  </svg>
+</Stepper>

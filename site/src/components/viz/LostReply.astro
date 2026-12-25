@@ -17,7 +17,7 @@ const steps = [
   "The leader adds 45–49 to its pool and replies. The reply is lost. From where the copy sits, a lost request and a lost reply look the same: the call threw.",
   "<strong>Old code.</strong> The copy assumed the return had failed and put 45–49 back into its share. Those numbers are now in two places at once, which breaks rule 2.",
   "<strong>Old code.</strong> The leader grants 45–49 to asia, which is busy. Both copies sell ticket 47, to different buyers. The review's test found 24 duplicate ticket numbers this way.",
-  "<strong>With the fix.</strong> The same reply is lost. But the return was numbered (seq 7) and waits in the copy's <code>returning</code> queue; the tokens never go back into the share. The leader has recorded that it applied (eu, 7).",
+  "<strong>With the fix.</strong> The same reply is lost. But the return was numbered (seq 7) and waits in the copy's <code>returning</code> queue, which is on its disk; the tokens never go back into the share. The leader has recorded that it applied (eu, 7).",
   "<strong>With the fix.</strong> The next gossip resends seq 7. The leader sees that (eu, 7) was already applied and skips it; its reply acknowledges 7, and the copy drops it from the queue. Every number is in exactly one place.",
 ];
 ---

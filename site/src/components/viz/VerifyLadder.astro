@@ -1,0 +1,24 @@
+---
+/** What Blood checks, and what its verification package offers (research/bolder-paths.md). */
+const rungs = [
+  { t: "The compiler", s: "real", items: ["a view cannot change state", "no hidden clock, randomness or I/O", "a value is moved, or consumed, once"], no: "Not: that two updates commute, or that a join is a join" },
+  { t: "pkg/verify", s: "real", items: ["explores a finite model", "simulates and shrinks a failure", "checks conformance, refinement and histories"], no: "Not: a proof about code it does not run" },
+  { t: "This project on top of it", s: "proposed", items: ["a model of one owner, two issuers and lossy channels", "a short witness for the lost-reply bug", "the same histories replayed on workerd and Rivet"], no: "Not started" },
+];
+---
+<div class="lad">
+  {rungs.map((r, i) => (
+    <div class={`pane ${r.s}`} style={`--i:${i}`}>
+      <h4>{r.t}<small>{r.s === "real" ? "exists today, pre-alpha" : "proposed"}</small></h4>
+      <ul>{r.items.map((x) => <li>{x}</li>)}</ul>
+      <p>{r.no}</p>
+    </div>
+  ))}
+</div>
+<style>
+  .lad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8em; align-items: end; }
+  .pane { padding-bottom: calc(0.8em + (2 - var(--i)) * 0.1em); }
+  .real { border-top: 3px solid var(--green); } .proposed { border-top: 3px dashed var(--purple); }
+  ul { margin: 0; padding-left: 1.1em; } li { line-height: 1.45; } p { margin: 0.7em 0 0; font-size: 0.72rem; color: var(--dim); }
+  @media (max-width: 720px) { .lad { grid-template-columns: 1fr; } }
+</style>

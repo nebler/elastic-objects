@@ -96,17 +96,17 @@ export const tail = [
 ];
 
 // ---------------------------------------------------------------------------
-// demo/RESULTS.md (measured locally: wrangler dev, one workerd thread, injected RTT)
+// demo/RESULTS.md (measured locally: the Worker on workerd, one process, injected RTT, modelled CPU)
 
 export const demoBench = [
-  { mode: "plain", offered: 100, ok: 100, err: "0%", p50: 94, p99: 196 },
-  { mode: "elastic", offered: 100, ok: 100, err: "0%", p50: 20, p99: 150 },
-  { mode: "plain", offered: 200, ok: 200, err: "0%", p50: 113, p99: 206 },
-  { mode: "elastic", offered: 200, ok: 200, err: "0%", p50: 15, p99: 38 },
-  { mode: "plain", offered: 400, ok: 200, err: "50% overloaded", p50: 397, p99: 511 },
-  { mode: "elastic", offered: 400, ok: 400, err: "0%", p50: 118, p99: 1129 },
-  { mode: "plain", offered: 600, ok: 236, err: "61% overloaded", p50: 2045, p99: 2975 },
-  { mode: "elastic", offered: 600, ok: 600, err: "0%", p50: 1970, p99: 2957 },
+  { mode: "plain", offered: 100, ok: 98, err: "0%", p50: 84, p99: 166 },
+  { mode: "elastic", offered: 100, ok: 100, err: "0%", p50: 12, p99: 19 },
+  { mode: "plain", offered: 200, ok: 197, err: "0%", p50: 105, p99: 191 },
+  { mode: "elastic", offered: 200, ok: 200, err: "0%", p50: 11, p99: 17 },
+  { mode: "plain", offered: 400, ok: 193, err: "49.9%", p50: 326, p99: 410 },
+  { mode: "elastic", offered: 400, ok: 400, err: "0%", p50: 11, p99: 27 },
+  { mode: "plain", offered: 800, ok: 193, err: "75.0%", p50: 336, p99: 420 },
+  { mode: "elastic", offered: 800, ok: 796, err: "0%", p50: 11, p99: 40 },
 ];
 
 // ---------------------------------------------------------------------------

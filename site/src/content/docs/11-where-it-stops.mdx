@@ -1,0 +1,177 @@
+---
+title: Where it stops working
+short: Where it stops
+description: A study pushed each axis until the idea broke or stopped paying off. This chapter shows where splitting wins, what a cut region strands, which rules a copy cannot keep, and ends with a decision guide.
+order: 11
+part: Evidence
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import CrossoverExplorer from "../../components/viz/CrossoverExplorer.astro";
+import LimitChart from "../../components/viz/LimitChart.astro";
+import StrandedShare from "../../components/viz/StrandedShare.astro";
+import DecisionGuide from "../../components/viz/DecisionGuide.astro";
+
+The honest way to describe a tool is to break it. The limits study (`experiments/limits/RESULTS.md`) took the runtime's
+real code, put it on the simulator, and turned each knob until something gave. It worked well for hot objects that are
+mostly reads, merges and purchases. This chapter is about the rest.
+
+<Callout kind="note" title="How to read these numbers">
+  Simulated means: the runtime's real code on a virtual clock, with 1 ms of modelled CPU per call, 2 ms per commit and
+  five regions. Trust ratios and shapes more than absolute values. The study ran on the runtime as it was before the
+  review rounds. Its thirteen bugs have been fixed since, which changed idle cost, reads that waited for the directory,
+  large orders and reported staleness. The figures below that concern those say so.
+</Callout>
+
+## When splitting wins
+
+An elastic object is limited by its leader. If a share <var>x</var> of the traffic is exclusive, it reaches about
+1,100 ÷ <var>x</var> calls a second. A design that is split by hand into several objects is limited by its hottest shard: if a
+share <var>h</var> of the traffic lands there, it reaches about 1,100 ÷ <var>h</var>. So the two cross where
+<var>x</var> = <var>h</var>.
+
+**Splitting wins once the exclusive share is larger than the hottest shard's share of the traffic.** Drag the yellow
+point.
+
+<Figure kind="simulated" title="One elastic object, or eight split ones?" source="experiments/limits/results/a1-mix.json">
+  <CrossoverExplorer />
+  <Fragment slot="caption">
+    Circles are simulated ceilings: the highest rate with 99% success and p99 below 400 ms. The sweep stopped at 16,000.
+    The dragged line is the formula; at 13, 30, 56 and 82% the study simulated the split design too, and found the
+    crossing within a few points of the rule. Splitting works only if no call needs two shards.
+  </Fragment>
+</Figure>
+
+An early note in this project claimed that splitting wins "at about 30% exclusive". It does, if the hottest shard
+happens to carry 30%. The same sweep on real threads, with the Rust prototype:
+
+<Figure kind="measured" title="The same question on one machine" source="experiments/limits/RESULTS.md §1; Rust prototype, 5 repeats, busy laptop">
+  <LimitChart which="rust" />
+  <Fragment slot="caption">
+    With one key taking half of the traffic, elastic wins up to about 50 to 60% exclusive. With uniform keys (dashed)
+    splitting wins almost everywhere. An object with many independent keys should be split first.
+  </Fragment>
+</Figure>
+
+## The last one per cent
+
+<Figure kind="simulated" title="Selling 5,000 units at 800 a second" source="experiments/limits/results/a2-escrow.json">
+  <LimitChart which="scarcity" />
+  <Fragment slot="caption">
+    While stock is plentiful, a purchase from a quantity takes 6 ms against 94 ms for an exclusive one. In the last 1%
+    copies hunt for units, and it becomes the slower of the two: 132 ms against 90.
+  </Fragment>
+</Figure>
+
+In that last stretch 27% of the buyers who heard "sold out" heard it while somebody after them still got a unit. Orders for
+several units make this worse, because units lie around in small pieces:
+
+<Figure kind="simulated" title="“None left”, although there were" source="experiments/limits/results/a2-escrow.json (480 units, 200 orders/s)">
+  <LimitChart which="orders" />
+  <Fragment slot="caption">
+    Simulated before a fix. Then an order for 16 could be refused for ever while 16 units were free; now an order is
+    filled whole if the object has the units. The study has not been run again since.
+  </Fragment>
+</Figure>
+
+## Rules that a copy cannot keep
+
+A quantity keeps one kind of rule: a total that must not go below zero. The study wrote four other rules as a check on
+the local copy, and sent two conflicting requests from two regions within 60 ms.
+
+<Figure kind="simulated" title="Conflicts that broke the rule" source="experiments/limits/results/a3-invariants.json">
+  <LimitChart which="rules" />
+  <Fragment slot="caption">
+    The traffic is hostile on purpose. The bars show that the rule <em>can</em> break, not how often it would. As exclusive methods all
+    four held, at about 107 ms instead of 6.
+  </Fragment>
+</Figure>
+
+| needs | rules |
+|---|---|
+| nothing: a merge | counts, sets that only grow, the highest value |
+| a quantity | one total that must not go below zero: stock, quota, budget |
+| the leader | unique names, one per user, "the parent still exists", a transfer inside one object |
+| the leader, with `sees: "acknowledged"` | anything decided from what merges wrote: "close when 900 have voted" |
+| a transaction across objects: use a database | a transfer that nobody ever sees half done, "flight *and* hotel" |
+
+## A region that is cut off
+
+Units that were lent to a region stay there while it is cut off. Try it on the real runtime: cut Asia off, let the
+others sell out, and see what they can say to their buyers. Then start again with a lease.
+
+<Figure kind="runtime" title="Stranded units" source="runtime/src/core/leader.ts (gather, lapsed), copy.ts; faults from runtime/src/core/sim.ts">
+  <StrandedShare />
+</Figure>
+
+How much gets stranded is set by how far ahead copies borrow, `escrow.horizonMs`:
+
+<Figure kind="simulated" title="The worst moment to be cut off" source="experiments/limits/results/a4-faults.json">
+  <LimitChart which="stranded" />
+</Figure>
+
+Reads and merges went on everywhere during a 20 s partition. Exclusive calls did not: with the leader's region cut off,
+**no exclusive call from any other region succeeded**. Lost, repeated and late messages did not sell a unit twice or lose an
+acknowledged write in the runtime after its first fixes, and neither did crashes, as long as every crashed node came back.
+
+## What readers see
+
+<Figure kind="simulated" title="How old is what a read misses?" source="experiments/limits/results/a6-staleness.json (500 calls/s, 30% merges, five regions)">
+  <LimitChart which="stale" />
+  <Fragment slot="caption">
+    Distance sets the floor: gossiping five times as often, every 10 ms instead of 50, gains only 13% at p99.
+  </Fragment>
+</Figure>
+
+What one user would notice, out of 900 simulated sessions:
+
+| | one copy per region | several copies per region |
+|---|---|---|
+| "I liked it, reloaded, and it was gone" | 0% | **76%** at once, 4% after 0.5 s |
+| "I saved it, reloaded, and saw the old value" (exclusive) | **96%** at once, 0% after 0.5 s | 91% at once, 0.1% after 0.5 s |
+| "the total went down when I reloaded" | 0% | **32%** |
+
+There is no session guarantee. The second copy that the policy adds in a region is also what breaks reading your own
+writes, because the next request may reach the other one. Fine for a counter or a feed. Not for "did my change save?".
+
+## State that is too large
+
+Copies get the state whole, in one message. The pause of a leader move does not depend on its size. Packing and
+unpacking it does, and that blocks the node.
+
+<Figure kind="measured" title="Moving a leader, by size of the state" source="experiments/limits/results/a5-cost.json">
+  <LimitChart which="encode" />
+  <Fragment slot="caption">
+    The blue line is simulated, the brown one is wall-clock time of one run on a busy laptop. Above 32 MiB the state does
+    not fit into one call between Workers, so no copy can start. An object that keeps one record per sale gets there at about 600,000 sales
+    (extrapolated from 50,000).
+  </Fragment>
+</Figure>
+
+## A leader that chases
+
+If demand jumps between Europe and Asia, the leader follows, and each move pauses exclusive calls.
+
+<Figure kind="simulated" title="Demand that jumps back and forth" source="experiments/limits/results/a7-thrash.json">
+  <LimitChart which="thrash" />
+  <Fragment slot="caption">
+    The cooldown of 5 s limits the damage: at worst 32% slower than staying put. Following pays off once the demand stays for 6 s
+    or more. A move paused for two round trips when this was simulated; now it is one.
+  </Fragment>
+</Figure>
+
+## Which one should you use?
+
+Everything above in six questions. Most applications should stop at the third.
+
+<Figure kind="illustrative" title="Worker, Durable Object, split objects, elastic object or database?" source="experiments/limits/RESULTS.md (Decision guide)">
+  <DecisionGuide />
+</Figure>
+
+A common shape is a mix: an elastic object sells the stock fast, and a database records the orders.
+
+<Callout kind="honest">
+  Not tested: real Cloudflare latency, commit times, eviction and bills; the loss of an object's storage; one-way and
+  overlapping partitions; more than five regions, or more than 16,000 calls a second. The platform review advises not to
+  quote that last figure at all, because the simulated directory has no limit of its own.
+</Callout>

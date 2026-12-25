@@ -2,7 +2,7 @@
 title: How Blood fits in
 short: Blood
 description: The idea started with the Blood language, whose typed effects and value semantics let a compiler see how a method touches state. This chapter separates what Blood proves today from what is proposed, and follows the real kernel from source to a running Worker.
-order: 8
+order: 14
 part: Context
 ---
 import Figure from "../../components/ui/Figure.astro";
@@ -12,10 +12,10 @@ import BloodPipeline from "../../components/viz/BloodPipeline.astro";
 import KernelPlayground from "../../components/viz/KernelPlayground.astro";
 import ValueVsRef from "../../components/viz/ValueVsRef.astro";
 import EffectGate from "../../components/viz/EffectGate.astro";
+import VerifyLadder from "../../components/viz/VerifyLadder.astro";
 
-Everything so far rested on one assumption: that someone sorts each method into read, merge, escrow or exclusive.
-If the programmer does it by hand, a mistake silently breaks the object. The question that started this project
-was whether a compiler could do some of the sorting, and [Blood](https://github.com/anomalyco/blood) is the
+Everything so far rested on one assumption: that someone sorts each method into read, merge or exclusive, and that
+a mistake is noticed. The question that started this project was whether a compiler could do some of the sorting, and [Blood](https://github.com/anomalyco/blood) is the
 language that made it seem plausible.
 
 <Callout kind="honest">
@@ -41,9 +41,9 @@ safe to replay anywhere. That is the property a runtime needs before it runs a m
 </Figure>
 
 What these effects are **not**: resumable algebraic-effect handlers with first-class continuations. Nothing in Blood
-lets you capture a suspended computation and ship it to another machine (prior-art §1). This matters, because
-shipping continuations to the leader (chapter 5) would be natural with resumable handlers. The prototype had to
-write its continuation out by hand as a state machine, `Cont { step, acc }`.
+lets you capture a suspended computation and ship it to another machine (prior-art §1). That would have been the
+natural way to move work to the leader. The Rust prototype had to write its continuation out by hand as a state
+machine, `Cont { step, acc }`.
 
 ### 2. Value semantics
 
@@ -65,7 +65,15 @@ state is a self-contained tree of values with no hidden aliases, so a snapshot i
 | **deterministic tests** (`Tasks.Deterministic`, `SimClock`, seeded property tests) | <span style="color:var(--green)">yes, for tests</span> | FoundationDB-style simulation testing of kernels |
 | **commutativity** of a merge | <span style="color:var(--yellow)">no: must be declared</span> | a `join` must be a reviewed lattice plus property tests |
 | **resumable continuations** | <span style="color:var(--red)">no</span> | continuations must be written out as explicit state machines |
-| **`elastic object` with `read` / `merge` / `exclusive` / `escrow`** | <span style="color:var(--purple)">proposed</span> | the compiler would generate the method manifest and classifier |
+| **an `elastic object` declaration with a class per method** | <span style="color:var(--purple)">proposed</span> | the compiler would generate the method manifest and classifier |
+
+### How much of this did TypeScript catch up with?
+
+More than expected. When this chapter was first written, a TypeScript author wrote joins by hand and nothing checked
+them. The [typed fields](../fields/) closed most of that gap: a write in a read, a `set` in a merge and an exact value
+where none exists do not compile, and the joins are generated. What Blood still adds is the part TypeScript cannot see:
+whether a method reaches for a clock, randomness or the network, and whether a value is really gone after it was moved.
+In TypeScript the runtime can only forbid those in a document, and test for some of them.
 
 The honest summary from the prototype run: Blood's type system gives an elastic runtime purity, read-only
 classification and plain-value state. It does not give commutativity, which "has to be declared, through an
@@ -99,16 +107,32 @@ The same file that the demo Worker loads is shipped with this site. These calls 
   <KernelPlayground />
 </Figure>
 
+## Where Blood could help first: finding bugs
+
+A second look at Blood in December (`research/bolder-paths.md`) moved the emphasis. The most useful part for this project
+may not be the compiler. Blood ships a **verification package**, `pkg/verify`, that explores models, simulates and
+shrinks failures, and checks conformance, refinement and histories. Two copies, one owner and a few units over a channel that loses
+messages is a small enough world to explore completely, and the [bugs that the reviews found](../reviews/) are the
+kind that such a search finds.
+
+<Figure kind="illustrative" title="What is there, and what this project would add" source="research/bolder-paths.md (bets 2 and 3)">
+  <VerifyLadder />
+</Figure>
+
+The same note is blunt about the limits. A type check in one process cannot stop a second process from replaying a
+receipt. It cannot show that an arbitrary join commutes, or that a change survives a crash. And if the checks add little
+beyond typed TypeScript, Blood should be kept for verification only.
+
 ## What it would take
 
-The proposed path, in order (from `SYNTHESIS.md` and `research/implementation.md` §6):
+The proposed path, in order (from `research/bolder-paths.md` and `research/implementation.md` §6):
 
-1. Add `merge` / `exclusive` annotations and a `Lattice` trait, and **generate the classifier**: a method manifest,
-   codecs and host wrappers, before touching the compiler itself.
-2. Infer `read` from view-only parameters and an empty or read-only service set; require a declared, reviewed
-   lattice for `merge`; **default to exclusive** whenever the obligations are unclear.
-3. Use Blood's deterministic engine to test kernels under simulation; the network and persistence model still
-   need to be written.
+1. Declare a small schema of typed fields, as in the runtime, and **generate the Wasm boundary** from it: a read-only
+   view, a closed set of merge operations, and an opaque reservation that must be used up exactly once.
+2. Infer `read` from view-only parameters and an empty or read-only service set, and **default to exclusive** whenever
+   the obligations are unclear.
+3. Model the transfer of units in `pkg/verify`, get a short witness for the lost-reply bug, and replay it against the
+   simulator, workerd and Rivet.
 
 <Callout kind="proposed">
   <p>An illustrative declaration from the research notes, not valid Blood today:</p>
@@ -125,7 +149,7 @@ The proposed path, in order (from `SYNTHESIS.md` and `research/implementation.md
 </Callout>
 
 <Callout kind="honest">
-  Most of this project is TypeScript. The Blood part is the kernel above: pure ticket decisions, compiled to wasm and
+  Most of this project is TypeScript. Blood is not a dependency of the runtime, and no partnership with its authors exists. The Blood part is the kernel above: pure ticket decisions, compiled to wasm and
   called from the demo's Durable Objects, plus a bulk-synchronous kernel in the Rust prototype's directory. The
-  elastic runtime, routing, gossip, escrow and handoff are all in <code>runtime/src</code>.
+  elastic runtime, routing, gossip, quantities, journals and handoff are all in <code>runtime/src</code>.
 </Callout>

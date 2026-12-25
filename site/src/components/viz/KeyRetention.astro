@@ -1,0 +1,42 @@
+---
+/** How long a key is remembered at a given rate, from the runtime's defaults. */
+import { CONFIG } from "../../data/results";
+---
+<div data-retain data-max={CONFIG.keys.max} data-ttl={CONFIG.keys.ttlMs / 1000} data-keep={(2 * CONFIG.opTimeoutMs) / 1000}>
+  <svg class="viz" viewBox="0 0 860 250" role="img" aria-label="Time a key is remembered, by keyed writes per second"><g class="g"></g></svg>
+  <label class="ctl">keyed writes per second on one object <b data-o="r">33</b>
+    <input type="range" min="0" max="100" value="44" data-in aria-label="Keyed writes per second" /></label>
+  <div class="readout">
+    <div class="blue"><span>a key is remembered for</span><b data-o="t"></b><i data-o="why"></i></div>
+    <div data-o="box"><span>new keys refused</span><b data-o="no"></b><i>as overloaded, before the call runs</i></div>
+  </div>
+</div>
+<script>
+  import { mount, svgEl } from "../../lib/viz";
+  mount("[data-retain]", (root) => {
+    const [max, ttl, keep] = [Number(root.dataset.max), Number(root.dataset.ttl), Number(root.dataset.keep)];
+    const g = root.querySelector(".g")!, $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const lx = (r: number) => 60 + (Math.log10(r) / Math.log10(5000)) * 780, ly = (s: number) => 205 - ((Math.log10(s) - 1) / 2) * 180;
+    const life = (r: number) => Math.max(keep, Math.min(ttl, max / r));
+    for (const r of [1, 10, 33, 100, 1000]) { svgEl("line", { x1: lx(r), x2: lx(r), y1: 25, y2: 205, stroke: "#273145" }, g); svgEl("text", { x: lx(r), y: 224, "text-anchor": "middle", "font-size": 11, class: "t-dim" }, g).textContent = r.toLocaleString("en-US"); }
+    for (const [s, l] of [[20, "20 s"], [60, "1 min"], [600, "10 min"]] as const) { svgEl("line", { x1: 60, x2: 840, y1: ly(s), y2: ly(s), stroke: "#273145" }, g); svgEl("text", { x: 52, y: ly(s) + 4, "text-anchor": "end", "font-size": 11, class: "t-dim" }, g).textContent = l; }
+    svgEl("text", { x: 450, y: 244, "text-anchor": "middle", "font-size": 12 }, g).textContent = "keyed writes per second (log)";
+    const full = max / keep;
+    svgEl("rect", { x: lx(full), y: 25, width: 840 - lx(full), height: 180, fill: "rgba(252,98,85,0.1)" }, g);
+    svgEl("text", { x: lx(full) + 8, y: 44, "font-size": 11, fill: "#fc6255" }, g).textContent = "table full: refuse";
+    let d = ""; for (let i = 0; i <= 200; i++) { const r = 10 ** ((i / 200) * Math.log10(5000)); d += `${i ? "L" : "M"}${lx(r).toFixed(1)},${ly(life(r)).toFixed(1)}`; }
+    svgEl("path", { d, fill: "none", stroke: "#58c4dd", "stroke-width": 2.4 }, g);
+    const dot = svgEl("circle", { r: 7, fill: "#e8c468" }, g);
+    const inp = root.querySelector<HTMLInputElement>("[data-in]")!;
+    const draw = () => {
+      const r = Math.max(1, Math.round(10 ** ((Number(inp.value) / 100) * Math.log10(5000)))), s = life(r);
+      dot.setAttribute("cx", String(lx(r))); dot.setAttribute("cy", String(ly(s)));
+      $("r").textContent = r.toLocaleString("en-US");
+      $("t").textContent = s >= 120 ? `${(s / 60).toFixed(s % 60 ? 1 : 0)} min` : `${s.toFixed(0)} s`;
+      $("why").textContent = s >= ttl ? "keys.ttlMs, the normal case" : s <= keep ? "never less: twice opTimeoutMs" : `until there are ${max.toLocaleString("en-US")} newer ones`;
+      $("no").textContent = r > full ? `${Math.round((1 - full / r) * 100)}%` : "none";
+      $("box").classList.toggle("bad", r > full);
+    };
+    inp.addEventListener("input", draw); draw();
+  });
+</script>

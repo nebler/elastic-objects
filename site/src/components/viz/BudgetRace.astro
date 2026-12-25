@@ -1,0 +1,71 @@
+---
+/**
+ * One budget, five regions of agents. Left: the real runtime with a quantity.
+ * Right: a model of a counter that regions sync now and then, which is how
+ * the documentation of several gateways describes theirs.
+ */
+---
+<div data-budget>
+  <svg class="viz" viewBox="0 0 860 250" role="img" aria-label="Money spent over time: a quantity against a counter that syncs"><g class="g"></g>
+    <path class="q" fill="none" stroke="#58c4dd" stroke-width="2.6" /><path class="c" fill="none" stroke="#fc6255" stroke-width="2.2" /></svg>
+  <div class="controls">
+    <label class="ctl">model calls <b><span data-o="r">40</span>/s per region</b><input type="range" min="5" max="100" step="5" value="40" data-rate aria-label="Model calls per second and region" /></label>
+    <label class="ctl">the counter syncs every <b><span data-o="s">1.0</span> s</b><input type="range" min="0.2" max="5" step="0.2" value="1" data-sync aria-label="Seconds between syncs of the counter" /></label>
+    <button class="btn primary" type="button" data-play>Pause</button><button class="btn" type="button" data-restart>Start again</button>
+  </div>
+  <div class="readout">
+    <div class="blue"><span>quantity: spent</span><b data-o="qs">$0.00</b><i data-o="qi">of $60.00</i></div>
+    <div data-o="cbox"><span>synced counter: spent</span><b data-o="cs">$0.00</b><i data-o="ci">of $60.00</i></div>
+    <div><span>quantity: typical reserve</span><b data-o="ms">–</b><i>median, simulated ms</i></div>
+  </div>
+</div>
+<script>
+  import { mount, svgEl, reduced } from "../../lib/viz";
+  import { Budget } from "../../snippets/budget";
+  import { SimWorld, start, pump, playButton, pacer, skip, REGIONS } from "../../lib/rt";
+  mount("[data-budget]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const LIMIT = 6000, CALL = 5, SPAN = 12000, TOP = 9000;
+    const g = root.querySelector(".g")!, X = (t: number) => 60 + (t / SPAN) * 790, Y = (c: number) => 215 - (c / TOP) * 195;
+    for (const c of [0, 3000, 6000, 9000]) { svgEl("line", { x1: 60, x2: 850, y1: Y(c), y2: Y(c), stroke: c === LIMIT ? "#e8c468" : "#273145", "stroke-dasharray": c === LIMIT ? "5 4" : "none" }, g); svgEl("text", { x: 52, y: Y(c) + 4, "text-anchor": "end", "font-size": 11, class: "t-dim" }, g).textContent = `$${c / 100}`; }
+    svgEl("text", { x: 850, y: Y(LIMIT) + 18, "text-anchor": "end", "font-size": 12, fill: "#e8c468" }, g).textContent = "the budget";
+    svgEl("text", { x: 60, y: 240, "font-size": 12, fill: "#58c4dd" }, g).textContent = "quantity: spend a share held nearby";
+    svgEl("text", { x: 340, y: 240, "font-size": 12, fill: "#fc6255" }, g).textContent = "counter: check the last synced total, then spend";
+    const rate = root.querySelector<HTMLInputElement>("[data-rate]")!, sync = root.querySelector<HTMLInputElement>("[data-sync]")!;
+    let w: SimWorld | null = null, t0 = 0, spent = 0, refused = 0, seed = 1, pace = pacer(), lat: number[] = [];
+    let cnt = 0, seen = 0, syncAt = 0, P: [number, number, number][] = [];
+    const step = (ms: number) => {
+      const t = w!.clock.t - t0;
+      if (t > SPAN) return;
+      if (t >= syncAt) { seen = cnt; syncAt = t + Number(sync.value) * 1000; } // every region learns the total at once: kinder than reality
+      for (const r of REGIONS) pace(r, Number(rate.value), ms, () => {
+        if (seen < LIMIT) cnt += CALL;
+        const me = w!, s = me.clock.now();
+        void me.client.call(r, "spend", { cents: CALL }).then((o: any) => { if (me !== w) return; if (o.ok && o.value) { spent += CALL; lat.push(me.clock.now() - s); if (lat.length > 200) lat.shift(); } else refused++; });
+      });
+    };
+    const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
+    function draw() {
+      if (!w) return;
+      const t = Math.min(SPAN, w.clock.t - t0);
+      if (!P.length || t - P[P.length - 1]![0] > 60) P.push([t, spent, cnt]);
+      const d = (k: 1 | 2) => P.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(Math.min(TOP, p[k])).toFixed(1)}`).join("");
+      root.querySelector(".q")!.setAttribute("d", d(1)); root.querySelector(".c")!.setAttribute("d", d(2));
+      $("qs").textContent = usd(spent); $("qi").textContent = refused ? `${refused} calls refused, $0.00 over` : "of $60.00";
+      $("cs").textContent = usd(cnt); $("ci").textContent = cnt > LIMIT ? `${usd(cnt - LIMIT)} over the budget` : "of $60.00"; $("cbox").className = cnt > LIMIT ? "bad" : "";
+      const s = [...lat].sort((a, b) => a - b); $("ms").textContent = s.length ? `${s[s.length >> 1]!.toFixed(0)} ms` : "–";
+    }
+    async function restart() {
+      w = null; const f = await start(Budget.core, { cents: LIMIT }, REGIONS, { seed: seed++ });
+      spent = refused = cnt = seen = 0; syncAt = Number(sync.value) * 400; P = []; lat = []; pace = pacer(); t0 = f.clock.t; w = f;
+      if (reduced()) for (let i = 0; i < 60; i++) { await skip(w, 200, step); draw(); }
+      draw();
+    }
+    const l = pump(root, () => w, { speed: () => 1, step, draw });
+    playButton(root, l);
+    root.querySelector("[data-restart]")!.addEventListener("click", restart);
+    rate.addEventListener("input", () => ($("r").textContent = rate.value));
+    sync.addEventListener("input", () => ($("s").textContent = Number(sync.value).toFixed(1)));
+    void restart();
+  });
+</script>

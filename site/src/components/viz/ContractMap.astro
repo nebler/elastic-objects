@@ -1,0 +1,43 @@
+---
+/** runtime/CONTRACT.md, parsed when the site is built: every sentence with the test that backs it. */
+import fs from "node:fs";
+import path from "node:path";
+const text = fs.readFileSync(path.resolve(process.cwd(), "../runtime/CONTRACT.md"), "utf8");
+const [body, table] = text.split("## Tests");
+const tests = Object.fromEntries([...table!.matchAll(/^\| ([a-z ]+?) \| (\S+\.ts) \| (.+?) \|$/gm)].map((m) => [m[1]!, { file: m[2]!, name: m[3]! }]));
+const paras = [...body!.split("## Not promised")[0]!.matchAll(/^\*\*(.+?)\.\*\* (.+)$/gm)].map((m) => ({ name: m[1]!, text: m[2]! }));
+if (paras.length < 9 || Object.keys(tests).length < 40) throw new Error("ContractMap: CONTRACT.md has another shape now");
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const html = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*([^*]+)\*/g, "<em>$1</em>").replace(/\[([^\]]+)\]\(#tests\)/g, "$1")
+  .replace(/\[([a-z ]+)\]/g, (all, k) => (tests[k] ? `<button type="button" class="ref" data-ref="${k}" aria-label="Test: ${k}">${k}</button>` : all));
+const count = Object.keys(tests).length;
+---
+<div data-contract data-tests={JSON.stringify(tests)}>
+  <div class="seg" role="group" aria-label="Part of the contract">{paras.map((p, i) => <button type="button" data-part={i} aria-pressed={i === 0 ? "true" : "false"}>{p.name}</button>)}</div>
+  {paras.map((p, i) => <p class="txt" data-text={i} hidden={i > 0} set:html={html(p.text)} />)}
+  <div class="say" data-o="say" aria-live="polite">{count} tags, and each names a test. Press one to see what backs the sentence.</div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  mount("[data-contract]", (root) => {
+    const tests = JSON.parse(root.dataset.tests!) as Record<string, { file: string; name: string }>;
+    const say = root.querySelector<HTMLElement>('[data-o="say"]')!;
+    root.querySelectorAll<HTMLButtonElement>("[data-part]").forEach((b) => b.addEventListener("click", () => {
+      root.querySelectorAll("[data-part]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      root.querySelectorAll<HTMLElement>("[data-text]").forEach((t) => (t.hidden = t.dataset.text !== b.dataset.part));
+    }));
+    root.querySelectorAll<HTMLButtonElement>("[data-ref]").forEach((b) => b.addEventListener("click", () => {
+      root.querySelectorAll("[data-ref]").forEach((x) => x.classList.toggle("on", x === b));
+      const t = tests[b.dataset.ref!]!;
+      say.replaceChildren(Object.assign(document.createElement("b"), { textContent: t.name }), document.createElement("br"), Object.assign(document.createElement("code"), { textContent: `runtime/test/${t.file}` }));
+      say.style.setProperty("--c", "#83c167");
+    }));
+  });
+</script>
+<style>
+  .seg { border-radius: 14px; }
+  .txt { font-size: 0.98rem; line-height: 1.75; margin: 1em 0 0; }
+  .txt[hidden] { display: none; }
+  .txt :global(.ref) { font-family: var(--sans); font-size: 0.66rem; color: var(--green); background: transparent; border: 1px solid rgba(131, 193, 103, 0.45); border-radius: 999px; padding: 0 0.6em; margin: 0 0.15em; cursor: pointer; vertical-align: 0.1em; line-height: 1.7; }
+  .txt :global(.ref.on), .txt :global(.ref:hover) { background: rgba(131, 193, 103, 0.18); }
+</style>

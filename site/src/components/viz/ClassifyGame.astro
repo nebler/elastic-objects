@@ -1,36 +1,33 @@
 ---
 /**
- * Sort example methods into the runtime's four classes. The tree on top is
- * the decision procedure; answering a card lights up its path.
+ * Sort example methods into the runtime's three classes. The tree on top is
+ * the decision procedure of AGENTS.md; answering a card lights up its path.
  */
 const cards = [
-  { sig: "stock()", d: "How many tickets are left?", a: "read", why: "It changes nothing. A copy nearby can answer from a slightly old snapshot, and the runtime reports how old (<code>stalenessMs</code>)." },
-  { sig: "join(userId)", d: "Join the waiting queue (a hype counter).", a: "merge", why: "Counting joins commutes: A then B equals B then A. Each copy counts its own and sends its <em>cumulative</em> count, so replays cannot double count." },
-  { sig: "buy(userId)", d: "Sell one ticket, never more than exist.", a: "escrow", why: "Plain merging would oversell. Escrow gives each copy its own disjoint range of ticket numbers to spend locally, so it is local and still safe." },
-  { sig: "addTickets(n)", d: "Release n more tickets.", a: "exclusive", why: "It mints new ticket numbers. Two copies minting at once could hand out the same numbers, so it needs the leader's single order." },
-  { sig: "recordPeak(n)", d: "Remember the highest viewer count seen.", a: "merge", why: "max is commutative, associative and idempotent: a textbook lattice join. Any copy can apply it, in any order, any number of times." },
-  { sig: "setPrice(cents)", d: "Change the ticket price.", a: "exclusive", why: "Two concurrent price changes do not commute; which one wins depends on order. (A last-writer-wins register could make it a merge, but then 'which price did the buyer see?' gets murky.)" },
-  { sig: "like(postId)", d: "Add the caller's like to a post.", a: "merge", why: "A grow-only set of likers: union commutes, and adding the same like twice changes nothing." },
-  { sig: "withdraw(amount)", d: "Spend from a balance that must stay ≥ 0.", a: "escrow", why: "A bounded quantity, exactly like tickets. Give each copy a share of the balance to spend; borrow more from the leader when it runs low." },
-  { sig: "closeSale()", d: "Stop all sales now.", a: "exclusive", why: "Exclusive, and harder than it looks: copies still hold escrow shares, so closing must revoke them and wait for every copy. This is one of the open problems." },
+  { sig: "stock()", d: "How many tickets are left?", a: "read", f: "quantity", why: "It leaves the state alone and the caller can live with a slightly old number. The call says how old it may be (<code>ctx.stalenessMs</code>)." },
+  { sig: "join(userId)", d: "Join the waiting queue (a hype counter).", a: "merge", f: "counter", why: "It only adds. Each copy has its own slot in the counter and sends its running total, so a repeated message cannot count twice." },
+  { sig: "buy(userId)", d: "Sell one ticket, never more than exist.", a: "merge", f: "quantity", why: "Tickets are interchangeable units with a fixed total. <code>stock.take(1)</code> spends a unit that the copy already holds, so the sale is local and still safe." },
+  { sig: "addTickets(n)", d: "Release n more tickets and report the new total.", a: "exclusive", f: "register", why: "The <code>put</code> alone could be a merge. But it also reads and sets <code>released</code>, one current value, and that needs the leader's order." },
+  { sig: "recordPeak(n)", d: "Remember the highest viewer count seen.", a: "merge", f: "max", why: "It only raises. The higher of two values is the same in any order, however often it arrives." },
+  { sig: "setPrice(cents)", d: "Change the ticket price.", a: "exclusive", f: "register", why: "One value that callers replace. Which of two changes wins depends on their order, so one place must order them." },
+  { sig: "claimName(name)", d: "Take a username, if it is free.", a: "exclusive", f: "table", why: "“If it is free” is a decision about identity. Two copies would both say yes. The word to look for is a <code>peek()</code> in front of a write." },
+  { sig: "spend(cents)", d: "Spend from a prepaid balance that must stay at or above 0.", a: "merge", f: "quantity", why: "A bounded total again, this time in cents: <code>quantity({ typicalTake: 25 })</code>. A copy that runs low borrows more from the leader." },
+  { sig: "closePoll()", d: "Freeze the result once 900 votes are in.", a: "exclusive", f: "counter", why: "It decides from votes that copies collect, so it also needs <code>sees: \"acknowledged\"</code>. Even then copies go on accepting votes afterwards: nothing stops merges." },
 ];
-const labels = { read: "read", merge: "merge", exclusive: "exclusive", escrow: "escrow" };
+const labels = { read: "read", merge: "merge", exclusive: "exclusive" };
 ---
 <div data-classify>
-  <svg class="viz tree" viewBox="0 0 860 170" aria-label="Decision tree for method classes">
-    <g class="q" data-node="q1"><rect x="20" y="62" width="170" height="46" rx="10" /><text x="105" y="82" text-anchor="middle">Does it change</text><text x="105" y="98" text-anchor="middle">the state?</text></g>
-    <g class="q" data-node="q2"><rect x="270" y="62" width="200" height="46" rx="10" /><text x="370" y="82" text-anchor="middle">Does it commute with</text><text x="370" y="98" text-anchor="middle">everything, safe to replay?</text></g>
-    <g class="q" data-node="q3"><rect x="550" y="62" width="170" height="46" rx="10" /><text x="635" y="82" text-anchor="middle">Is it spending a</text><text x="635" y="98" text-anchor="middle">bounded quantity?</text></g>
-    <path class="e" data-edge="read" d="M105 62 V 30 H 190" /><g class="leaf read" data-node="read"><rect x="190" y="14" width="80" height="32" rx="16" /><text x="230" y="35" text-anchor="middle">read</text></g>
-    <text x="112" y="44" class="t-dim" font-size="10">no</text>
-    <path class="e" data-edge="q2" d="M190 85 H 270" /><text x="222" y="80" class="t-dim" font-size="10">yes</text>
-    <path class="e" data-edge="merge" d="M370 62 V 30 H 450" /><g class="leaf merge" data-node="merge"><rect x="450" y="14" width="90" height="32" rx="16" /><text x="495" y="35" text-anchor="middle">merge</text></g>
-    <text x="377" y="44" class="t-dim" font-size="10">yes</text>
-    <path class="e" data-edge="q3" d="M470 85 H 550" /><text x="500" y="80" class="t-dim" font-size="10">no</text>
-    <path class="e" data-edge="escrow" d="M635 62 V 30 H 730" /><g class="leaf escrow" data-node="escrow"><rect x="730" y="14" width="90" height="32" rx="16" /><text x="775" y="35" text-anchor="middle">escrow</text></g>
-    <text x="642" y="44" class="t-dim" font-size="10">yes</text>
-    <path class="e" data-edge="exclusive" d="M635 108 V 140 H 730" /><g class="leaf exclusive" data-node="exclusive"><rect x="730" y="124" width="100" height="32" rx="16" /><text x="780" y="145" text-anchor="middle">exclusive</text></g>
-    <text x="642" y="128" class="t-dim" font-size="10">no</text>
+  <svg class="viz tree" viewBox="0 0 860 136" aria-label="Decision tree for method classes">
+    <g class="q" data-node="q1"><rect x="20" y="60" width="210" height="50" rx="10" /><text x="125" y="81" text-anchor="middle">Does it leave the</text><text x="125" y="98" text-anchor="middle">state alone?</text></g>
+    <g class="q" data-node="q2"><rect x="320" y="60" width="300" height="50" rx="10" /><text x="470" y="81" text-anchor="middle">Does it only add, raise, append, take or put,</text><text x="470" y="98" text-anchor="middle">and may what it peeks at be old?</text></g>
+    <path class="e" data-edge="read" d="M125 60 V 30 H 210" /><g class="leaf read" data-node="read"><rect x="210" y="14" width="80" height="32" rx="16" /><text x="250" y="35" text-anchor="middle">read</text></g>
+    <text x="132" y="44" class="t-dim" font-size="11">yes</text>
+    <path class="e" data-edge="q2" d="M230 85 H 320" /><text x="268" y="79" class="t-dim" font-size="11">no</text>
+    <path class="e" data-edge="merge" d="M470 60 V 30 H 560" /><g class="leaf merge" data-node="merge"><rect x="560" y="14" width="90" height="32" rx="16" /><text x="605" y="35" text-anchor="middle">merge</text></g>
+    <text x="477" y="44" class="t-dim" font-size="11">yes</text>
+    <path class="e" data-edge="exclusive" d="M620 85 H 710" /><g class="leaf exclusive" data-node="exclusive"><rect x="710" y="69" width="110" height="32" rx="16" /><text x="765" y="90" text-anchor="middle">exclusive</text></g>
+    <text x="656" y="79" class="t-dim" font-size="11">no</text>
+    <text x="765" y="124" text-anchor="middle" class="t-dim" font-size="11">when unsure: this one</text>
   </svg>
   <div class="score">Sorted <b data-score>0</b> of {cards.length} · correct <b data-correct>0</b></div>
   <div class="cards">
@@ -41,7 +38,7 @@ const labels = { read: "read", merge: "merge", exclusive: "exclusive", escrow: "
         <div class="opts">
           {Object.entries(labels).map(([k, v]) => <button type="button" class={`opt ${k}`} data-pick={k}>{v}</button>)}
         </div>
-        <p class="why" set:html={c.why} />
+        <p class="why" set:html={`<b>${c.f}</b> field. ${c.why}`} />
       </div>
     ))}
   </div>
@@ -49,12 +46,7 @@ const labels = { read: "read", merge: "merge", exclusive: "exclusive", escrow: "
 
 <script>
   import { mount } from "../../lib/viz";
-  const PATH: Record<string, string[]> = {
-    read: ["q1", "read"],
-    merge: ["q1", "q2", "merge"],
-    escrow: ["q1", "q2", "q3", "escrow"],
-    exclusive: ["q1", "q2", "q3", "exclusive"],
-  };
+  const PATH: Record<string, string[]> = { read: ["q1", "read"], merge: ["q1", "q2", "merge"], exclusive: ["q1", "q2", "exclusive"] };
   mount("[data-classify]", (root) => {
     let done = 0, right = 0;
     const light = (cls: string) => {
@@ -89,7 +81,6 @@ const labels = { read: "read", merge: "merge", exclusive: "exclusive", escrow: "
   .tree .lit rect { stroke: #e8c468; fill: #222b3e; }
   .tree .leaf.read rect { stroke: #58c4dd; }
   .tree .leaf.merge rect { stroke: #83c167; }
-  .tree .leaf.escrow rect { stroke: #c69c6d; }
   .tree .leaf.exclusive rect { stroke: #fc6255; }
   .tree .leaf.lit rect { stroke-width: 2.5; }
   .score { font-family: var(--sans); font-size: 0.76rem; color: var(--dim); margin: 0.6em 0 0.8em; }
@@ -107,7 +98,6 @@ const labels = { read: "read", merge: "merge", exclusive: "exclusive", escrow: "
   .answered .opt.truth { opacity: 1; color: #0f1420; }
   .opt.read.truth { background: var(--blue); border-color: var(--blue); }
   .opt.merge.truth { background: var(--green); border-color: var(--green); }
-  .opt.escrow.truth { background: var(--tan); border-color: var(--tan); }
   .opt.exclusive.truth { background: var(--red); border-color: var(--red); }
   .answered .opt.picked:not(.truth) { opacity: 1; color: var(--red); border-color: var(--red); text-decoration: line-through; }
   .why { font-size: 0.8rem; color: var(--dim); line-height: 1.5; margin: 0; max-height: 0; overflow: hidden; opacity: 0; transition: max-height 900ms var(--ease), opacity 900ms var(--ease), margin 900ms var(--ease); }

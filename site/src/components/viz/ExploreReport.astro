@@ -1,0 +1,31 @@
+---
+/** `explore` run on both versions of the one-per-user object while this site was built. */
+import { right, wrong } from "../../snippets/explore";
+const bad = await wrong();
+const good = await right();
+const f = bad.failures[0]!;
+const tidy = (v: unknown) => (typeof v === "string" ? `"${v}"` : JSON.stringify(v));
+---
+<div class="panes">
+  <div class="pane bad">
+    <h4>Wrong: a merge that peeks <small>{bad.failures.length} counterexample{bad.failures.length === 1 ? "" : "s"}</small></h4>
+    <p>{f.why}</p>
+    <ol>
+      {f.calls.map((c) => (
+        <li><code>{c.method}({tidy(c.args)})</code><span>on copy {c.at}</span>{c.answer !== undefined && <b>→ {tidy(c.answer)}</b>}</li>
+      ))}
+    </ol>
+  </div>
+  <div class="pane good">
+    <h4>Right: exclusive <small>{good.failures.length} counterexamples</small></h4>
+    <p>The same calls, on the version that asks the leader's table. {good.ok ? "Nothing was found, which is a good sign and not a proof." : good.report}</p>
+  </div>
+</div>
+<style>
+  .bad { border-color: rgba(252, 98, 85, 0.5); }
+  .good { border-color: rgba(131, 193, 103, 0.5); }
+  p { margin: 0 0 0.7em; line-height: 1.5; overflow-wrap: anywhere; }
+  ol { margin: 0; padding-left: 1.3em; }
+  li span { color: var(--dim); margin: 0 0.6em; }
+  li b { color: var(--red); font-weight: 600; }
+</style>

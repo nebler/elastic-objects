@@ -1,0 +1,77 @@
+---
+/** Slots of finished copies, merged by the real `core.compact`; and why a compacted state must replace, not be joined (review round 3, finding 1). */
+---
+<div data-compact>
+  <div class="panes">
+    <div class="pane">
+      <h4>What the leader stores for one counter<small><span data-o="n">0</span> slots</small></h4>
+      <div class="slots" data-o="slots"></div>
+    </div>
+    <div class="pane narrow">
+      <h4>peek()</h4>
+      <div class="big" data-o="value">0</div>
+      <p data-o="truth"></p>
+    </div>
+  </div>
+  <div class="lab-row">
+    <button class="btn" type="button" data-act="churn">12 copies come, count and go</button>
+    <button class="btn primary" type="button" data-act="compact">Compact</button>
+    <button class="btn" type="button" data-act="late">A finished copy's old report arrives</button>
+    <label class="tog"><input type="checkbox" data-fix checked /> ignore finished copies (the fix)</label>
+  </div>
+  <div class="say" aria-live="polite" data-o="say">Every copy that ever added has a slot, for ever. Let some copies come and go.</div>
+</div>
+<script>
+  import { mount } from "../../lib/viz";
+  import { Playground } from "../../snippets/playground";
+  const core = Playground.core;
+  mount("[data-compact]", (root) => {
+    let state = core.state() as any, truth = 0, next = 0, old: any = null;
+    const live = new Set(["eu/live", "asia/live"]);
+    const $ = (s: string) => root.querySelector<HTMLElement>(`[data-o="${s}"]`)!;
+    const add = (w: string, by: number) => {
+      const { delta } = core.write("like", state, { by }, { region: "", replica: w, origin: "", now: 0 }, null as any);
+      state = core.join(state, structuredClone(delta));
+      truth += by;
+      return delta;
+    };
+    const value = () => Object.values<any>(state.likes).reduce((n, [, t]) => n + t, 0);
+    function draw(say?: string, tone = "#58c4dd") {
+      const slots = Object.entries<any>(state.likes);
+      $("n").textContent = String(slots.length);
+      $("slots").innerHTML = slots.map(([w, [, t]]) => `<span class="${w === "~" ? "past" : live.has(w) ? "live" : "gone"}" title="${w === "~" ? "all finished copies" : w}: total ${t}">${t}</span>`).join("");
+      const v = value();
+      $("value").textContent = v.toLocaleString("en-US");
+      $("value").style.color = v === truth ? "" : "#fc6255";
+      $("truth").textContent = v === truth ? `true count: ${truth}` : `true count: ${truth}. Counted ${v - truth} twice.`;
+      if (say) { $("say").innerHTML = say; $("say").style.setProperty("--c", tone); }
+    }
+    const churn = () => {
+      for (let i = 0; i < 12; i++) { const w = `r/${next++}`; add(w, 1 + (next * 7) % 9); old = { w, delta: { likes: { [w]: [...state.likes[w]] } } }; }
+      add("eu/live", 3); add("asia/live", 2);
+    };
+    root.querySelector('[data-act="churn"]')!.addEventListener("click", () => { churn(); draw("Each finished copy (brown) leaves a slot behind. The value is right, but the state grows with every copy that ever lived."); });
+    root.querySelector('[data-act="compact"]')!.addEventListener("click", () => {
+      const c = core.compact!(state, (w) => !live.has(w));
+      state = c.state;
+      draw(c.removed ? `<b>${c.entries} slots became ${Object.keys(state.likes).length}.</b> Finished copies share one slot, “~”. The leader empties its log, so every copy fetches this state whole and <em>replaces</em> its own.` : "Nothing to merge: no copy has finished since the last time.", "#83c167");
+    });
+    root.querySelector('[data-act="late"]')!.addEventListener("click", () => {
+      if (!old) return draw("No copy has finished yet.");
+      if (root.querySelector<HTMLInputElement>("[data-fix]")!.checked) return draw(`The report from ${old.w} was already counted. The leader knows that this copy has finished, and <b>ignores the message</b>.`, "#83c167");
+      const gone = !(old.w in state.likes);
+      state = core.join(state, structuredClone(old.delta));
+      draw(gone ? `The slot of ${old.w} is no longer there to compare with, so the join takes the old total for a new one. <b>It is counted twice.</b> Review round 3 found this in the runtime.` : `Before a compaction this is harmless: the join finds the same entry in the slot of ${old.w} and keeps it.`, gone ? "#fc6255" : "#58c4dd");
+    });
+    churn(); draw();
+  });
+</script>
+<style>
+  .panes { grid-template-columns: minmax(0, 2.4fr) minmax(9em, 1fr); }
+  @media (max-width: 560px) { .panes { grid-template-columns: 1fr; } }
+  .slots { display: flex; flex-wrap: wrap; gap: 4px; min-height: 5.4em; align-content: flex-start; }
+  .slots :global(span) { min-width: 1.9em; text-align: center; padding: 0.1em 0.3em; border-radius: 5px; font-variant-numeric: tabular-nums; font-size: 0.7rem; border: 1px solid var(--brown); background: rgba(160, 120, 90, 0.18); }
+  .slots :global(.live) { border-color: var(--blue); background: rgba(88, 196, 221, 0.15); }
+  .slots :global(.past) { border-color: var(--green); background: rgba(131, 193, 103, 0.18); padding: 0.1em 0.8em; }
+  p { margin: 0.4em 0 0; font-size: 0.72rem; color: var(--dim); line-height: 1.45; }
+</style>

@@ -1,0 +1,83 @@
+---
+title: What the reviews found
+short: What reviews found
+description: An honest timeline. One study and six reviews looked for ways to break the runtime, and all of them succeeded. This chapter lists what they found, and what the tests can and cannot notice.
+order: 12
+part: Evidence
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import DefectsChart from "../../components/viz/DefectsChart.astro";
+import StressRuns from "../../components/viz/StressRuns.astro";
+import MutationChart from "../../components/viz/MutationChart.astro";
+
+"Never oversells" is easy to write. This project has written it since its first day, and for much of that time it was
+false. The runtime was written, reviewed and repaired within two days, by several AI agents that worked against each
+other: one builds, another tries to break it. This page is the record of what the second kind found.
+
+## Seven rounds
+
+<Figure kind="record" title="Findings in each round, by severity" source="REVIEW.md, experiments/limits/BUGS.md, reviews/*.md">
+  <DefectsChart />
+  <Fragment slot="caption">
+    Each reviewer graded by their own scale, two rounds found some of the same defects, and the API and platform reviews ran
+    side by side. So read the shape, not the sum. Remarks without a grade are left out.
+  </Fragment>
+</Figure>
+
+What stands out:
+
+- **The first rounds broke the headline.** Lost replies, late duplicates and negative numbers each sold units twice.
+- **Fixes brought new bugs.** The critical finding of round 1 was in the durability code that had just been written to
+  fix lost data. Compaction, added in round 2, contained the one high finding of round 3.
+- **Later findings are rarer, and need more to go wrong at once.** The last high one takes a finished copy, a compaction and a
+  report that arrives after both.
+- **No round found nothing.** The next one probably would not either.
+
+Most were fixed, each with a test that failed before the fix. Some are not, and are listed under
+[Limits](../limits/): no failover, state that must fit in one message, hardly any telemetry, defaults made for a demo.
+
+## A machine that looks for trouble
+
+From round 1 on, a stress harness played random histories: crashes, lost, late and repeated messages, leader moves,
+rolling deploys, sell-outs, naps and `destroy`, all at once. Every call leaves a mark each time it runs. In the end the
+harness checks that no unit is in two places, that nothing acknowledged is missing, that nothing ran twice, and that
+nothing reported as "did not run" ran. A run is defined by its seed, so a failure can be played again exactly.
+
+<Figure kind="simulated" title="Seeds tried, and seeds that failed" source="reviews/round1.md §4, round2.md §7, round3.md §5">
+  <StressRuns />
+  <Fragment slot="caption">
+    One red mark per failing seed. The harness grew between the rows, so equal seeds are not equal runs. One of the five
+    failures in the third row was a mistake in the harness. The last run covered 1,250 lives of objects and 271,000 acknowledged calls.
+  </Fragment>
+</Figure>
+
+## Would the tests notice?
+
+A green test says little until you have seen it turn red. So the reviewers broke mechanisms on purpose, one at a time,
+and counted how often a test complained.
+
+<Figure kind="record" title="Mechanisms broken on purpose" source="REVIEW.md, reviews/round1.md, round2.md, round3.md">
+  <MutationChart />
+  <Fragment slot="caption">Green: a test failed, as it should. Red outline: at first nobody noticed.</Fragment>
+</Figure>
+
+This is the most useful chart on the page. In round 3 the stress harness noticed two of six broken mechanisms, although it had just passed 250
+seeds. Clean seeds are evidence, not proof.
+
+## The verdict
+
+<Callout kind="key" title="Review round 3">
+  <strong>Good enough to publish as a research prototype. Not something to keep real data in yet.</strong> In
+  simulation, with the final code, the safety promises held. The same core sold correctly on two local hosts, also
+  after killed processes. What cannot be claimed: that it is free of bugs, anything about deployed Durable Objects, or
+  availability.
+</Callout>
+
+What the reviewer would do next: run the ticket sale on deployed Durable Objects, with crashes, for a day. Let `audit()`
+compare the state with the books, which would have caught the last double count in production. And give a serving copy a
+lease, so that `destroy` and failover have an upper time limit.
+
+<Callout kind="honest">
+  Agents wrote the code, the tests and the reviews, and share blind spots. No outside person has reviewed this runtime.
+</Callout>

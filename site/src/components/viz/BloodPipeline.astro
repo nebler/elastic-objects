@@ -17,7 +17,7 @@ const boxes = [
   { x: 700, t: "Worker isolate", s: "new WebAssembly.Instance" },
 ];
 const steps = [
-  `The source: <code>blood/ticket_sale.blood</code>, ${srcLines} lines of real Blood (v0.0.21). The lattice state, <code>join</code>, the read, the merge, the escrow rules and the exports.`,
+  `The source: <code>blood/ticket_sale.blood</code>, ${srcLines} lines of real Blood (v0.0.21). The lattice state, <code>join</code>, the read, the merge, the rules for sharing out stock and the exports.`,
   "<code>blood check .</code> type-checks it: ownership, <code>view</code> versus <code>mut</code> borrows, and service wiring (<code>needs</code> / <code>provide</code>). This is where “cannot change the state” and “touches no services” are proved.",
   "<code>blood build demo.tickets.root --release --target wasm32-unknown-unknown --emit cdylib</code> compiles it with a wasm-capable Clang and <code>wasm-ld</code> (see <code>blood/build.sh</code>).",
   `The result is a ${bytes.length.toLocaleString("en-US")}-byte module with <strong>${imps} imports</strong>: it needs nothing from its host. It exports <code>${exps.join("</code>, <code>")}</code>. <code>build.sh</code> runs <code>ts_selftest()</code> before accepting it.`,

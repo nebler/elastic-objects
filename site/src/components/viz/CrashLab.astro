@@ -1,0 +1,115 @@
+---
+/** Crash nodes of a running sale on the real runtime, then count. */
+const nodes = [["leader", "leader"], ["eu", "copy · eu"], ["asia", "copy · asia"], ["us-west", "copy · us-west"]];
+---
+<div data-crash>
+  <div class="nodes">
+    {nodes.map(([k, l]) => (
+      <div class="pane" data-node={k}>
+        <h4>{l}<small data-o="st">running</small></h4>
+        <svg class="viz strip" viewBox="0 0 200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="#83c167" stroke-width="2"></path></svg>
+        <p><span data-o="rows">0</span> rows in its journal</p>
+        <button class="btn" type="button" data-kill={k}>Crash it</button>
+      </div>
+    ))}
+  </div>
+  <div class="lab-row">
+    <button class="btn primary" type="button" data-play>Pause</button>
+    <button class="btn" type="button" data-kill="all">Crash all four</button>
+    <button class="btn" type="button" data-count>Stop selling and count</button>
+    <button class="btn" type="button" data-restart>Start again</button>
+    <label class="tog"><input type="checkbox" data-durable checked /> durable: true</label>
+  </div>
+  <div class="readout">
+    <div class="blue"><span>tickets buyers hold</span><b data-o="ok">0</b><i>acknowledged</i></div>
+    <div><span>failed, did not run</span><b data-o="no">0</b><i>ran: "no"</i></div>
+    <div><span>failed, may have run</span><b data-o="unk">0</b><i>ran: "unknown"</i></div>
+    <div data-o="box"><span>missing after the count</span><b data-o="miss">–</b><i>held by a buyer, not in the object</i></div>
+  </div>
+  <div class="say" data-o="say" aria-live="polite">60 purchases a second, from three regions. Crash whatever you like: a crashed node loses its memory and comes back 600 ms later.</div>
+</div>
+<script>
+  import { mount, reduced } from "../../lib/viz";
+  import { TicketSale } from "../../../../runtime/examples/ticket-sale";
+  import { SimWorld, start, pump, playButton, pacer, skip, leaderOf } from "../../lib/rt";
+  const HERE = ["eu", "asia", "us-west"];
+  mount("[data-crash]", (root) => {
+    const $ = (s: string) => root.querySelector<HTMLElement>(`:scope [data-o="${s}"]`)!;
+    const say = (t: string, c = "#58c4dd") => { $("say").innerHTML = t; $("say").style.setProperty("--c", c); };
+    let w: SimWorld | null = null, who: Record<string, string> = {}, got: number[] = [], no = 0, unk = 0, selling = true, pace = pacer(), seed = 2, crashes = 0;
+    const hist: Record<string, number[]> = {};
+    const step = (ms: number) => {
+      if (!selling) return;
+      for (const r of HERE) pace(r, 20, ms, () => { const me = w!; void me.client.call(r, "buy", { userId: "fan" }).then((o: any) => {
+        if (me !== w) return;
+        if (o.ok) { if (!o.value.soldOut) got.push(o.value.ticketId); } else if (o.ran === "no") no++; else unk++;
+      }); });
+    };
+    const state = (k: string) => {
+      const name = who[k]!, n = w!.nodes.get(name) as any;
+      if (w!.isDown(name) || !n) return "down";
+      return k === "leader" ? (n.active ? "running" : "recovering") : n.ready && !n.needSync ? "running" : "recovering";
+    };
+    function draw() {
+      if (!w) return;
+      const l = leaderOf(w); if (l) who.leader = l.name;
+      for (const el of root.querySelectorAll<HTMLElement>("[data-node]")) {
+        const k = el.dataset.node!, st = state(k), h = (hist[k] ??= []);
+        h.push(st === "running" ? 1 : st === "down" ? 0 : 0.5); if (h.length > 100) h.shift();
+        el.querySelector('[data-o="st"]')!.textContent = st;
+        el.style.borderColor = st === "running" ? "" : st === "down" ? "#fc6255" : "#e8c468";
+        const p = el.querySelector("path")!;
+        p.setAttribute("d", h.map((v, i) => `${i ? "L" : "M"}${(i / 99) * 200},${23 - v * 20}`).join(""));
+        p.setAttribute("stroke", st === "running" ? "#83c167" : st === "down" ? "#fc6255" : "#e8c468");
+        el.querySelector('[data-o="rows"]')!.textContent = String([...((w as any).disks.get(who[k]!) ?? new Map()).keys()].length);
+      }
+      $("ok").textContent = String(got.length); $("no").textContent = String(no); $("unk").textContent = String(unk);
+    }
+    async function restart() {
+      w = null;
+      const durable = root.querySelector<HTMLInputElement>("[data-durable]")!.checked;
+      const f = await start(TicketSale.core, { tickets: 20000 }, HERE, { seed: seed++, config: { durable } });
+      who = Object.fromEntries([...f.nodes.keys()].filter((n) => n.includes("/copy/")).map((n) => [n.split("/")[3]!, n]));
+      who.leader = leaderOf(f)!.name;
+      got = []; no = unk = crashes = 0; selling = true; pace = pacer(); for (const k in hist) delete hist[k];
+      $("miss").textContent = "–"; $("box").className = "";
+      w = f;
+      if (reduced()) await skip(w, 2500, step);
+      draw();
+    }
+    const l = pump(root, () => w, { step, draw });
+    const show = playButton(root, l);
+    root.querySelectorAll<HTMLButtonElement>("[data-kill]").forEach((b) => b.addEventListener("click", () => {
+      const ks = b.dataset.kill === "all" ? Object.keys(who) : [b.dataset.kill!];
+      for (const k of ks) if (w!.nodes.has(who[k]!)) { w!.crash(who[k]!, 600); crashes++; }
+      say(ks.length > 1 ? "All four nodes lost their memory at once. What is on their disks is all that is left." : ks[0] === "leader" ? "The leader is down. Copies go on selling from their shares. When it is back it asks the directory whether it still leads, before it serves." : `The copy in ${ks[0]} is down, with its share and the sales it had not reported. Its buyers go elsewhere. When it is back it first syncs with the leader.`, "#fc6255");
+      if (!l.running) void skip(w!, 300, step).then(draw); else draw();
+    }));
+    root.querySelector("[data-count]")!.addEventListener("click", async () => {
+      const me = w!;
+      selling = false; l.stop(); show();
+      await new Promise((r) => setTimeout(r, 60));
+      await skip(me, 6000);
+      let missing = got.length, why = "";
+      try {
+        const a = await me.run(() => me.client.audit(), 60000);
+        const ids = new Set(Object.entries<any>(a!.state.sales).filter(([k]) => k[0] !== "#").map(([, v]) => v.ticketId));
+        missing = got.filter((t) => !ids.has(t)).length;
+        why = a!.consistent ? " The books balance." : ` The books do not balance: ${a!.problems[0] ?? "a node did not answer"}.`;
+      } catch { why = " There is no leader any more: it forgot that it was one."; }
+      if (me !== w) return;
+      draw();
+      $("miss").textContent = String(missing); $("box").className = missing ? "bad" : "good";
+      say(`After ${crashes} crash${crashes === 1 ? "" : "es"}: <b>${missing ? `${missing} of ${got.length} tickets are gone.` : `all ${got.length} tickets that buyers hold are in the object.`}</b>${why}${unk ? ` ${unk} buyers do not know whether they bought; a key would have told them.` : ""}`, missing ? "#fc6255" : "#83c167");
+
+    });
+    root.querySelector("[data-restart]")!.addEventListener("click", async () => { await restart(); if (!reduced()) { l.start(); show(); } say("A new sale."); });
+    root.querySelector("[data-durable]")!.addEventListener("change", async (e) => { await restart(); if (!reduced()) { l.start(); show(); } say((e.target as HTMLInputElement).checked ? "Every reply waits until the change behind it is on disk." : "Nothing is written to disk now. Crash the leader, then count.", "#e8c468"); });
+    void restart();
+  });
+</script>
+<style>
+  .nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 0.8em; }
+  .strip { height: 26px; }
+  .pane p { margin: 0.4em 0 0.6em; font-size: 0.72rem; color: var(--dim); }
+</style>

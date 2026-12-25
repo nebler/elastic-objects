@@ -1,0 +1,17 @@
+---
+import { stress } from "../../data/reviews";
+const max = 260;
+---
+<svg class="viz chart" viewBox="0 0 860 250" role="img" aria-label="Runs of the stress harness: seeds tried and seeds that failed">
+  {stress.map((s, i) => {
+    const y = 12 + i * 29, w = (s.seeds / max) * 540;
+    return (
+      <g>
+        <text x="180" y={y + 14} text-anchor="end" font-size="12">{s.name}</text>
+        <rect x="192" y={y} width={w} height="19" rx="3" fill={s.failed ? "#273145" : "#2f5031"} />
+        {Array.from({ length: s.failed }, (_, k) => <rect x={192 + w - (k + 1) * Math.min(7, w / (s.failed + 0.5))} y={y + 3} width={Math.min(5, w / (s.failed + 0.5) - 1.2)} height="13" rx="1" fill="#fc6255" />)}
+        <text x={192 + w + 10} y={y + 14} font-size="12" fill={s.failed ? "#fc6255" : "#83c167"}>{s.failed ? `${s.failed} of ${s.seeds} failed` : `${s.seeds}, none failed`}</text>
+      </g>
+    );
+  })}
+</svg>

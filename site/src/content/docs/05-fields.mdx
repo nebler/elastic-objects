@@ -1,0 +1,113 @@
+---
+title: Typed fields, and the lattice they generate
+short: Fields
+description: You declare what the state is made of, a counter here and a log there, and the runtime generates the join, the messages and the handles. This chapter opens every kind of field and lets two copies edit it.
+order: 5
+part: The mechanism
+---
+import Figure from "../../components/ui/Figure.astro";
+import Callout from "../../components/ui/Callout.astro";
+import Source from "../../components/ui/Source.astro";
+import FieldGallery from "../../components/viz/FieldGallery.astro";
+import HandleMatrix from "../../components/viz/HandleMatrix.astro";
+import LawChecker from "../../components/viz/LawChecker.astro";
+import CompactionViz from "../../components/viz/CompactionViz.astro";
+
+The merging chapter ended with a promise: nobody has to write a join. In the first version of the runtime, authors did.
+They wrote `join` by hand, returned deltas from each method, and used a replica id as the name of their slot. A review
+found that small, natural mistakes in that code broke the object, and that such objects passed their tests. So the API
+was turned around. You say **what the state is**, and the runtime derives how copies of it are combined.
+
+## Pick a field for each thing the object knows
+
+| the object knows… | field |
+|---|---|
+| a fixed amount that is used up: tickets, cents, slots | `quantity()` |
+| something many callers add to, in any order | `counter()`, `max()`, `set()`, `log()` |
+| the same, once per user, option or day | `each(counter())` and so on |
+| one current value that callers replace | `register(initial)` |
+| rows that are claimed, changed and deleted | `table()` |
+
+## Two copies, one field
+
+Below, two copies of one object edit a field without talking, and then exchange what the other has not seen. Pick a
+kind, press the buttons, and look at the chips: they are the field's stored form. Then deliver the same deltas a second
+time.
+
+<Figure kind="runtime" title="Every kind of field, edited in two places" source="runtime/src/core/fields.ts, running site/src/snippets/playground.ts">
+  <FieldGallery />
+  <Fragment slot="caption">
+    The joins, deltas and handles are the runtime's own code. In a running object the deltas travel through the leader;
+    here the two copies hand them to each other directly.
+  </Fragment>
+</Figure>
+
+Three patterns cover all eight kinds:
+
+- **One slot per writer.** A counter and a quantity keep a running total for each copy. Only the copy itself writes its
+  slot, so the newest entry is the one with the larger count.
+- **One name per thing.** A set and a log keep each member under its own name. Joining is a union. A record of a log is
+  named after its writer and a number, so two equal records stay two.
+- **One revision per value.** A register, and each row of a table, carries a revision number that only the leader hands
+  out. The higher one wins, and no two values ever share one.
+
+## The definition is enough
+
+This is the whole object behind the figure. Compare the length of `like` with the chips it produced.
+
+<Source file="site/src/snippets/playground.ts" title="One field of every kind" />
+
+## Three laws, checked
+
+A join must be commutative, associative and idempotent. For generated joins this can be tested once for everybody. The
+button takes random states from a random run and checks each law 1,000 times, in your browser. Then switch to a join as
+somebody might write it by hand, one that adds the two totals.
+
+<Figure kind="runtime" title="Does the join keep the laws?" source="runtime/src/core/elastic.ts (join); the same check runs in runtime/test/v2.sim.test.ts">
+  <LawChecker />
+</Figure>
+
+## Handles: what a method may do
+
+A method does not see the stored form. It gets a **handle** for each field, and the handle depends on the class of the
+method. This is how "a merge may only write what commutes" became a compile error instead of a rule in a document.
+
+<Figure kind="illustrative" title="The same field, four handles" source="runtime/README.md (Fields), runtime/src/core/fields.ts">
+  <HandleMatrix />
+</Figure>
+
+One naming rule runs through all of them: **`value()` and `get()` are exact, and exist only where they can be. Every
+name that starts with `peek` may be behind.** So `exclusive((s) => s.votes.value() > 900)` does not compile, because
+votes arrive at the leader late. With `sees: "acknowledged"` it does.
+
+<Callout kind="note" title="What these types made impossible">
+  A join that adds. One counter slot shared by all copies. "Newest wins" without a tie-break. A deleted key that comes
+  back. State changed in place, which used to be acknowledged and then lost. Trouble with keys such as
+  <code>__proto__</code>. All were on the list of common mistakes for the first API. What stays possible is in
+  <a href="https://github.com/nebler/elastic-objects/blob/main/AGENTS.md">AGENTS.md</a>: counting calls that callers
+  retry, money as fractions, side effects in a method.
+</Callout>
+
+## What only grows, and how it shrinks
+
+A slot per copy has a cost. Copies come and go with the load, and each leaves its slot behind. The leader can merge
+the slots of copies that are finished. But a shorter state that says the same is a dangerous thing: joined with an old
+one, it counts twice. So a compacted state **replaces** the old one everywhere and is never joined with it.
+
+<Figure kind="runtime" title="Compaction, and the report that came too late" source="runtime/src/core/fields.ts (compact); reviews/round3.md, finding 1">
+  <CompactionViz />
+  <Fragment slot="caption">
+    Let copies come and go, compact, and then deliver an old report with the fix turned off. The last review round
+    found this path open in the runtime: a counter showed 10 instead of 5.
+  </Fragment>
+</Figure>
+
+The leader does this by itself, every 2,000 changes, if at least 64 entries and a tenth of the state would go. Markers of deleted
+rows go at the same time. A log shrinks only if you ask: `dropWhile(test)`, in an exclusive method, forgets its oldest
+records. Members of a set and keys of `each` are never removed.
+
+## Changing the shape later
+
+A field never changes its kind under the same name, because the stored form would mean something else. Adding a field
+needs nothing. Renaming or removing one needs a new `version`. [Durability and deploys](../durability/) shows what
+happens while old and new code run side by side.

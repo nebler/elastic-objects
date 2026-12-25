@@ -4,10 +4,13 @@
  *  - measured:     measured on real code (prototype or local demo)
  *  - simulated:    from the discrete-event simulation (a cost model)
  *  - model:        a live re-implementation of the mechanism in your browser
+ *  - runtime:      the repository's runtime itself, running in your browser on its simulator's virtual clock
+ *  - arithmetic:   a formula with list prices or stated assumptions
+ *  - record:       taken from the repository's documents (findings, contract, tables)
  *  - illustrative: a picture of the idea, no numbers
  */
 interface Props {
-  kind?: "measured" | "simulated" | "model" | "illustrative" | "real";
+  kind?: "measured" | "simulated" | "model" | "runtime" | "arithmetic" | "illustrative" | "real" | "record";
   source?: string;
   wide?: boolean;
   title?: string;
@@ -17,8 +20,11 @@ const labels = {
   measured: "measured",
   simulated: "simulated",
   model: "live model",
+  runtime: "real runtime · simulated time",
+  arithmetic: "arithmetic",
   illustrative: "illustration",
   real: "real code",
+  record: "from the repository",
 };
 ---
 <figure class:list={["fig", { wide }]}>
@@ -82,7 +88,10 @@ const labels = {
   .tag-measured { color: var(--green); }
   .tag-simulated { color: var(--tan); }
   .tag-model { color: var(--blue); }
+  .tag-runtime { color: var(--yellow); }
+  .tag-arithmetic { color: var(--tan); }
   .tag-illustrative { color: var(--dim); }
+  .tag-record { color: var(--green); }
   .tag-real { color: var(--yellow); }
   figcaption {
     font-family: var(--sans);
@@ -98,6 +107,11 @@ const labels = {
     display: block;
     margin-top: 0.3em;
     color: var(--muted);
+  }
+  @media (max-width: 640px) {
+    .fig { padding-left: 0.95em; padding-right: 0.95em; }
+    .fig-head { flex-direction: column-reverse; align-items: flex-start; gap: 0.5em; }
+    .fig-head .tag { margin-left: 0; }
   }
   .src code { font-size: 0.95em; }
 </style>

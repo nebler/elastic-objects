@@ -1,0 +1,23 @@
+---
+/** Results of the agent swarm, read from examples/agent-swarm/results/*.jsonl when the site is built. */
+import fs from "node:fs";
+import path from "node:path";
+import LineChart from "../chart/LineChart.astro";
+import BarChart from "../chart/BarChart.astro";
+interface Props { which: "time" | "latency" | "conflicts" | "refused" }
+const { which } = Astro.props;
+const load = (f: string) => fs.readFileSync(path.resolve(process.cwd(), `../examples/agent-swarm/results/${f}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+const next = load("sim-next"), pick = load("sim-pick");
+const of = (rows: any[], mode: string) => rows.filter((r) => r.mode === mode);
+const x = { log: true, domain: [45, 5600] as [number, number], ticks: [50, 500, 1000, 2000, 5000], label: "agents on one board (log)", format: (v: number) => v.toLocaleString("en-US") };
+const B = "#58c4dd", T = "#c69c6d";
+---
+{which === "time" && <LineChart height={300} unit=" s" x={x} y={{ domain: [0, 560], ticks: [0, 100, 200, 300, 400, 500], label: "time to finish the list, s" }}
+  series={[{ name: "one plain object", color: T, markers: true, points: of(next, "plain").map((r) => [r.agents, r.wallSeconds]) }, { name: "elastic object", color: B, markers: true, points: of(next, "elastic").map((r) => [r.agents, r.wallSeconds]) }]} />}
+{which === "refused" && <LineChart height={280} x={x} y={{ log: true, domain: [1, 2e6], ticks: [1, 100, 1e4, 1e6], label: "calls refused, + 1 (log)" }}
+  series={[{ name: "one plain object", color: T, markers: true, points: of(next, "plain").map((r) => [r.agents, r.refused + 1]) }, { name: "elastic object", color: B, markers: true, points: of(next, "elastic").map((r) => [r.agents, r.refused + 1]) }]} />}
+{which === "latency" && <BarChart height={290} unit=" ms" groups={["read", "report, finding", "reserve", "claim, complete"]}
+  series={[["plain", T, "plain, 500 agents"], ["elastic", B, "elastic, 500 agents"]].map(([m, color, name]) => { const r = of(next, m!).find((q) => q.agents === 500); return { name: name!, color: color!, values: [r.p50.read, r.p50.merge, r.p50.escrow, r.p50.exclusive] }; }).concat([["plain", "#6b5138", "plain, 5,000"], ["elastic", "#1c758a", "elastic, 5,000"]].map(([m, color, name]) => { const r = of(next, m!).find((q) => q.agents === 5000); return { name: name!, color: color!, values: [r.p50.read, r.p50.merge, r.p50.escrow, r.p50.exclusive] }; }))}
+  y={{ log: true, domain: [2, 2000], ticks: [3, 10, 30, 100, 300, 1000], label: "median, ms (log)" }} />}
+{which === "conflicts" && <LineChart height={280} unit="%" x={x} y={{ domain: [0, 100], ticks: [0, 25, 50, 75, 100], label: "claims that lost", format: (v) => `${v}%` }}
+  series={[{ name: "plain, agents pick", color: T, markers: true, points: of(pick, "plain").map((r) => [r.agents, 100 * r.conflictRate]) }, { name: "elastic, agents pick", color: B, markers: true, points: of(pick, "elastic").map((r) => [r.agents, 100 * r.conflictRate]) }, { name: "either, the leader picks", color: "#83c167", dash: "5 4", points: of(next, "elastic").map((r) => [r.agents, 100 * r.conflictRate]) }]} />}

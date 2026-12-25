@@ -19,14 +19,14 @@ const states = [
   [P, A, E, E, SA, SA, SA, SA, SE, SE, E, E],
 ];
 const steps = [
-  "<code>reset(12)</code> mints twelve ticket numbers, 0 to 11. All of them sit in the leader's pool as one range, [0, 12).",
+  "<code>stock.put(12)</code> in <code>create</code> issues twelve ticket numbers, 0 to 11. All of them sit in the leader's pool as one range, [0, 12).",
   "Europe's copy borrows 4. The leader splits them off the end of its range, [8, 12). While the grant travels, those numbers are <em>in transit</em>: out of the pool, not yet in a share. Still counted.",
   "The grant lands. Europe now owns [8, 12) and can sell them without asking anyone.",
-  "Asia asks for 6. The leader never gives more than half of what is left (here 4 of 8), so the last tickets get shared out. Asia owns [4, 8).",
+  "Asia asks for 6. To fill a share, the leader gives at most half of what is left (here 4 of 8), so the last tickets get shared out. (An order that is <em>waiting</em> is filled whole if the pool has enough.) Asia owns [4, 8).",
   "Sales are local: Europe sells #8 and #9, Asia sells #4. Selling moves a number from a share to <em>sold</em>. Nothing is created.",
   "Asia keeps selling (#5, #6, #7) and runs dry. Meanwhile Europe borrows ahead of time, at low water: the leader splits [2, 4) off the pool. In transit again.",
   "Europe gets [2, 4); Asia borrows once more and gets 1 of the 2 left (half rule): #1.",
-  "Look at any step: every number is in exactly <strong>one</strong> bin, so no number can be sold twice; and the bins always add up to 12, so sales can never exceed what was minted. That is the whole safety argument. <code>audit()</code> checks both, and <em>pool + shares + sold = minted</em>.",
+  "Look at any step: every number is in exactly <strong>one</strong> bin, so no number can be sold twice; and the bins always add up to 12, so sales can never exceed what was issued. That is the whole safety argument. <code>audit()</code> checks both, and that <em>pool + shares + spent = minted</em>.",
 ];
 ---
 <Stepper steps={steps} label="Conservation of tickets">

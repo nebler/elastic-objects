@@ -1,0 +1,50 @@
+---
+/** Charts of the limits study, read from experiments/limits/results/*.json when the site is built. */
+import LineChart from "../chart/LineChart.astro";
+import BarChart from "../chart/BarChart.astro";
+import a2 from "../../../../experiments/limits/results/a2-escrow.json";
+import a3 from "../../../../experiments/limits/results/a3-invariants.json";
+import a4 from "../../../../experiments/limits/results/a4-faults.json";
+import a5 from "../../../../experiments/limits/results/a5-cost.json";
+import a6 from "../../../../experiments/limits/results/a6-staleness.json";
+import a7 from "../../../../experiments/limits/results/a7-thrash.json";
+interface Props { which: "scarcity" | "orders" | "rules" | "stranded" | "encode" | "stale" | "thrash" | "rust" }
+const { which } = Astro.props;
+const B = "#58c4dd", T = "#c69c6d", G = "#83c167", R = "#fc6255", Y = "#e8c468", P = "#a48fd1";
+const n = (v: any) => (typeof v === "number" ? v : parseFloat(v));
+const phase = (m: string, k: string) => (a2.phases as any[]).filter((p) => p.method === m).map((p) => p[k] as number);
+const bytes = [1 / 1024, 1 / 16, 1, 8, 32, 100];
+const hold = (h: number) => (a4.hold as any[]).filter((r) => r["borrow horizon ms"] === h).map((r) => r["max, in seconds of demand"]);
+const every = (a7.pp as any[]).map((r) => r["flips every s"]);
+// experiments/limits/RESULTS.md section 1 (measured, Rust prototype, 5 repeats)
+const rust = { x: [5, 20, 30, 50, 60, 80], hot: [7.9, 4.0, 2.9, 1.8, 1.8, 1.1], hotSplit: [1.7, 1.7, 1.8, 1.5, 2.1, 1.8], uni: [7.7, 4.2, 3.0, 2.0, 1.7, 1.2], uniSplit: [8.1, 8.0, 7.1, 7.2, 7.9, 8.2] };
+---
+{which === "scarcity" && <BarChart groups={["more than 10% left", "10 to 1% left", "last 1%", "sold out"]} unit=" ms" height={300}
+  series={[{ name: "quantity, median", color: B, values: phase("escrow", "buy p50 ms") }, { name: "exclusive, median", color: T, values: phase("exclusive", "buy p50 ms") }, { name: "quantity, p99", color: "#1c758a", values: phase("escrow", "p99 ms") }, { name: "exclusive, p99", color: "#6b5138", values: phase("exclusive", "p99 ms") }]}
+  y={{ log: true, domain: [3, 1000], ticks: [3, 10, 30, 100, 300, 1000], label: "time of one buy, ms (log)" }} />}
+{which === "orders" && <BarChart groups={(a2.party as any[]).map((r) => `${r["units per order"]} per order`)} unit="%" height={260}
+  series={[{ name: "answers of “none left” that were too early", color: R, values: (a2.party as any[]).map((r) => n(r["wrong 'sold out'"])) }]}
+  y={{ domain: [0, 40], ticks: [0, 10, 20, 30, 40], label: "share of refusals", format: (v) => `${v}%` }} />}
+{which === "rules" && <BarChart groups={["one per user", "unique name", "child needs parent", "accounts ≥ 0"]} unit="% broken" height={280}
+  series={[{ name: "decided on a copy", color: R, values: (a3.rows as any[]).filter((_, i) => i % 2 === 0).map((r) => { const [a, b] = r.violations.split("/").map(Number); return (100 * a) / b; }) }, { name: "exclusive", color: G, values: [0, 0, 0, 0] }]}
+  y={{ domain: [0, 100], ticks: [0, 25, 50, 75, 100], label: "conflicts that broke the rule", format: (v) => `${v}%` }} />}
+{which === "stranded" && <BarChart groups={["10 buys/s", "100 buys/s", "500 buys/s"]} unit=" s of demand" height={280}
+  series={[{ name: "horizon 250 ms", color: G, values: hold(250) }, { name: "1 s (the default)", color: B, values: hold(1000) }, { name: "4 s", color: T, values: hold(4000) }]}
+  y={{ domain: [0, 12], ticks: [0, 3, 6, 9, 12], label: "most a cut region held, s of its demand" }} />}
+{which === "encode" && <LineChart height={300} unit=" ms"
+  x={{ log: true, domain: [1 / 1024, 130], ticks: [1 / 1024, 1 / 16, 1, 8, 32, 100], label: "size of the state (log)", format: (v) => (v < 1 ? `${Math.round(v * 1024)} KiB` : `${v} MiB`) }}
+  y={{ log: true, domain: [0.1, 4000], ticks: [0.1, 1, 10, 100, 1000], label: "ms (log)" }}
+  vlines={[{ x: 32, label: "32 MiB: one message", color: R }]}
+  series={[{ name: "exclusive calls pause (simulated)", color: B, markers: true, points: (a5.size as any[]).map((r, i) => [bytes[i]!, r["exclusive pause ms (sim)"]]) }, { name: "encode + decode the state (measured)", color: T, markers: true, points: (a5.size as any[]).map((r, i) => [bytes[i]!, r["encode+decode, 64-byte records (measured ms)"] || null]) }]} />}
+{which === "stale" && <LineChart height={300} unit=" ms"
+  x={{ log: true, domain: [9, 1100], ticks: [10, 50, 200, 1000], label: "gossip interval, ms (log)", format: (v) => `${v}` }}
+  y={{ log: true, domain: [100, 3000], ticks: [100, 300, 1000, 3000], label: "age of what a read missed, ms (log)", format: (v) => v.toLocaleString("en-US") }}
+  series={[{ name: "median", color: B, markers: true, points: (a6.obs as any[]).map((r) => [r["gossip ms"], r["true staleness p50 ms"]]) }, { name: "p99", color: T, markers: true, points: (a6.obs as any[]).map((r) => [r["gossip ms"], r["p99 ms"]]) }, { name: "worst", color: R, dash: "4 4", points: (a6.obs as any[]).map((r) => [r["gossip ms"], r["max ms"]]) }]} />}
+{which === "thrash" && <LineChart height={290} unit=" ms"
+  x={{ log: true, domain: [0.9, 70], ticks: [1, 2.5, 5, 8, 15, 30, 60], label: "seconds until the demand jumps to the other side (log)", format: (v) => `${v}` }}
+  y={{ domain: [0, 220], ticks: [0, 50, 100, 150, 200], label: "mean time of an exclusive call, ms" }}
+  series={[{ name: "the leader follows", color: B, markers: true, points: (a7.pp as any[]).map((r, i) => [every[i], r["moving: mean ms"]]) }, { name: "it stays in us-east", color: T, markers: true, points: (a7.pp as any[]).map((r, i) => [every[i], r["fixed us-east: mean ms"]]) }]} />}
+{which === "rust" && <LineChart height={310} unit="×"
+  x={{ domain: [0, 85], ticks: rust.x, label: "exclusive share of the operations", format: (v) => `${v}%` }}
+  y={{ domain: [0, 9], ticks: [0, 2, 4, 6, 8], label: "speedup over one thread", format: (v) => `${v}×` }}
+  series={[{ name: "elastic, one hot key", color: B, markers: true, points: rust.x.map((x, i) => [x, rust.hot[i]!]) }, { name: "split, one hot key", color: T, markers: true, points: rust.x.map((x, i) => [x, rust.hotSplit[i]!]) }, { name: "elastic, uniform keys", color: P, dash: "5 4", points: rust.x.map((x, i) => [x, rust.uni[i]!]) }, { name: "split, uniform keys", color: Y, dash: "5 4", points: rust.x.map((x, i) => [x, rust.uniSplit[i]!]) }]} />}

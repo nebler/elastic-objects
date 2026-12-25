@@ -1,0 +1,77 @@
+---
+/** Elastic against split objects: simulated ceilings from the limits study, with a movable hottest shard. */
+import a1 from "../../../../experiments/limits/results/a1-mix.json";
+const pts = a1.rows.filter((r: any) => r.x > 0).map((r: any) => [r.x, r.elastic]);
+const plain = a1.rows[0]!.plain;
+const cross = a1.cross.map((c: any) => [parseFloat(c["hottest shard share"]) / 100, c["split ceiling"], parseFloat(c["split wins above x ="]) / 100]);
+---
+<div data-cross data-pts={JSON.stringify(pts)} data-plain={plain} data-crossings={JSON.stringify(cross)}>
+  <svg class="viz" viewBox="0 0 860 340" role="img" aria-label="Highest rate by exclusive share of traffic">
+    <g class="g"></g><g class="split"></g>
+    <g class="handle" tabindex="0" role="slider" aria-label="Share of traffic on the hottest shard" aria-valuemin="13" aria-valuemax="100" aria-valuenow="30"><circle r="22" fill="transparent" /><circle class="hd" r="9" fill="#e8c468" /></g>
+  </svg>
+  <label class="ctl">share of traffic on the hottest shard <b><span data-o="h">30</span>%</b><input type="range" min="13" max="100" value="30" data-h aria-label="Share of traffic on the hottest shard" /></label>
+  <div class="readout">
+    <div class="tan"><span>split objects reach</span><b data-o="sc"></b><i>ops/s: μ ÷ h, limited by the hottest shard</i></div>
+    <div class="blue"><span>splitting wins above</span><b data-o="x"></b><i data-o="near"></i></div>
+    <div><span>one plain object</span><b>{plain.toLocaleString("en-US")}</b><i>ops/s, whatever the mix (simulated)</i></div>
+  </div>
+</div>
+<script>
+  import { mount, svgEl, clamp, fmt } from "../../lib/viz";
+  mount("[data-cross]", (root) => {
+    const pts = JSON.parse(root.dataset.pts!) as [number, number][], cr = JSON.parse(root.dataset.crossings!) as [number, number, number][];
+    const mu = Number(root.dataset.plain);
+    const lx = (x: number) => 66 + ((x - 0) / 1) * 770, ly = (v: number) => 290 - ((Math.log10(v) - Math.log10(800)) / (Math.log10(20000) - Math.log10(800))) * 256;
+    const g = root.querySelector(".g")!, sg = root.querySelector(".split")!;
+    for (const v of [1000, 2000, 5000, 10000, 20000]) { svgEl("line", { x1: 66, x2: 836, y1: ly(v), y2: ly(v), stroke: "#273145" }, g); svgEl("text", { x: 58, y: ly(v) + 4, "text-anchor": "end", "font-size": 11, class: "t-dim" }, g).textContent = `${v / 1000}k`; }
+    for (const x of [0, 0.2, 0.4, 0.6, 0.8, 1]) svgEl("text", { x: lx(x), y: 308, "text-anchor": "middle", "font-size": 11, class: "t-dim" }, g).textContent = `${x * 100}%`;
+    svgEl("text", { x: 450, y: 332, "text-anchor": "middle", "font-size": 12 }, g).textContent = "exclusive share of the traffic";
+    svgEl("text", { transform: "translate(14 165) rotate(-90)", "text-anchor": "middle", "font-size": 12 }, g).textContent = "highest rate, ops/s (log)";
+    const win = svgEl("rect", { y: 34, height: 256, fill: "rgba(198,156,109,0.1)" }, sg);
+    const winT = svgEl("text", { y: 280, "font-size": 12, fill: "#c69c6d" }, sg); winT.textContent = "splitting wins here";
+    const path = svgEl("path", { fill: "none", stroke: "#58c4dd", "stroke-width": 2.4 }, sg);
+    path.setAttribute("d", pts.map(([x, y], i) => `${i ? "L" : "M"}${lx(x)},${ly(Math.min(y, 20000))}`).join(""));
+    for (const [x, y] of pts) { const c = svgEl("circle", { cx: lx(x), cy: ly(Math.min(y, 20000)), r: 4, fill: "#0f1420", stroke: "#58c4dd", "stroke-width": 2 }, sg); svgEl("title", {}, c).textContent = `${x * 100}% exclusive: ${fmt(y)} ops/s${y >= 16000 ? " (cap of the sweep)" : ""}`; }
+    svgEl("text", { x: lx(0.13), y: ly(14500), "font-size": 12, fill: "#58c4dd" }, sg).textContent = "elastic object: about 1,100 ÷ x";
+    const line = svgEl("line", { x1: 66, x2: 836, stroke: "#c69c6d", "stroke-width": 2.2 }, sg);
+    const lt = svgEl("text", { x: 832, "text-anchor": "end", "font-size": 12, fill: "#c69c6d" }, sg);
+    const inp = root.querySelector<HTMLInputElement>("[data-h]")!, handle = root.querySelector<SVGGElement>(".handle")!;
+    const $ = (s: string) => root.querySelector(`[data-o="${s}"]`)!;
+    /** Where the simulated elastic curve falls to `v`. */
+    const meet = (v: number) => {
+      for (let i = 1; i < pts.length; i++) if (pts[i]![1] <= v) { const [a, p] = pts[i - 1]!, [b, q] = pts[i]!; return a + ((Math.log(p) - Math.log(v)) / (Math.log(p) - Math.log(q))) * (b - a); }
+      return 1;
+    };
+    function draw() {
+      const h = Number(inp.value) / 100, v = mu / h, x = meet(v);
+      line.setAttribute("y1", String(ly(v))); line.setAttribute("y2", String(ly(v)));
+      lt.setAttribute("y", String(ly(v) - 8)); lt.textContent = "8 split objects: drag me";
+      win.setAttribute("x", String(lx(x))); win.setAttribute("width", String(Math.max(0, 836 - lx(x))));
+      winT.setAttribute("x", String(Math.min(lx(x) + 10, 725))); winT.setAttribute("opacity", x > 0.97 ? "0" : "1");
+      handle.setAttribute("transform", `translate(${lx(x)} ${ly(v)})`); handle.setAttribute("aria-valuenow", inp.value);
+      $("h").textContent = inp.value; $("sc").textContent = fmt(v); $("x").textContent = x >= 1 ? "never" : `${Math.round(x * 100)}%`;
+      const c = cr.reduce((a, b) => (Math.abs(b[0] - h) < Math.abs(a[0] - h) ? b : a));
+      $("near").textContent = Math.abs(c[0] - h) < 0.04 ? `the study found ${Math.round(c[2] * 100)}% at h = ${Math.round(c[0] * 100)}%` : "exclusive share of the traffic";
+    }
+    const set = (v: number) => { inp.value = String(clamp(Math.round(v), 13, 100)); draw(); };
+    inp.addEventListener("input", draw);
+    const svg = root.querySelector("svg")!;
+    let drag = false;
+    handle.addEventListener("pointerdown", (e) => { drag = true; handle.setPointerCapture(e.pointerId); e.preventDefault(); });
+    handle.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const b = svg.getBoundingClientRect(), y = ((e.clientY - b.top) / b.height) * 340;
+      const v = 10 ** (Math.log10(800) + ((290 - y) / 256) * (Math.log10(20000) - Math.log10(800)));
+      set((mu / v) * 100);
+    });
+    handle.addEventListener("pointerup", () => (drag = false));
+    handle.addEventListener("keydown", (e) => { const d = { ArrowUp: -2, ArrowRight: 2, ArrowDown: 2, ArrowLeft: -2 }[e.key]; if (d) { set(Number(inp.value) + d); e.preventDefault(); } });
+    draw();
+  });
+</script>
+<style>
+  .handle { cursor: ns-resize; touch-action: none; }
+  .handle:focus-visible { outline: none; }
+  .handle:focus-visible .hd { stroke: #fff; stroke-width: 3; }
+</style>

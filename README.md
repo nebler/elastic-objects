@@ -35,7 +35,7 @@ Research prototype. Nothing here is production-ready.
 - `adapters/rivet/`: the same core running on Rivet Actors
 - `blood/`: the ticket logic in Blood, compiled to WebAssembly
 - `site/`: the documentation site (Astro)
-- `experiments/`: the first prototype and simulation, and `experiments/limits/` (where the primitive stops working)
+- `experiments/`: the first prototype and simulation, and `experiments/limits/` (where the primitive stops working); also the round-two studies: `atlas/` (nine workloads against the simplest alternative), `tails/`, `adaptive/`, `ownership/` and `blood-failover/`
 - `research/`: prior art, landscape, implementation notes, positioning, and the agentic-coding angle
 - `REVIEW.md`: code review findings and their status
 - `AGENTS.md`, `llms.txt`: guidance for AI coding agents working in this repo

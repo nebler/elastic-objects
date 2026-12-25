@@ -1,0 +1,352 @@
+[
+ {
+  "pattern": "one region only",
+  "policy": "central",
+  "seed": 1,
+  "mean": 111.13856222382665,
+  "p50": 106.49170281970873,
+  "p99": 219.53450614440953,
+  "movesPer100": 0,
+  "messagesPerCall": 2.25375
+ },
+ {
+  "pattern": "one region only",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 153.58675073128197,
+  "p50": 146.01029482355807,
+  "p99": 281.0388137662085,
+  "movesPer100": 0,
+  "messagesPerCall": 2.068
+ },
+ {
+  "pattern": "one region only",
+  "policy": "first",
+  "seed": 1,
+  "mean": 8.497750917079772,
+  "p50": 5.515868594055064,
+  "p99": 141.98460978048388,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.29575
+ },
+ {
+  "pattern": "one region only",
+  "policy": "third",
+  "seed": 1,
+  "mean": 8.497750917079772,
+  "p50": 5.515868594055064,
+  "p99": 141.98460978048388,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.29575
+ },
+ {
+  "pattern": "one region only",
+  "policy": "always",
+  "seed": 1,
+  "mean": 8.497750917079772,
+  "p50": 5.515868594055064,
+  "p99": 141.98460978048388,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.29575
+ },
+ {
+  "pattern": "10% from elsewhere",
+  "policy": "central",
+  "seed": 1,
+  "mean": 111.64423503559573,
+  "p50": 107.55642196309054,
+  "p99": 220.2036018484505,
+  "movesPer100": 0,
+  "messagesPerCall": 2.255
+ },
+ {
+  "pattern": "10% from elsewhere",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 154.89002271835832,
+  "p50": 146.4443402250181,
+  "p99": 289.0121429832652,
+  "movesPer100": 0,
+  "messagesPerCall": 2.07525
+ },
+ {
+  "pattern": "10% from elsewhere",
+  "policy": "first",
+  "seed": 1,
+  "mean": 27.549305390138326,
+  "p50": 5.563002630951814,
+  "p99": 267.9321318824077,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.41975
+ },
+ {
+  "pattern": "10% from elsewhere",
+  "policy": "third",
+  "seed": 1,
+  "mean": 22.331864563475754,
+  "p50": 5.545319869648665,
+  "p99": 270.0236023713369,
+  "movesPer100": 2.6,
+  "messagesPerCall": 1.38125
+ },
+ {
+  "pattern": "10% from elsewhere",
+  "policy": "always",
+  "seed": 1,
+  "mean": 36.22691236642857,
+  "p50": 5.580848018056713,
+  "p99": 332.03984241210856,
+  "movesPer100": 16.375,
+  "messagesPerCall": 1.732
+ },
+ {
+  "pattern": "30% from elsewhere",
+  "policy": "central",
+  "seed": 1,
+  "mean": 111.61516300929141,
+  "p50": 108.30616202310193,
+  "p99": 219.02669237018563,
+  "movesPer100": 0,
+  "messagesPerCall": 2.2555
+ },
+ {
+  "pattern": "30% from elsewhere",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 155.4108647318852,
+  "p50": 148.93462853936944,
+  "p99": 343.35818505776115,
+  "movesPer100": 0,
+  "messagesPerCall": 2.079
+ },
+ {
+  "pattern": "30% from elsewhere",
+  "policy": "first",
+  "seed": 1,
+  "mean": 86.96646499847391,
+  "p50": 5.829327243962325,
+  "p99": 363.18666603660677,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.76625
+ },
+ {
+  "pattern": "30% from elsewhere",
+  "policy": "third",
+  "seed": 1,
+  "mean": 56.94766815479532,
+  "p50": 5.636849601287395,
+  "p99": 340.0781586447265,
+  "movesPer100": 3.275,
+  "messagesPerCall": 1.59025
+ },
+ {
+  "pattern": "30% from elsewhere",
+  "policy": "always",
+  "seed": 1,
+  "mean": 89.3279212279039,
+  "p50": 5.840469792718068,
+  "p99": 394.75145895790774,
+  "movesPer100": 41.725,
+  "messagesPerCall": 2.53475
+ },
+ {
+  "pattern": "home moves every 20 calls",
+  "policy": "central",
+  "seed": 1,
+  "mean": 110.94203651305246,
+  "p50": 106.36018262908328,
+  "p99": 219.30621002591215,
+  "movesPer100": 0,
+  "messagesPerCall": 2.25325
+ },
+ {
+  "pattern": "home moves every 20 calls",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 143.92995311714603,
+  "p50": 137.94167917454615,
+  "p99": 277.5828967298148,
+  "movesPer100": 0,
+  "messagesPerCall": 2.089
+ },
+ {
+  "pattern": "home moves every 20 calls",
+  "policy": "first",
+  "seed": 1,
+  "mean": 97.31781390535569,
+  "p50": 98.11614701081999,
+  "p99": 366.06599715619814,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.842
+ },
+ {
+  "pattern": "home moves every 20 calls",
+  "policy": "third",
+  "seed": 1,
+  "mean": 22.158393797970852,
+  "p50": 5.543276138487272,
+  "p99": 330.177125546732,
+  "movesPer100": 5,
+  "messagesPerCall": 1.42925
+ },
+ {
+  "pattern": "home moves every 20 calls",
+  "policy": "always",
+  "seed": 1,
+  "mean": 13.28224835621781,
+  "p50": 5.522718924446963,
+  "p99": 196.45445274445228,
+  "movesPer100": 5,
+  "messagesPerCall": 1.37375
+ },
+ {
+  "pattern": "home moves every 5 calls",
+  "policy": "central",
+  "seed": 1,
+  "mean": 111.03062228699733,
+  "p50": 106.75092433358077,
+  "p99": 220.1237248207908,
+  "movesPer100": 0,
+  "messagesPerCall": 2.254
+ },
+ {
+  "pattern": "home moves every 5 calls",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 154.5176256971792,
+  "p50": 148.9782091547968,
+  "p99": 367.69605973525904,
+  "movesPer100": 0,
+  "messagesPerCall": 2.0855
+ },
+ {
+  "pattern": "home moves every 5 calls",
+  "policy": "first",
+  "seed": 1,
+  "mean": 149.1239854169893,
+  "p50": 155.34468387486413,
+  "p99": 364.45335343433544,
+  "movesPer100": 2.5,
+  "messagesPerCall": 2.11375
+ },
+ {
+  "pattern": "home moves every 5 calls",
+  "policy": "third",
+  "seed": 1,
+  "mean": 103.66577021315231,
+  "p50": 107.33936528966296,
+  "p99": 374.27523857727647,
+  "movesPer100": 20,
+  "messagesPerCall": 2.22
+ },
+ {
+  "pattern": "home moves every 5 calls",
+  "policy": "always",
+  "seed": 1,
+  "mean": 41.54551873231478,
+  "p50": 5.600154432235286,
+  "p99": 358.07086954207625,
+  "movesPer100": 20,
+  "messagesPerCall": 1.8395
+ },
+ {
+  "pattern": "two regions in turn",
+  "policy": "central",
+  "seed": 1,
+  "mean": 111.0164569248166,
+  "p50": 106.80899773945566,
+  "p99": 220.73202911834233,
+  "movesPer100": 0,
+  "messagesPerCall": 2.2565
+ },
+ {
+  "pattern": "two regions in turn",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 143.95511349055255,
+  "p50": 137.5465423448477,
+  "p99": 276.0696668023011,
+  "movesPer100": 0,
+  "messagesPerCall": 2.09275
+ },
+ {
+  "pattern": "two regions in turn",
+  "policy": "first",
+  "seed": 1,
+  "mean": 97.0943958550821,
+  "p50": 98.49513238784857,
+  "p99": 367.48982510867063,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.842
+ },
+ {
+  "pattern": "two regions in turn",
+  "policy": "third",
+  "seed": 1,
+  "mean": 97.0943958550821,
+  "p50": 98.49513238784857,
+  "p99": 367.48982510867063,
+  "movesPer100": 2.5,
+  "messagesPerCall": 1.842
+ },
+ {
+  "pattern": "two regions in turn",
+  "policy": "always",
+  "seed": 1,
+  "mean": 193.50487002645218,
+  "p50": 167.13222920324188,
+  "p99": 389.4369693045737,
+  "movesPer100": 100,
+  "messagesPerCall": 4.32525
+ },
+ {
+  "pattern": "any region (names, no locality)",
+  "policy": "central",
+  "seed": 1,
+  "mean": 110.52493758056274,
+  "p50": 106.24968339147745,
+  "p99": 218.50918120401911,
+  "movesPer100": 0,
+  "messagesPerCall": 2.257
+ },
+ {
+  "pattern": "any region (names, no locality)",
+  "policy": "hashed",
+  "seed": 1,
+  "mean": 156.34052125398603,
+  "p50": 164.36410891683772,
+  "p99": 360.884354471229,
+  "movesPer100": 0,
+  "messagesPerCall": 2.08925
+ },
+ {
+  "pattern": "any region (names, no locality)",
+  "policy": "first",
+  "seed": 1,
+  "mean": 154.0913721913407,
+  "p50": 158.37467847543303,
+  "p99": 362.409613709664,
+  "movesPer100": 2.5,
+  "messagesPerCall": 2.152
+ },
+ {
+  "pattern": "any region (names, no locality)",
+  "policy": "third",
+  "seed": 1,
+  "mean": 152.91300036667573,
+  "p50": 157.01051402278244,
+  "p99": 362.33398574008606,
+  "movesPer100": 4.75,
+  "messagesPerCall": 2.198
+ },
+ {
+  "pattern": "any region (names, no locality)",
+  "policy": "always",
+  "seed": 1,
+  "mean": 179.42426658786434,
+  "p50": 180.21049513330217,
+  "p99": 552.1765674236813,
+  "movesPer100": 81.325,
+  "messagesPerCall": 3.8125
+ }
+]

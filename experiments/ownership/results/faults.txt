@@ -1,0 +1,40 @@
+One line per 20 seeds: options, then sums. `bad` lists failing seeds.
+{"n":20,"from":2001,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true} {"runs":20,"bad":[],"crashes":206,"dups":1375,"moves":1780,"expired":2453,"midChecks":393,"calls":11401,"unanswered":3972}
+{"n":20,"from":2021,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true} {"runs":20,"bad":[],"crashes":213,"dups":1374,"moves":1879,"expired":2642,"midChecks":409,"calls":11653,"unanswered":3827}
+{"n":20,"from":2041,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true} {"runs":20,"bad":[],"crashes":240,"dups":1282,"moves":1744,"expired":2390,"midChecks":379,"calls":11490,"unanswered":4095}
+{"n":20,"from":2061,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true} {"runs":20,"bad":[],"crashes":253,"dups":1323,"moves":1693,"expired":2552,"midChecks":402,"calls":11468,"unanswered":4475}
+{"n":20,"from":2081,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true} {"runs":20,"bad":[],"crashes":235,"dups":1380,"moves":1893,"expired":2629,"midChecks":391,"calls":11531,"unanswered":3688}
+seed 3014: [
+  'at the end: {"kind":"failed","code":"busy","ran":"no"}',
+  '43 seats could not be sold at the end'
+]
+{"n":20,"from":3001,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true,"retire":true,"copiesPerRegion":2} {"runs":20,"bad":[3014],"crashes":262,"dups":1668,"moves":2776,"expired":2685,"midChecks":407,"calls":11561,"unanswered":3525}
+seed 3024: [
+  'at 28710 1 buyers have no answer: h296,cancel since 25625',
+  'at the end: {"kind":"failed","code":"busy","ran":"no"}',
+  '155 seats could not be sold at the end'
+]
+seed 3037: [
+  'at the end: {"kind":"failed","code":"busy","ran":"no"}',
+  '74 seats could not be sold at the end'
+]
+{"n":20,"from":3021,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true,"retire":true,"copiesPerRegion":2} {"runs":20,"bad":[3024,3037],"crashes":229,"dups":1627,"moves":2716,"expired":2571,"midChecks":433,"calls":11489,"unanswered":3335}
+seed 3050: [
+  'at 28700 1 buyers have no answer: h289,pay since 26882',
+  'at the end: {"kind":"failed","code":"busy","ran":"no"}',
+  '140 seats could not be sold at the end'
+]
+{"n":20,"from":3041,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true,"retire":true,"copiesPerRegion":2} {"runs":20,"bad":[3050],"crashes":249,"dups":1583,"moves":2698,"expired":2536,"midChecks":389,"calls":11666,"unanswered":3769}
+{"n":20,"from":4001,"dup":0.2,"lateMs":5000,"pullEveryMs":25,"spans":true,"skewMs":150} {"runs":20,"bad":[],"crashes":0,"dups":8077,"moves":5931,"expired":3510,"midChecks":397,"calls":11544,"unanswered":1}
+{"n":20,"from":4021,"dup":0.2,"lateMs":5000,"pullEveryMs":25,"spans":true,"skewMs":150} {"runs":20,"bad":[],"crashes":0,"dups":8058,"moves":5779,"expired":3651,"midChecks":379,"calls":11882,"unanswered":0}
+{"n":20,"from":4041,"dup":0.2,"lateMs":5000,"pullEveryMs":25,"spans":true,"skewMs":150} {"runs":20,"bad":[],"crashes":0,"dups":8060,"moves":5842,"expired":3718,"midChecks":434,"calls":11817,"unanswered":0}
+{"n":20,"from":4061,"dup":0.2,"lateMs":5000,"pullEveryMs":25,"spans":true,"skewMs":150} {"runs":20,"bad":[],"crashes":0,"dups":8046,"moves":5827,"expired":3567,"midChecks":412,"calls":11670,"unanswered":0}
+{"n":20,"from":4081,"dup":0.2,"lateMs":5000,"pullEveryMs":25,"spans":true,"skewMs":150} {"runs":20,"bad":[],"crashes":0,"dups":7836,"moves":5658,"expired":3766,"midChecks":402,"calls":11860,"unanswered":1}
+{"n":20,"from":5001,"loss":0.2,"spans":true} {"runs":20,"bad":[],"crashes":0,"dups":0,"moves":2098,"expired":2730,"midChecks":379,"calls":11412,"unanswered":2915}
+{"n":20,"from":5021,"loss":0.2,"spans":true} {"runs":20,"bad":[],"crashes":0,"dups":0,"moves":2194,"expired":2751,"midChecks":435,"calls":11418,"unanswered":2914}
+{"n":20,"from":5041,"loss":0.2,"spans":true} {"runs":20,"bad":[],"crashes":0,"dups":0,"moves":2134,"expired":2845,"midChecks":408,"calls":11516,"unanswered":3024}
+
+The four failures above (3014, 3024, 3037, 3050) were a fault of the harness: its stand-in for the runtime hook waited for ever on a leader that had crashed. The same 60 seeds again, after that was fixed:
+{"n":20,"from":3001,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true,"retire":true,"copiesPerRegion":2} {"runs":20,"bad":[],"crashes":248,"dups":1667,"moves":2776,"expired":2662,"midChecks":406,"calls":11506,"unanswered":3432}
+{"n":20,"from":3021,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true,"retire":true,"copiesPerRegion":2} {"runs":20,"bad":[],"crashes":239,"dups":1606,"moves":2682,"expired":2607,"midChecks":421,"calls":11585,"unanswered":3265}
+{"n":20,"from":3041,"loss":0.05,"dup":0.05,"crashEveryMs":700,"cut":true,"moveLeader":true,"skewMs":150,"spans":true,"retire":true,"copiesPerRegion":2} {"runs":20,"bad":[],"crashes":237,"dups":1591,"moves":2690,"expired":2542,"midChecks":379,"calls":11671,"unanswered":3612}

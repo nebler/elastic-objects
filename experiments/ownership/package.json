@@ -1,0 +1,18 @@
+{
+  "name": "@elastic-objects/ownership",
+  "private": true,
+  "type": "module",
+  "description": "Partitioned ownership of things that are not interchangeable (seats), on the runtime's simulator.",
+  "scripts": {
+    "test": "vitest run --maxWorkers=2",
+    "bench": "tsx src/bench.ts",
+    "rows": "tsx src/rows.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

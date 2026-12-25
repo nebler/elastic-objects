@@ -1,0 +1,18 @@
+{
+  "name": "@elastic-objects/allowance-bench",
+  "private": true,
+  "type": "module",
+  "description": "Does an elastic quantity beat simpler ways to share a spending budget across regions? Imports ../../runtime/src.",
+  "scripts": {
+    "fetch": "sh fetch.sh",
+    "bench": "tsx src/run.ts",
+    "charts": "../simulation/.venv/bin/python plots.py",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  // Local only: `wrangler dev`, started by worker/measure.ts. Never deployed.
+  "name": "allowance-bench",
+  "main": "./index.ts",
+  "compatibility_date": "2026-07-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "ELASTIC", "class_name": "ElasticDO" },
+      { "name": "CENTRAL", "class_name": "CentralDO" },
+      { "name": "LEASED", "class_name": "LeasedDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ElasticDO", "CentralDO", "LeasedDO"] }]
+}

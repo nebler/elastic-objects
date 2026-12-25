@@ -49,3 +49,21 @@
 {"study": "revival-objects-actors", "claim": "Geo-replicated actors in Orleans were removed in 2020; the request to bring multi-cluster support back is still open.", "basis": "reported"}
 {"study": "revival-mobility", "claim": "In Orca most programs came within 1% of the speedup from hand placement when the runtime chose between one copy and copies everywhere.", "basis": "reported"}
 {"study": "revival-mobility", "claim": "In one 2026 test all ten restores of an agent sandbox committed twice, because the model wrote a new request id each time.", "basis": "reported"}
+{"study": "atlas-controls", "claim": "With a moving writer plus read copies added as a rival, the atlas's 3 wins, 11 ties and 13 losses become 1 win, 10 ties and 16 losses.", "basis": "simulated"}
+{"study": "atlas-controls", "claim": "Auction bids at 300 calls/s: 5.7 ms median and 301 ms at the slowest 1% for the elastic object, 5.6 and 304 ms for a moving writer with read copies.", "basis": "simulated"}
+{"study": "atlas-controls", "claim": "Item drop at 3,000 calls/s: the elastic object refuses nothing, a moving writer with read copies refuses 27%, because 1,800 writes/s exceed the assumed 1,000 calls/s of one object.", "basis": "simulated"}
+{"study": "atlas-controls", "claim": "Votes and heartbeats at 300 calls/s take 6 ms on average at the elastic object and 70 ms at a moving writer; a plain regional roll-up does as well as the elastic object.", "basis": "simulated"}
+{"study": "agent-guardrail", "claim": "Of 16 objects per arm written by Claude Sonnet 5.6, none broke a rule in the hidden check: plain store 16 passed, runtime 14, runtime with explore 14; the four misses were a latency limit.", "basis": "simulated"}
+{"study": "agent-guardrail", "claim": "Median tool calls per object: 3 on a plain store, 13 with the runtime, 14 with the runtime and explore. Median lines of code: 146, 44 and 38.", "basis": "measured"}
+{"study": "conflict-table", "claim": "Of 121 methods in 35 objects, 102 hand labels agree with the derived class, 14 are stricter than needed and 5 are too weak, of which one is a real mistake.", "basis": "simulated"}
+{"study": "conflict-table", "claim": "The settle method of the budget benchmark's object recorded a false overrun in 118 of 300 runs built to provoke it.", "basis": "simulated"}
+{"study": "agent-forks", "claim": "Per 100 forks of an agent with random keys: 184 tasks done twice and 2,521 cents used twice; with the fork convention, none of either.", "basis": "simulated"}
+{"study": "agent-forks", "claim": "A pass held by the object costs 145 ms per model call at the median, against 6 ms without it.", "basis": "simulated"}
+{"study": "see-more", "claim": "Faults aimed right after a write or right before an answer needed 397 runs to kill 54 of 60 mutants; random needed 509 runs for the same 54.", "basis": "simulated"}
+{"study": "see-more", "claim": "7 of 8 deliberately bad edits to cost, speed, state growth and error codes went unnoticed by the stress harness.", "basis": "simulated"}
+{"study": "trace-check", "claim": "A TypeScript port of the Blood failover model has the same state, edge and step counts as Blood in all 8 complete worlds.", "basis": "checked"}
+{"study": "trace-check", "claim": "Of 58 generated code changes, tests made from the model caught 28 and the random harness 23; none of the 13 destroy and reset actions of the model appeared in 200 recorded runs.", "basis": "simulated"}
+{"study": "revival-audit", "claim": "184 of 185 quotes in 89 audited entries were found word for word in the source.", "basis": "measured"}
+{"study": "revival-audit", "claim": "In one independent study, 42.3% of the specifications that a verifier accepted passed three checks of meaning.", "basis": "reported"}
+{"study": "relatives", "claim": "Lucy reports that 1% of decrements halves the throughput gained by splitting a bounded amount.", "basis": "reported"}
+{"study": "revival-industries", "claim": "EBS ran one currency order book in London, New York and Tokyo and moved to one location per product in 2022.", "basis": "reported"}

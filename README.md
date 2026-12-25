@@ -35,10 +35,10 @@ Research prototype. Nothing here is production-ready.
 - `adapters/rivet/`: the same core running on Rivet Actors
 - `blood/`: the ticket logic in Blood, compiled to WebAssembly
 - `site/`: the documentation site (Astro)
-- `experiments/`: the first prototype and simulation, and `experiments/limits/` (where the primitive stops working); also the round-two studies: `atlas/` (nine workloads against the simplest alternative), `tails/`, `adaptive/`, `ownership/` and `blood-failover/`
+- `experiments/`: the first prototype and simulation, and `experiments/limits/` (where the primitive stops working); also the round-two studies: `atlas/` (nine workloads against the simplest alternative), `tails/`, `adaptive/`, `ownership/` and `blood-failover/`; and the round-four studies: `atlas-controls/` (the same workloads against a moving writer with read copies), `agent-guardrail/`, `conflict-table/`, `agent-forks/`, `see-more/` and `trace-check/`
 - `research/`: prior art, landscape, implementation notes, positioning, and the agentic-coding angle
 - `REVIEW.md`: code review findings and their status
 - `AGENTS.md`, `llms.txt`: guidance for AI coding agents working in this repo
 - `reviews/`: independent reviews of the API and primitive, and of platform readiness
-- `research/revival/`: ten surveys of earlier distributed-systems ideas that failed or were never adopted, and whether code-writing agents change that; `research/db/research.sqlite` holds every study and prior-art entry in a form you can query
+- `research/revival/`: twelve surveys of earlier distributed-systems ideas that failed or were never adopted, and whether code-writing agents change that, with an audit of the first ten (`audit.md`); `research/relatives.md` reads the nearest relatives in full; `research/db/research.sqlite` holds every study and prior-art entry in a form you can query
 - `PLAN.md`: the prioritised plan for what to do next, with the evidence in `plan/`

@@ -8,7 +8,10 @@ Paths are relative to the repository root. If you are going to change code, read
 
 - [README.md](README.md): what the project is, status and layout
 - [AGENTS.md](AGENTS.md): commands, invariants, how to choose a method's class, common mistakes
-- [SYNTHESIS.md](SYNTHESIS.md): the main findings, with numbers and limits
+- [SYNTHESIS.md](SYNTHESIS.md): the main findings of the first build, with numbers and limits
+- [PLAN.md](PLAN.md): where the project stands after four rounds of studies, and what to do next; the evidence is in `plan/`
+- [research/relatives.md](research/relatives.md): the nearest earlier systems and why they are not in use
+- [research/db/README.md](research/db/README.md): every study, finding and prior-art entry as a SQLite database
 - [runtime/README.md](runtime/README.md): quick start, the API, operations, the design, tests and known gaps
 - [runtime/CONTRACT.md](runtime/CONTRACT.md): what is promised, with a test for each sentence
 - [runtime/examples/quick-start/](runtime/examples/quick-start/): the smallest complete object, its test and its Worker

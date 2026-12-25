@@ -1,0 +1,17 @@
+{
+  "name": "@elastic-objects/tails",
+  "private": true,
+  "type": "module",
+  "description": "Where the slow requests of an elastic quantity come from, and what closes the gap. Uses the harness of ../allowance-bench and a patched copy of ../../runtime/src.",
+  "scripts": {
+    "setup": "sh setup.sh",
+    "bench": "tsx src/run.ts",
+    "base": "tsx --tsconfig tsconfig.base.json src/run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3"
+  }
+}

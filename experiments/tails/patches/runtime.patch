@@ -1,0 +1,1131 @@
+diff --git a/runtime/CHANGELOG.md b/runtime/CHANGELOG.md
+index eec7737..4858729 100644
+--- a/runtime/CHANGELOG.md
++++ b/runtime/CHANGELOG.md
+@@ -14,7 +14,9 @@ A new API. State is made of typed fields, and escrow is a kind of field instead
+ - `fresh` is now `sees: "acknowledged"`. The method class `escrow` and `config.cpuMs.escrow` are gone: such methods are merges.
+ - `escrow.minChunk` counts typical takes of a quantity, not units.
+ - `stats()` and `audit()` report each quantity (`pools`), and `stats().client` counts calls per method.
+-- **Breaking, for hosts:** messages (protocol 3) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
++- Quantities, after `experiments/tails`: a call that finds too few units on its copy goes to the leader at once, while the share is refilled beside it (`escrow.maxAway`). Shares are sized by the last 20 s of demand (`memoryMs`, `burstTrips`). When less than 0.3 s of demand is left, the leader calls the shares in and sells alone (`lastUnitsMs`). Copies tell the leader about refunds with every borrow and every call they send on.
++- Fixed: the leader could answer "none left" while copies still held units, if another caller took what one round of recalls had brought.
++- **Breaking, for hosts:** messages (protocol 4) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
+ 
+ Fixes from the assurance round (`plan/assurance.md`). Except for the last three, the stress harness found them by itself.
+ 
+diff --git a/runtime/CONTRACT.md b/runtime/CONTRACT.md
+index 500ba98..713b872 100644
+--- a/runtime/CONTRACT.md
++++ b/runtime/CONTRACT.md
+@@ -12,7 +12,7 @@ What an elastic object promises to its author and its callers. Anything not writ
+ 
+ **Exclusive.** Runs on the leader, one at a time. All exclusive calls take effect in one order that respects real time, also while the leader moves [order]. `exclusive({ key: "taskId" }, ...)` promises that order only between calls with the same key [same key]; today one leader orders them all, but do not rely on it. The key must be a string argument [key]. It sees every earlier exclusive write [order], and merges late [late]. With `sees: "acknowledged"` it sees every write acknowledged before the call began, and does not run if a copy cannot be reached [late]; other copies go on accepting writes meanwhile, and the method may see some of those or none [concurrent]. While the leader cannot be reached the call fails within its deadline [deadline].
+ 
+-**Quantity.** Units taken never exceed units put, and no serial is given out twice, not even after a put [units]. `take(n)` returns `n` units or null [whole]. Null means that the leader asked everybody who holds units and could not collect `n` [whole]. If somebody who may hold units does not answer, the call fails with `ran: "no"` instead [silent]. Null can be early in three cases: units are on their way to a copy at that moment [under way], a merge elsewhere put them back and the leader has not heard yet [put], or the copy was told "none" less than `escrow.exhaustedBackoffMs` (100 ms) ago [backoff]. Units put by a merge can be taken on the same copy at once [put]; if that copy cannot tell the leader about them, the call fails with `ran: "no"` instead of saying null [refund]. Several quantities in one method move together or not at all [together]. A copy that is cut off keeps its units until it returns; with `escrow.leaseMs` it stops selling and "none left" can be said without it, but its units are not issued again unless it returns [lease].
++**Quantity.** Units taken never exceed units put, and no serial is given out twice, not even after a put [units]. `take(n)` returns `n` units or null [whole]. Null means that the leader asked everybody who holds units and could not collect `n` [whole]. If somebody who may hold units does not answer, the call fails with `ran: "no"` instead [silent]. Units that are on their way to a copy count as held: the leader asks for them again, and refuses the call if they do not arrive in time [under way]. Null can be early in two cases: a merge elsewhere put them back and the leader has not heard yet [put], or the copy was told "none" less than `escrow.exhaustedBackoffMs` (100 ms) ago [backoff]. Units put by a merge can be taken on the same copy at once [put]; if that copy cannot tell the leader about them, the call fails with `ran: "no"` instead of saying null [refund]. Several quantities in one method move together or not at all [together]. A copy that is cut off keeps its units until it returns; with `escrow.leaseMs` it stops selling and "none left" can be said without it, but its units are not issued again unless it returns [lease].
+ 
+ **Idempotency keys.** Calls with the same key run at most once and get the same answer, whichever copy or leader they reach, across restarts and leader moves [once], also if the network delivers one message twice [twice]. The router itself repeats a call that has a key when the answer was lost, and never repeats an unkeyed write [router]. With `first: true` the nearest copy runs a merge at once; without it the leader runs it, and asks every copy about the key first [first]. If one does not answer, the result is `ran: "unknown"` and this attempt does not run [guess]. A key covers the method and the arguments: once the leader has heard of it, the same key with others is refused [args]. A key is kept for at least twice `opTimeoutMs`, which is longer than the router repeats a call; if there is no room for that, new keyed calls are refused as `overloaded` [room]. That is `ran: "no"`, except for a merge without `first: true`, which a copy may have run before; everything else goes on [full]. After that it is forgotten when `keys.ttlMs` is over or when there are more than `keys.max` [forget], and when the object is destroyed [life]. A retry after that runs again. The router never repeats a call into a new life of the object [one life].
+ 
+@@ -36,7 +36,7 @@ No transaction across objects. No session guarantee: read your own writes only o
+ | repeat | round6.sim.test.ts | is not told 'did not run' either: that leader has not looked the key up |
+ | restarted | contract.sim.test.ts | a copy that has just restarted forwards a merge until it has heard from the leader |
+ | same key | contract.sim.test.ts | exclusive calls with one key are ordered, also from different regions |
+-| under way | contract.sim.test.ts | 'none left' can be early while units are on their way to a copy |
++| under way | contract.sim.test.ts | 'none left' is not said while units are on their way to a copy |
+ | retryable | contract.sim.test.ts | retryable is true only if the same call can be repeated without harm, whichever message is lost |
+ | unseen | contract.sim.test.ts | if the leader is silent, a copy that it had just started may be missing from the list of destroy |
+ | reset | contract.sim.test.ts | reset ends the old object like destroy, and starts a new one |
+diff --git a/runtime/README.md b/runtime/README.md
+index be29aae..cbe1317 100644
+--- a/runtime/README.md
++++ b/runtime/README.md
+@@ -439,7 +439,7 @@ An ordinary `buy` would be exclusive: every buyer in Asia pays 150 ms to us-east
+ 1. The ranges are disjoint, so no number is sold twice.
+ 2. A number leaves the pool once (granted, or returned and granted again), so sales can never exceed what was minted.
+ 
+-Near sell-out a copy can answer `sold_out` while another region still holds a few tickets. The leader asks every holder for everything it has before it says "exhausted". The answer can still be early by a few tickets that are on their way to a copy. A copy that was told "exhausted" also repeats that for 100 ms (`escrow.exhaustedBackoffMs`), even if tickets were added meanwhile. It is never late. If a copy that may hold tickets does not answer, or a copy cannot reach the leader, nobody guesses: the op is refused with `unreachable`, `ran: "no"`. So while a region is cut off with unsold tickets, the others see refusals and not "sold out" at the end.
++Near sell-out a copy can answer `sold_out` while another region still holds a few tickets. The leader asks every holder for everything it has before it says "exhausted". Tickets on their way to a copy count as held: it asks again until they are there. When little is left in the whole object, it calls all shares in and sells alone, and copies send calls on (`escrow.lastUnitsMs`). A copy that was told "exhausted" also repeats that for 100 ms (`escrow.exhaustedBackoffMs`), even if tickets were added meanwhile. It is never late. If a copy that may hold tickets does not answer, or a copy cannot reach the leader, nobody guesses: the op is refused with `unreachable`, `ran: "no"`. So while a region is cut off with unsold tickets, the others see refusals and not "sold out" at the end.
+ 
+ **A copy that never comes back.** By default those refusals last for ever. With `config.escrow.leaseMs` (off by default, at least twice `idleGossipMs`), a copy sells only within that time of its last contact with the leader. After 1.1 times that time without contact, the leader calls the copy's tickets unsellable, and "sold out" can be said again. `stats().leader.lapsed` counts them.
+ 
+diff --git a/runtime/mutants/curated.mjs b/runtime/mutants/curated.mjs
+index e1fe892..f648b13 100644
+--- a/runtime/mutants/curated.mjs
++++ b/runtime/mutants/curated.mjs
+@@ -163,7 +163,7 @@ export const curated = [
+   m("key-ignored-after-borrow", 5, C, "a key answered while a call waits for units is not seen",
+     "const done = this.retired ? this.forward(req) : this.instead(req);", "const done = this.retired ? this.forward(req) : null;"),
+   m("leader-key-ignored-after-gather", 5, L, "a key that arrives while the leader collects units is not seen",
+-    "if (rec) return this.replay(rec, req);\n      if (this.pool(pool).count >= need) continue;", "if (this.pool(pool).count >= need) continue;"),
++    "        if (rec) return this.replay(rec, req);\n        // Another", "        // Another"),
+   m("two-runs-of-one-key", 5, L, "two calls with one key at the leader at once both run",
+     "if (under) return under.then(", "if (under && false) return under!.then("),
+   m("key-in-two-lives", 5, R, "the router repeats a call into the next life of the object",
+@@ -299,7 +299,23 @@ export const curated = [
+   m("copy-false-sold-out", 0, C, "a copy says `none left` although the leader could not ask everybody",
+     "if (d.incomplete) return {", "if (d.incomplete) d.exhaustedUntil = clock.now() + 1;\n      if (false) return {"),
+   m("sold-out-for-ever", 0, C, "a copy that was once told `none left` never asks again",
+-    "else d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;", "else d.exhaustedUntil = Infinity;"),
++    "else if (d.put <= (put[p] ?? 0)) d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;", "else d.exhaustedUntil = Infinity;"),
++  m("puts-of-the-finished", 1, L, "a late message of a finished copy issues its units again",
++    "if (m && this.knows(m.from)) this.notePut", "if (m) this.notePut"),
++  m("sent-on-without-puts", 0, C, "a call that is sent on does not say what was put here: the leader may say `none left` of it",
++    "puts ? { ...req, puts } : req", "req"),
++  m("none-despite-put", 0, C, "a copy repeats `none left` although units were put here since",
++    "if (d.put > (puts?.put[pool] ?? 0)) continue; // put here since: the leader did not know", ""),
++  m("exhausted-despite-put", 0, C, "a borrow that left before a put makes the copy say `none left` after it",
++    "else if (d.put <= (put[p] ?? 0)) d.exhaustedUntil", "else d.exhaustedUntil"),
++  m("none-for-smaller", 0, C, "a copy that was told there are not 5 units says that there is not 1",
++    " && need >= d.noneFrom", ""),
++  m("sells-alone-for-ever", 0, L, "copies never get units again after little was left once",
++    "p.scarce = supply < (was ? 2 : 1) * line;", "p.scarce = was || supply < line;"),
++  m("none-while-others-hold", 0, L, "the leader says 'none left' when another caller took what one round of recalls brought",
++    "} while (!silent.length && this.pool(pool).count < need && this.holders(pool, null).length);", "} while (false);"),
++  m("exhausted-while-others-hold", 0, L, "a copy hears 'exhausted' although other copies hold units",
++    "left === 0 && !this.holders(pool, m.from).length", "left === 0"),
+   m("sells-after-lease", 0, C, "a copy whose lease is over goes on selling",
+     "return leaseMs === 0 || this.deps.clock.now() - this.syncedAt < leaseMs;", "return true;", { past: "round 1, 6" }),
+   m("destroy-forgets-copies", 0, L, "a destroyed leader does not stop its copies",
+diff --git a/runtime/mutants/known.mjs b/runtime/mutants/known.mjs
+index 1314ebc..5fdd482 100644
+--- a/runtime/mutants/known.mjs
++++ b/runtime/mutants/known.mjs
+@@ -6,6 +6,7 @@
+  */
+ export const survivors = {
+   "old-grant-repeated": "second line: a copy asks for grant n + 1 only when grant n is on its disk, so nobody waits for the answer to an older request",
++  "release-forgets-earlier": "second line: units that a reply leaves out still count as held, so the leader asks again until gossip has brought them (`gather`)",
+   "handoff-ignores-reset": "second line: finishHandoff looks again before it sends `activate`, and retires the successor",
+   "successor-not-retired": "second line: the directory asks the sealed leader once more, which passes it on, and the successor's first message to the directory is rejected",
+   "leader-key-ignored-after-gather": "second line: every copy that was asked about the key has promised not to run it, so no other answer can arrive",
+@@ -18,5 +19,6 @@ export const survivors = {
+   "lost-grant-waits": "gap: needs a borrow that fails three times and a copy that then stays without buyers. Test: round6, \"is fetched again even if nobody buys there\"",
+   "late-repeat": "gap: needs a lost answer, a slow lookup and a forgotten key in one call. Test: round6, \"leave within opTimeoutMs\"",
+   "outdated-read": "gap: needs a read that waits at the moment its copy hears of an upgraded leader. Test: round6, \"does not serve a read whose state is older than it says\"",
++  "exhausted-despite-put": "gap: needs a borrow whose answer comes after a put here and the gossip about it. Without the fix, seeds 410 and 761 failed. Test: round7, \"because of a borrow that left before\"",
+   "init-answer-needed": "gap: needs a lost answer to the first `init` and a leader that moves faster than the directory asks. Test: round6, \"does not wait for the answer of a leader that has published itself\"",
+ };
+diff --git a/runtime/src/core/copy.ts b/runtime/src/core/copy.ts
+index 7da9505..add9d9f 100644
+--- a/runtime/src/core/copy.ts
++++ b/runtime/src/core/copy.ts
+@@ -6,7 +6,10 @@
+  *  - Merges are joined locally and buffered; every `gossipMs` the buffer is
+  *    sent to the leader, which answers with everyone else's deltas.
+  *  - A `take` spends the copy's own share of that quantity. When the share runs
+- *    low the copy borrows more from the leader, ahead of time if it can.
++ *    low the copy borrows more from the leader, ahead of time if it can. A call
++ *    that finds too little does not wait for that: the leader runs it.
++ *  - When little is left of a quantity, the leader calls the shares back and
++ *    copies send every take on.
+  *  - A `put` is counted here and gets its serials at the leader, so the units
+  *    can be taken (anywhere) once the next gossip has arrived there.
+  *  - Exclusive ops are forwarded to the leader (routers normally send them
+@@ -24,8 +27,8 @@ import { failure, failureOf } from "./errors.js";
+ import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize } from "./escrow.js";
+ import type { KeyEntry, KeyRecord } from "./keys.js";
+ import type { Loan, TokenReturn } from "./leader.js";
+-import { RateMeter } from "./events.js";
+-import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone } from "./node.js";
++import { Pace, RateMeter } from "./events.js";
++import { type Deps, type OpRequest, type Outcome, type PutNote, type Reply, type Topology, clone } from "./node.js";
+ import { Replica, isShort } from "./replica.js";
+ import type { Sig } from "./schema.js";
+ 
+@@ -47,6 +50,8 @@ export interface GossipReply {
+   keysFull?: boolean;
+   /** The leader no longer lists this copy: stop. */
+   retire?: boolean;
++  /** Quantities of which so little is left that only the leader sells them. */
++  scarce?: string[];
+ }
+ 
+ /** What the leader learns from a `report`: enough to place every token and see every sale. */
+@@ -67,6 +72,8 @@ export interface CopyReport {
+ 
+ /** Most units a copy accepts in one `put`: it does not know how many the object has. */
+ const MAX_PUT = 1e12;
++/** How long a borrow takes, until one has been measured. */
++const FIRST_TRIP_MS = 300;
+ /** Borrows for one op before the leader runs it instead. */
+ const MAX_BORROWS = 3;
+ 
+@@ -79,6 +86,11 @@ interface Desk {
+   issued: number;
+   /** The leader said that nobody else has any: do not ask again until then. */
+   exhaustedUntil: number;
++  /** ... for takes of at least so many units. */
++  noneFrom: number;
++  /** The leader has called the shares back: send every take on. */
++  scarce: boolean;
++  pace: Pace;
+   /** The last borrow got no answer, or the leader could not reach everyone who holds tokens. */
+   incomplete: string;
+   /** The leader could not cover the largest waiting order; it may once it has our share too. */
+@@ -139,6 +151,10 @@ export class Copy extends Replica {
+   private nextBorrow: Round | null = null;
+   /** Units wanted per second, by quantity. */
+   private escrowRate = new RateMeter();
++  /** How long a borrow takes, smoothed. 0: not known yet. */
++  private trip = 0;
++  /** Calls sent on to the leader because units were missing here. */
++  private away = 0;
+   private lastTick = 0;
+   private servedSinceGossip = 0;
+   /**
+@@ -246,7 +262,7 @@ export class Copy extends Replica {
+     switch (method) {
+       case "init": return this.init(args, meta);
+       case "op": return this.op(args);
+-      case "release": return this.release(args.pool, args.fraction);
++      case "release": return this.release(args.pool, args.fraction, args.scarce === true);
+       case "flush": await this.gossip(); return { ok: true };
+       case "report": return this.report();
+       case "seek": return this.seek(args);
+@@ -353,10 +369,19 @@ export class Copy extends Replica {
+         if (renewed && !this.leased()) return failure("unreachable", "no", "this copy has been out of contact with the leader for too long to sell");
+         renewed = true;
+         await this.syncBriefly();
+-      } else if (clock.now() < d.exhaustedUntil) {
++      } else if (clock.now() < d.exhaustedUntil && need >= d.noneFrom) {
+         // The leader knows of no tokens but ours: "sold out" is true of the whole object.
+         none.set(pool, need);
+         continue;
++      } else if (this.inTouch() && (d.scarce || this.away < config.escrow.maxAway)) {
++        // One trip for this caller, however many others are waiting and whatever the refill brings.
++        if (!d.scarce && !this.borrowing && !this.nextBorrow) void this.refill(pool);
++        this.away++;
++        try {
++          return await this.forward(req);
++        } finally {
++          this.away--;
++        }
+       } else {
+         if (borrows++ >= MAX_BORROWS || clock.now() >= until) return this.forward(req);
+         d.waiting.push(need);
+@@ -393,13 +418,15 @@ export class Copy extends Replica {
+       d.share.take(n);
+       d.spent += n;
+       this.countDemand(pool, n);
+-      if (d.share.count < this.lowWater(pool)) void this.refill(pool);
++      if (!d.scarce && d.share.count < this.aim(pool).low) void this.refill(pool);
+     }
+     for (const [pool, n] of till.puts) {
+       if (!n) continue;
+       const d = this.desk(pool);
+       d.put += n;
+       d.exhaustedUntil = 0;
++      // Only the leader sells now, and it cannot sell what it has not heard of. If this is lost, the next gossip says it.
++      if (d.scarce) void this.send(this.leader, "puts", this.putNote()).catch(() => {});
+     }
+     if (till.taken.size || till.puts.size) this.journal.mark("purse"); // the sale and the spent token share one commit
+   }
+@@ -410,12 +437,13 @@ export class Copy extends Replica {
+     const had = this.counted.get(pool) ?? 0;
+     if (n <= had) return;
+     this.escrowRate.add(pool, n - had);
++    this.desk(pool).pace.add(this.deps.clock.now(), n - had);
+     this.counted.set(pool, n);
+   }
+ 
+   private desk(pool: string): Desk {
+     let d = this.desks.get(pool);
+-    if (!d) this.desks.set(pool, (d = { share: new Tokens(), spent: 0, put: 0, issued: 0, exhaustedUntil: 0, incomplete: "", short: false, waiting: [] }));
++    if (!d) this.desks.set(pool, (d = { share: new Tokens(), spent: 0, put: 0, issued: 0, exhaustedUntil: 0, noneFrom: 0, scarce: false, pace: new Pace(this.deps.config.escrow.memoryMs), incomplete: "", short: false, waiting: [] }));
+     return d;
+   }
+ 
+@@ -443,7 +471,15 @@ export class Copy extends Replica {
+       if (!rec) this.fence(req.key, req.op);
+     }
+     try {
+-      return await this.send<Outcome>(this.leader, "op", req, { ms: this.deps.config.opTimeoutMs });
++      const puts = this.ready && !this.drained ? this.putNote() : undefined;
++      const { none, ...out } = await this.send<Reply>(this.leader, "op", puts ? { ...req, puts } : req, { ms: this.deps.config.opTimeoutMs });
++      for (const [pool, n] of Object.entries(none ?? {})) {
++        const d = this.desk(pool);
++        if (d.put > (puts?.put[pool] ?? 0)) continue; // put here since: the leader did not know
++        d.exhaustedUntil = this.deps.clock.now() + this.deps.config.escrow.exhaustedBackoffMs;
++        d.noneFrom = n;
++      }
++      return out as Outcome;
+     } catch (e) {
+       return failureOf(e);
+     }
+@@ -604,6 +640,7 @@ export class Copy extends Replica {
+     this.syncedAt = sentAt;
+     this.leaderAge = r.age;
+     this.leaderKeysFull = r.keysFull === true;
++    this.noteScarce(r.scarce);
+     if (resynced && !this.retired) this.refillAll(); // also fetches a grant the restart lost
+     if (r.retire && !this.retired) void this.retire();
+     return !r.refused && !later;
+@@ -650,8 +687,30 @@ export class Copy extends Replica {
+     return this.escrowRate.rates[pool] ?? 0;
+   }
+ 
+-  private lowWater(pool: string): number {
+-    return Math.ceil((this.demandPerSec(pool) * this.deps.config.escrow.lowWaterMs) / 1000);
++  /**
++   * How much to borrow, and below how much to do it. The mean is over a long
++   * time, or a second of silence would give the share back just before the next
++   * burst. A quarter of the momentary rate counts too, for a sudden rise.
++   */
++  private aim(pool: string): { low: number; full: number } {
++    const { burstTrips, horizonMs, lowWaterMs } = this.deps.config.escrow;
++    const { mean, peak } = this.desk(pool).pace.read(this.deps.clock.now());
++    const rate = Math.max(mean, this.demandPerSec(pool) / 4);
++    const low = Math.ceil(Math.max(rate * lowWaterMs, peak * burstTrips * (this.trip || FIRST_TRIP_MS)) / 1000);
++    return { low, full: Math.max(this.minChunk(pool), Math.ceil((rate * horizonMs) / 1000), 2 * low) };
++  }
++
++  /** The leader answered not long ago. If not, borrow instead of sending calls on: a borrow that fails is a clear "did not run". */
++  private inTouch(): boolean {
++    return this.deps.clock.now() - this.syncedAt <= 2 * this.deps.config.idleGossipMs;
++  }
++
++  private putNote(): PutNote {
++    return { from: this.name, put: this.amounts((d) => d.put) };
++  }
++
++  private noteScarce(pools: string[] = []): void {
++    for (const [pool, d] of this.desks) d.scarce = pools.includes(pool);
+   }
+ 
+   private minChunk(pool: string): number {
+@@ -693,10 +752,6 @@ export class Copy extends Replica {
+     const now = this.deps.clock.now();
+     pools = pools.filter((p) => now >= this.desk(p).exhaustedUntil);
+     if (this.retired || !pools.length) return;
+-    // Units put here count for this caller at once, so the leader must know of them first.
+-    // Twice, because a round that is under way may have left before the put.
+-    for (let i = 0; i < 2 && pools.some((p) => this.desk(p).put > this.desk(p).issued); i++) await this.gossip();
+-    if (this.drained) return;
+     const want: Amounts = {};
+     const need: Amounts = {};
+     for (const p of pools) {
+@@ -704,8 +759,10 @@ export class Copy extends Replica {
+       // `need` serves the largest waiting order; `want` everybody, and what is coming.
+       need[p] = Math.max(0, Math.max(0, ...waiting) - share.count);
+       const queued = waiting.reduce((a, b) => a + b, 0) - share.count;
+-      want[p] = Math.max(need[p]!, queued, this.minChunk(p), Math.ceil((this.demandPerSec(p) * cfg.horizonMs) / 1000));
++      want[p] = Math.max(need[p]!, queued, this.aim(p).full);
+     }
++    // Units put here count for this caller at once, so the leader must know of them first.
++    const { put } = this.putNote();
+     // The previous grant must be on disk first, or a restart would ask for it
+     // again when the leader has already moved on.
+     this.journal.harden();
+@@ -713,21 +770,33 @@ export class Copy extends Replica {
+     let res: Loan | undefined;
+     for (let attempt = 0; !res && attempt < 3; attempt++) {
+       try {
+-        res = await this.send<Loan>(this.leader, "borrow", { seq, from: this.name, region: this.region, want, need });
++        const sentAt = this.deps.clock.now();
++        res = await this.send<Loan>(this.leader, "borrow", { seq, from: this.name, region: this.region, want, need, put });
++        const took = this.deps.clock.now() - sentAt;
++        this.trip = this.trip ? 0.8 * this.trip + 0.2 * took : took;
+       } catch {
+         await this.deps.clock.sleep(this.deps.config.gossipMs);
+       }
+     }
+     const answered = res?.ranges !== undefined;
+     this.grantLost = !answered; // else unreachable, or retired by a reset: the next borrow asks for the same grant
++    if (answered) {
++      for (const [p, n] of Object.entries(put)) {
++        const d = this.desk(p);
++        if (n > d.issued) (d.issued = n), this.journal.markSoft("purse"); // lost: one gossip too many
++      }
++      this.noteScarce(res!.scarce);
++    }
+     for (const p of pools) {
+       const d = this.desk(p);
+       d.incomplete = answered ? (res!.missing[p] ?? "") : "the leader is unreachable";
+       d.short = answered && res!.short.includes(p);
+       if (!answered || !res!.exhausted.includes(p)) continue;
++      d.noneFrom = 0;
+       // The leader does not know of units that were put here: "none left" would be wrong.
+       if (d.put > d.issued) d.incomplete ||= "units that were put here have not reached the leader";
+-      else d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
++      // Nor is it true any more if gossip has told it of a put since it answered: the caller goes there and asks.
++      else if (d.put <= (put[p] ?? 0)) d.exhaustedUntil = this.deps.clock.now() + cfg.exhaustedBackoffMs;
+     }
+     if (!answered) return;
+     this.leader = res!.leader;
+@@ -740,12 +809,13 @@ export class Copy extends Replica {
+     for (const [p, ranges] of Object.entries(res!.ranges)) this.share(p).addAll(ranges);
+   }
+ 
+-  /** The leader is short of a quantity and asks for some back. */
+-  private release(pool: string, fraction: number): { back: TokenReturn | null; earlier: TokenReturn[]; spent: Amounts } {
++  /** The leader is short of a quantity and asks for some back. `scarce`: and will sell it alone from now on. */
++  private release(pool: string, fraction: number, scarce: boolean): { back: TokenReturn | null; earlier: TokenReturn[]; spent: Amounts } {
+     // Returns that a lost gossip carried are neither here nor in the pool: if
+     // they were left out, the leader would take them for sold.
+     const earlier = this.returning.slice();
+     const share = this.share(pool);
++    if (scarce) this.desk(pool).scarce = true;
+     // Queued like any return: if this reply is lost, the next gossip resends it.
+     const back = this.queueReturn({ [pool]: share.split(Math.ceil(share.count * fraction)) });
+     return clone({ back, earlier, spent: this.amounts((d) => d.spent) });
+@@ -768,14 +838,14 @@ export class Copy extends Replica {
+   /** Give back what we will not need soon, so idle regions don't hoard tokens. */
+   private excessShares(all: boolean): Bundle {
+     const out: Bundle = {};
+-    for (const [pool, { share, waiting }] of this.desks) {
++    for (const [pool, { share, waiting, scarce }] of this.desks) {
+       // We forward every order when outdated; a quantity that our code does not know, nobody here can sell.
+-      if (all || this.outdated() || !this.deps.def.pools[pool]) {
++      if (all || scarce || this.outdated() || !this.deps.def.pools[pool]) {
+         if (all || !waiting.length) out[pool] = share.split(share.count);
+         continue;
+       }
+       if (waiting.length) continue;
+-      const keep = Math.max(this.minChunk(pool), Math.ceil((2 * this.demandPerSec(pool) * this.deps.config.escrow.horizonMs) / 1000));
++      const keep = 2 * this.aim(pool).full;
+       if (share.count > 2 * keep) out[pool] = share.split(share.count - keep);
+     }
+     return out;
+diff --git a/runtime/src/core/envelope.ts b/runtime/src/core/envelope.ts
+index 1234128..5ccf451 100644
+--- a/runtime/src/core/envelope.ts
++++ b/runtime/src/core/envelope.ts
+@@ -7,7 +7,7 @@ import { ElasticError } from "./errors.js";
+ import type { Sig } from "./schema.js";
+ 
+ /** Raise it when a node must not talk to nodes that run older runtime code. */
+-export const PROTOCOL = 3;
++export const PROTOCOL = 4;
+ 
+ export interface Meta {
+   p?: number;
+diff --git a/runtime/src/core/events.ts b/runtime/src/core/events.ts
+index 41e31b3..17b2a58 100644
+--- a/runtime/src/core/events.ts
++++ b/runtime/src/core/events.ts
+@@ -76,6 +76,34 @@ export class RateMeter {
+   }
+ }
+ 
++/** Use of one quantity over the last `spanMs`, in buckets of a second: the mean per second, and the busiest second. */
++export class Pace {
++  private buckets: { s: number; n: number }[] = [];
++  private since: number | null = null;
++  constructor(private spanMs: number) {}
++
++  add(now: number, n: number): void {
++    this.since ??= now;
++    const s = Math.floor(now / 1000);
++    const last = this.buckets[this.buckets.length - 1];
++    if (last?.s === s) last.n += n;
++    else this.buckets.push({ s, n });
++    this.trim(now);
++  }
++
++  private trim(now: number): void {
++    while (this.buckets.length && this.buckets[0]!.s * 1000 < now - this.spanMs) this.buckets.shift();
++  }
++
++  read(now: number): { mean: number; peak: number } {
++    this.trim(now);
++    if (this.since === null) return { mean: 0, peak: 0 };
++    let [sum, peak] = [0, 0];
++    for (const b of this.buckets) (sum += b.n), (peak = Math.max(peak, b.n));
++    return { mean: (sum * 1000) / Math.min(this.spanMs, Math.max(1000, now - this.since)), peak };
++  }
++}
++
+ /** Sliding window of latency samples and counters per class and method, for stats endpoints. */
+ export class Window {
+   private samples: { t: number; ms: number; cls: string; ok: boolean; op: string }[] = [];
+diff --git a/runtime/src/core/leader.ts b/runtime/src/core/leader.ts
+index ee72ed9..aceb68f 100644
+--- a/runtime/src/core/leader.ts
++++ b/runtime/src/core/leader.ts
+@@ -28,12 +28,12 @@ import { within } from "./clock.js";
+ import { UNITS } from "./define.js";
+ import { ElasticError, failure, failureOf } from "./errors.js";
+ import { type Amounts, type Bundle, type Purse, type Range, type Till, Tokens, bundleSize, quantity, size } from "./escrow.js";
+-import { EventLog, RateMeter, type ElasticEvent, type EventKind } from "./events.js";
++import { EventLog, Pace, RateMeter, type ElasticEvent, type EventKind } from "./events.js";
+ import type { CopyReport, GossipReply } from "./copy.js";
+ import type { Meta } from "./envelope.js";
+ import { firstState } from "./create.js";
+ import type { KeyEntry } from "./keys.js";
+-import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone, names } from "./node.js";
++import { type Deps, type OpRequest, type Outcome, type PutNote, type Reply, type Topology, clone, names } from "./node.js";
+ import { decide } from "./policy.js";
+ import { Replica, isShort } from "./replica.js";
+ import type { Sig } from "./schema.js";
+@@ -62,6 +62,10 @@ interface Pool {
+   minted: number;
+   /** Tokens spent by the leader itself, and by copies that are finished. */
+   spent: number;
++  /** Units asked for in the last seconds, refused ones too. Not durable, and neither is `scarce`. */
++  readonly pace: Pace;
++  /** So little is left that copies must not hold any. */
++  scarce: boolean;
+ }
+ 
+ /** When a copy was last heard. Both times are on this leader's clock. */
+@@ -168,6 +172,10 @@ export const limits = {
+ };
+ /** How long the leader waits for a copy's report before calling it unreachable. */
+ const REPORT_TIMEOUT_MS = 2000;
++/** Pause before holders are asked again when nothing came: their units are still on the way to them. */
++const ASK_AGAIN_MS = 20;
++/** The leader looks at so much of the recent use to say what "little" is. */
++const PACE_MS = 10_000;
+ /** How long a copy that did not hand back tokens is left alone. */
+ const SILENT_MS = 5000;
+ /** How much faster than a copy's clock ours may run before `escrow.leaseMs` is cut short. */
+@@ -197,6 +205,8 @@ export class Leader extends Replica {
+   private preparedSig: Sig | undefined;
+   private gate: Promise<void> | null = null;
+   private inflight = 0;
++  /** The quantity whose use has been counted for the op that runs now: it may run again, but counts once. */
++  private counted = "";
+ 
+   private ver = 0;
+   private seq = 0;
+@@ -219,7 +229,7 @@ export class Leader extends Replica {
+   /** Copies being asked for tokens right now, by copy and pool. */
+   private asking = new Map<string, Promise<boolean>>();
+   /** Calls with an idempotency key that are being looked up or run. */
+-  private answering = new Map<string, Promise<Outcome>>();
++  private answering = new Map<string, Promise<Reply>>();
+   /** Copy -> its latest grant, so a repeated borrow gets the same one. */
+   private grants = new Map<string, Grant>();
+   /** Copy -> return seqs already added to the pool, so a resent return is not added twice. */
+@@ -367,6 +377,7 @@ export class Leader extends Replica {
+       case "sequence": return this.sequence(args, meta);
+       case "gossip": return this.gossip(args, meta);
+       case "borrow": return this.borrow(args, meta);
++      case "puts": return this.guarded("puts", args, meta, async () => (this.hearPuts(args), { ok: true }));
+       case "stats": return this.stats();
+       case "audit": return this.audit(args, meta);
+       case "moveTo": await this.locked(() => this.handoff(args.region)); return { ok: true, leader: this.movedTo ?? this.name };
+@@ -517,6 +528,7 @@ export class Leader extends Replica {
+   async op(req: OpRequest, meta: Meta = {}): Promise<Reply> {
+     try {
+       return this.hint(await this.guarded<Reply>("op", req, meta, async () => {
++        this.hearPuts(req.puts);
+         const out = await this.keyed(req);
+         return out.ok || req.key === undefined ? out : { ...out, sure: true };
+       }), req);
+@@ -533,7 +545,7 @@ export class Leader extends Replica {
+    * ops run nowhere else, so nobody needs to be asked, except copies on older
+    * code, where the op may have been a merge.
+    */
+-  private keyed(req: OpRequest): Promise<Outcome> | Outcome {
++  private keyed(req: OpRequest): Promise<Reply> | Reply {
+     if (req.key === undefined || this.deps.def.classOf(req.op) === "read") return this.run(req);
+     const rec = this.answered(req);
+     if (rec) return this.replay(rec, req);
+@@ -580,7 +592,7 @@ export class Leader extends Replica {
+     this.applyDelta(delta, from, fresh.map(([k, r]) => [k, this.keys.set(k, r, now)]));
+   }
+ 
+-  private async run(req: OpRequest): Promise<Outcome> {
++  private async run(req: OpRequest): Promise<Reply> {
+     const { def, config } = this.deps;
+     const cls = def.classOf(req.op);
+     if (cls === undefined) return failure("unknown_op", "no", `unknown op ${req.op}`);
+@@ -598,15 +610,22 @@ export class Leader extends Replica {
+       this.exDemand.add(req.origin);
+     }
+     const none = new Map<string, number>();
++    let counted = "";
+     for (let i = 0; i < MAX_RUNS; i++) {
+       if (this.retired) return failure("retired", "no"); // destroyed while this op waited: nobody would keep the write
+       // Each run is synchronous, so an exclusive op sees exactly the ops ordered before it.
++      this.counted = counted;
+       const out = this.transact(req, none, cls === "exclusive" ? this.seq + 1 : undefined);
+-      if (!isShort(out)) return out;
++      if (!isShort(out)) return req.puts && none.size ? { ...out, none: Object.fromEntries(none) } : out;
+       const { pool, need } = out;
+-      const silent = await this.gather(pool, need, null);
+-      const rec = this.answered(req); // gossip may have brought it meanwhile
+-      if (rec) return this.replay(rec, req);
++      if (!counted) this.poolOf((counted = pool)).pace.add(this.deps.clock.now(), need);
++      let silent: string[];
++      do {
++        silent = await this.gather(pool, need, null);
++        const rec = this.answered(req); // gossip may have brought it meanwhile
++        if (rec) return this.replay(rec, req);
++        // Another caller may have taken what came in before this one woke up. More is out there: ask again.
++      } while (!silent.length && this.pool(pool).count < need && this.holders(pool, null).length);
+       if (this.pool(pool).count >= need) continue;
+       // "Sold out" is an answer about the whole object: give it only if everybody was asked.
+       if (silent.length) return failure("unreachable", "no", `${silent.join(", ")} may hold tokens and did not answer`);
+@@ -633,6 +652,7 @@ export class Leader extends Replica {
+       const p = this.poolOf(pool);
+       p.tokens.take(n);
+       p.spent += n;
++      if (this.counted !== pool) p.pace.add(this.deps.clock.now(), n);
+       this.tokenDemand.add(wants(req.origin, pool), n);
+       this.journal.mark("bank");
+     }
+@@ -667,7 +687,7 @@ export class Leader extends Replica {
+ 
+   private poolOf(name: string): Pool {
+     let p = this.pools.get(name);
+-    if (!p) this.pools.set(name, (p = { tokens: new Tokens(), minted: 0, spent: 0 }));
++    if (!p) this.pools.set(name, (p = { tokens: new Tokens(), minted: 0, spent: 0, pace: new Pace(PACE_MS), scarce: false }));
+     return p;
+   }
+ 
+@@ -681,7 +701,7 @@ export class Leader extends Replica {
+   }
+ 
+   private loadPools(image: LeaderImage["pools"]) {
+-    this.pools = new Map(image.map(([name, p]) => [name, { tokens: new Tokens(p.ranges), minted: p.minted, spent: p.spent }]));
++    this.pools = new Map(image.map(([name, p]) => [name, { tokens: new Tokens(p.ranges), minted: p.minted, spent: p.spent, pace: new Pace(PACE_MS), scarce: false }]));
+     // The units of a removed quantity are written off with its state: a later field of that name must not find them.
+     for (const name of this.deps.def.removed ?? []) {
+       const p = this.pools.get(name);
+@@ -771,10 +791,16 @@ export class Leader extends Replica {
+       if (!(n > had)) continue;
+       b.held[pool] = (b.held[pool] ?? 0) - (n - had);
+       b.spent[pool] = n;
++      this.poolOf(pool).pace.add(this.deps.clock.now(), n - had);
+       this.journal.markSoft("bank"); // lost: the copy says it again
+     }
+   }
+ 
++  /** What a copy says it has put, ahead of the gossip that carries the writes. */
++  private hearPuts(m: PutNote | undefined) {
++    if (m && this.knows(m.from)) this.notePut(m.from, m.put); // a finished copy has told us everything
++  }
++
+   /** Units that methods on a copy have put, as totals too. They get their serials here. */
+   private notePut(from: string, put: Amounts) {
+     const b = this.book(from);
+@@ -856,6 +882,8 @@ export class Leader extends Replica {
+       if (rec && m.util !== undefined) rec.util = 0.7 * rec.util + 0.3 * m.util;
+ 
+       const reply: GossipReply = { ver: this.ver, at: this.deps.clock.now(), leader: this.name, sig: this.schema.sig, age: this.behind(m.from) };
++      const scarce = this.scarce();
++      if (scarce.length) reply.scarce = scarce;
+       if (refused) reply.refused = refused;
+       if (this.keys.full(this.deps.clock.now())) reply.keysFull = true;
+       if (!rec && !this.starting.has(m.from)) reply.retire = true;
+@@ -895,9 +923,35 @@ export class Leader extends Replica {
+ 
+   // ---- escrow bank ---------------------------------------------------------
+ 
+-  /** `want` lists what a copy would like of each pool, `need` what an op there is waiting for. */
+-  private borrow(m: { seq: number; from: string; region: string; want: Amounts; need?: Amounts }, meta: Meta) {
++  /**
++   * Quantities of which so little is left, for how fast they are asked for,
++   * that copies should not hold any. The leader calls every share back once,
++   * and then a take costs one trip to it instead of a search. Twice as much
++   * ends it, so that refunds do not switch it on and off.
++   */
++  private scarce(): string[] {
++    const { lastUnitsMs } = this.deps.config.escrow;
++    const out: string[] = [];
++    if (!lastUnitsMs) return out;
++    for (const [pool, p] of this.pools) {
++      const known = this.deps.def.pools[pool];
++      if (!known) continue;
++      const holders = [...this.books].filter(([n, b]) => (b.held[pool] ?? 0) > 0 && !this.lapsed(n));
++      const supply = holders.reduce((s, [, b]) => s + b.held[pool]!, p.tokens.count);
++      const line = Math.max((p.pace.read(this.deps.clock.now()).mean * lastUnitsMs) / 1000, this.copies.size * (known.typicalTake ?? 1));
++      const was = p.scarce;
++      p.scarce = supply < (was ? 2 : 1) * line;
++      if (!p.scarce) continue;
++      if (!was) for (const [n] of holders) void this.askForTokens(n, pool, 1);
++      out.push(pool);
++    }
++    return out;
++  }
++
++  /** `want` lists what a copy would like of each pool, `need` what an op there is waiting for, `put` what was put there. */
++  private borrow(m: { seq: number; from: string; region: string; want: Amounts; need?: Amounts; put?: Amounts }, meta: Meta) {
+     return this.guarded("borrow", m, meta, async (): Promise<Loan> => {
++      this.hearPuts(m.put && { from: m.from, put: m.put });
+       const again = () => this.repeatedBorrow(m.from, m.seq);
+       const seen = again();
+       if (seen) return seen;
+@@ -907,13 +961,15 @@ export class Leader extends Replica {
+       const raced = again(); // a retry of the same request may have overtaken this one
+       if (raced) return raced;
+       const out: Loan = { ranges: {}, exhausted: [], short: [], missing: {}, leader: this.name };
++      const scarce = this.scarce();
++      if (scarce.length) out.scarce = scarce;
+       asked.forEach(({ pool, want, need }, i) => {
+         // An order that is waiting is served whole or not at all: a partial grant
+         // would only strand units there. Beyond that, never hand out more than
+         // half of what is left, so the tail is shared.
+         const tokens = this.pool(pool);
+         const left = tokens.count;
+-        const give = left < need ? 0 : Math.max(need, Math.min(want, Math.ceil(left / 2)));
++        const give = left < need ? 0 : scarce.includes(pool) ? need : Math.max(need, Math.min(want, Math.ceil(left / 2)));
+         if (give > 0) {
+           out.ranges[pool] = tokens.split(give);
+           const { held } = this.book(m.from);
+@@ -925,7 +981,8 @@ export class Leader extends Replica {
+         this.exDemand.add(m.region, give);
+         this.tokenDemand.add(wants(m.region, pool), give);
+         if (give === 0 && silent[i]!.length) out.missing[pool] = `${silent[i]!.join(", ")} may hold some and did not answer`;
+-        else if (left === 0) out.exhausted.push(pool);
++        // Not if another caller took what had come in while others still hold some: `short` sends the order here.
++        else if (left === 0 && !this.holders(pool, m.from).length) out.exhausted.push(pool);
+         if (left < need) out.short.push(pool);
+       });
+       if (Object.keys(out.ranges).length) {
+@@ -948,19 +1005,24 @@ export class Leader extends Replica {
+ 
+   /**
+    * Get `need` tokens into the pool: first ask copies for half of what they
+-   * hold, then for everything. Goes on as soon as enough has arrived, and
+-   * never waits longer than `releaseTimeoutMs` for a copy that is cut off.
+-   * Returns the copies that may still sell tokens and did not answer.
++   * hold, then for everything, until nobody holds any: other callers may take
++   * what comes in, and a grant may still be on its way to its copy. After a
++   * copy has answered, `held` is exact. Goes on as soon as enough has arrived,
++   * and never waits longer than `releaseTimeoutMs` for a copy that is cut off.
++   * Returns the copies that may still sell tokens and did not hand them over.
+    */
+   private async gather(pool: string, need: number, except: string | null): Promise<string[]> {
+     const { clock } = this.deps;
+     const tokens = this.pool(pool);
+     let silent: string[] = [];
+-    for (let round = 0; round < 3 && tokens.count < need; round++) {
+-      const holders = [...this.books].filter(([n, b]) => n !== except && (b.held[pool] ?? 0) > 0 && !this.lapsed(n)).map(([n]) => n);
++    const until = clock.now() + this.deps.config.releaseTimeoutMs;
++    for (let round = 0; tokens.count < need; round++) {
++      const holders = this.holders(pool, except);
+       silent = holders.filter((n) => (this.contacts.get(n)?.silentUntil ?? 0) > clock.now());
+       const asked = holders.filter((n) => !silent.includes(n));
+       if (asked.length === 0) break;
++      if (clock.now() >= until) return [...silent, ...asked];
++      const before = tokens.count;
+       await new Promise<void>((enough) => {
+         let waiting = asked.length;
+         for (const n of asked) {
+@@ -970,10 +1032,16 @@ export class Leader extends Replica {
+           });
+         }
+       });
++      if (round > 0 && tokens.count === before) await clock.sleep(ASK_AGAIN_MS);
+     }
+     return silent;
+   }
+ 
++  /** The copies whose units can still be asked back. */
++  private holders(pool: string, except: string | null): string[] {
++    return [...this.books].filter(([n, b]) => n !== except && (b.held[pool] ?? 0) > 0 && !this.lapsed(n)).map(([n]) => n);
++  }
++
+   /** With `escrow.leaseMs`: this copy has stopped selling by now, so its tokens cannot be sold unless it comes back. */
+   private lapsed(name: string): boolean {
+     const { leaseMs } = this.deps.config.escrow;
+@@ -986,7 +1054,7 @@ export class Leader extends Replica {
+     const id = `${name} ${pool}`;
+     let p = this.asking.get(id);
+     if (!p) {
+-      const reply = this.send<{ back: TokenReturn | null; earlier?: TokenReturn[]; spent: Amounts }>(name, "release", { pool, fraction }, { ms: this.deps.config.releaseTimeoutMs });
++      const reply = this.send<{ back: TokenReturn | null; earlier?: TokenReturn[]; spent: Amounts }>(name, "release", { pool, fraction, scarce: this.poolOf(pool).scarce }, { ms: this.deps.config.releaseTimeoutMs });
+       p = reply
+         .then(
+           (r) => {
+@@ -1628,6 +1696,8 @@ export interface Loan {
+   short: string[];
+   missing: Record<string, string>;
+   leader: string;
++  /** Quantities that only the leader sells now. */
++  scarce?: string[];
+ }
+ 
+ export interface PoolStats {
+diff --git a/runtime/src/core/node.ts b/runtime/src/core/node.ts
+index e62dec3..3efebd0 100644
+--- a/runtime/src/core/node.ts
++++ b/runtime/src/core/node.ts
+@@ -74,6 +74,22 @@ export interface Config {
+     horizonMs: number;
+     /** Copies borrow ahead of time when their share drops below this much demand. */
+     lowWaterMs: number;
++    /** Shares are sized by the use of the last so many ms, */
++    memoryMs: number;
++    /** ... and hold the busiest second of that time for this many times as long as a borrow takes. */
++    burstTrips: number;
++    /**
++     * A call that finds too few units here is sent on to the leader, and the
++     * share is refilled beside it, as long as fewer than this many calls are
++     * away. The others wait for the refill. 0: all of them wait.
++     */
++    maxAway: number;
++    /**
++     * When less is left than the whole object uses in this time, the leader
++     * calls every share back and sells alone. Twice as much opens the copies
++     * again. 0: never.
++     */
++    lastUnitsMs: number;
+     /** After hearing "exhausted", a copy says sold out for this long without asking again. */
+     exhaustedBackoffMs: number;
+     /**
+@@ -129,7 +145,7 @@ export const DEFAULT_CONFIG: Config = {
+   suspectMs: 2000,
+   sleepAfterMs: 1000,
+   keys: { ttlMs: 600_000, max: 20_000 },
+-  escrow: { minChunk: 4, horizonMs: 1000, lowWaterMs: 300, exhaustedBackoffMs: 100, leaseMs: 0 },
++  escrow: { minChunk: 4, horizonMs: 5000, lowWaterMs: 2000, memoryMs: 20_000, burstTrips: 3, maxAway: 64, lastUnitsMs: 300, exhaustedBackoffMs: 100, leaseMs: 0 },
+   durable: true,
+   commitMs: 0,
+   locationHints: false,
+@@ -219,7 +235,18 @@ export type Outcome =
+  * `sure`: the leader has looked the key up, so "did not run" is also about
+  * earlier calls with it. Without it, it is about this message only.
+  */
+-export type Reply = Outcome & { topo?: Topology; sure?: true };
++export type Reply = Outcome & {
++  topo?: Topology;
++  sure?: true;
++  /** To a copy that sent the call on: nobody has so many units of these quantities. */
++  none?: Record<string, number>;
++};
++
++/** Totals, by quantity, so it may arrive late or twice. */
++export interface PutNote {
++  from: string;
++  put: Record<string, number>;
++}
+ 
+ export interface OpRequest {
+   op: string;
+@@ -232,6 +259,8 @@ export interface OpRequest {
+   first?: boolean;
+   /** The router takes this op for a read, and may repeat it. */
+   read?: true;
++  /** Set by a copy that sends the call on: units put there, ever. The leader may not have heard of the last ones. */
++  puts?: PutNote;
+   /** The topology the router has, as [epoch, version]. */
+   tv?: [number, number];
+ }
+diff --git a/runtime/test/contract.sim.test.ts b/runtime/test/contract.sim.test.ts
+index 37c1e6a..ca0dcd2 100644
+--- a/runtime/test/contract.sim.test.ts
++++ b/runtime/test/contract.sim.test.ts
+@@ -259,7 +259,7 @@ describe("sentences", () => {
+       await expect(old.join({ userId: "later" })).rejects.toMatchObject({ code: "not_found", ran: "no" });
+     }));
+ 
+-  it("'none left' can be early while units are on their way to a copy", () =>
++  it("'none left' is not said while units are on their way to a copy", () =>
+     pinned(async (w, sales) => {
+       const eu = [...w.nodes.keys()].find((n) => n.includes("/copy/eu/"))!;
+       // One unit is left, and eu holds nothing.
+@@ -270,17 +270,17 @@ describe("sentences", () => {
+       const inner = w.net.call.bind(w.net) as any;
+       (w.net as any).call = async (f: string, t: string, m: string, a: any) => {
+         const r = await inner(f, t, m, a);
+-        if (m === "borrow" && f === "eu") await w.clock.sleep(1000); // granted, and under way
++        if (m === "borrow" && f === "eu") await w.clock.sleep(1400); // granted, and under way
+         return r;
+       };
+       const first = sales.get("s", { region: "eu" }).buy({ userId: "eu" });
+       await w.clock.sleep(300);
+       expect(await left()).toMatchObject({ inTransit: 1 });
+-      expect(await us.buy({ userId: "early" })).toEqual({ soldOut: true }); // the unit exists, and nobody has bought it
+-      expect((await left()).minted - (await left()).spent).toBe(1);
+-      expect((await first).soldOut).toBe(false);
++      // The unit exists, and nobody has bought it. The leader asks for it for `releaseTimeoutMs`, and then refuses to guess.
++      await expect(us.buy({ userId: "early" })).rejects.toMatchObject({ code: "unreachable", ran: "no" });
++      expect((await first).soldOut).toBe(false); // it was there after all
+       expect(w.nodes.has(eu)).toBe(true);
+-    }));
++    }, { escrow: { maxAway: 0, lastUnitsMs: 0 } })); // else eu's call goes to the leader, and nothing is under way
+ 
+   it("retryable is true only if the same call can be repeated without harm, whichever message is lost", async () => {
+     let failures = 0;
+diff --git a/runtime/test/crash.sim.test.ts b/runtime/test/crash.sim.test.ts
+index df2dcb6..0a1b287 100644
+--- a/runtime/test/crash.sim.test.ts
++++ b/runtime/test/crash.sim.test.ts
+@@ -150,7 +150,7 @@ describe("crash: single node", () => {
+   });
+ 
+   it("a restarted copy that resends settled token returns does not double the tokens", async () => {
+-    const w = world(4, { config: { escrow: { minChunk: 2 } } });
++    const w = world(4, { config: { escrow: { minChunk: 2, memoryMs: 1000, horizonMs: 1500, lowWaterMs: 500 } } });
+     await w.run(async () => {
+       await w.client.reset({ tickets: 3000 });
+       const l = new Ledger();
+diff --git a/runtime/test/round4.sim.test.ts b/runtime/test/round4.sim.test.ts
+index 0d8b887..9ded4aa 100644
+--- a/runtime/test/round4.sim.test.ts
++++ b/runtime/test/round4.sim.test.ts
+@@ -248,7 +248,7 @@ describe("calls", () => {
+ describe("quantities", () => {
+   it("a refund that could not be reported is not answered with 'none left' where it was made [Q3]", () => {
+     let cut = false;
+-    return on({ fault: (m) => (cut && m.method === "gossip" ? "request" : null) }, async (w, call) => {
++    return on({ config: { escrow: { maxAway: 0, lastUnitsMs: 0 } }, fault: (m) => (cut && (m.method === "gossip" || m.method === "borrow") ? "request" : null) }, async (w, call) => {
+       await start(w);
+       cut = true;
+       expect(await call("eu", "put", 1)).toMatchObject({ ok: true });
+diff --git a/runtime/test/round6.sim.test.ts b/runtime/test/round6.sim.test.ts
+index 4915fa7..9de05c1 100644
+--- a/runtime/test/round6.sim.test.ts
++++ b/runtime/test/round6.sim.test.ts
+@@ -277,7 +277,7 @@ describe("audit", () => {
+       create() {},
+       methods: ({ merge }) => ({ take: merge((s, n: number) => (s.more.add(1), s.q.take(n)?.count ?? null)) }),
+     });
+-    return on({ config: { gossipMs: 5000, idleGossipMs: 5000 } }, async (w) => {
++    return on({ config: { gossipMs: 5000, idleGossipMs: 5000, escrow: { maxAway: 0 } } }, async (w) => {
+       const [eu] = await start(w, 100);
+       w.upgrade(eu!, Next.core);
+       await w.clock.sleep(1000);
+diff --git a/runtime/test/round7.sim.test.ts b/runtime/test/round7.sim.test.ts
+new file mode 100644
+index 0000000..486da24
+--- /dev/null
++++ b/runtime/test/round7.sim.test.ts
+@@ -0,0 +1,122 @@
++/** The last units of a quantity, and calls that find too few units on their copy (experiments/tails). */
++import { describe, expect, it } from "vitest";
++import { defineElastic, quantity } from "../src/index.js";
++import type { DeepPartial, Config } from "../src/core/node.js";
++import { SimWorld } from "../src/core/sim.js";
++
++const Till = defineElastic({
++  name: "Till",
++  state: { units: quantity() },
++  create(s, { n }: { n: number }) {
++    s.units.put(n);
++  },
++  methods: ({ merge }) => ({
++    take: merge((s, { n }: { n: number }) => s.units.take(n)?.first ?? null),
++    put: merge((s, { n }: { n: number }) => s.units.put(n)),
++  }),
++});
++const PIN: DeepPartial<Config> = { leaderMinOpsPerSec: 1e9, retireAfterMs: 1e9 };
++
++async function world(n: number, config: DeepPartial<Config> = {}, regions = ["us-east", "eu", "asia"]) {
++  const w = new SimWorld(Till.core, { seed: 5, config: { ...PIN, ...config } });
++  await w.run(() => w.client.create({ n }));
++  const leader = [...w.nodes.values()].find((x: any) => x.spawnCopy) as any;
++  for (const r of regions) await w.run(() => leader.spawnCopy(r));
++  await w.advance(500);
++  await w.run(() => w.client.topology(true));
++  const call = async (region: string, op: string, k: number) => {
++    const t = w.clock.now();
++    const out: any = await w.run(() => w.client.call(region, op, { n: k }));
++    return { ...out, ms: w.clock.now() - t };
++  };
++  const copy = (region: string) => [...w.nodes].find(([name]) => name.includes(`/copy/${region}/`))![1] as any;
++  return { w, leader, call, copy };
++}
++
++describe("too few units on the copy", () => {
++  it("costs a caller one trip to the leader, not a borrow after the one under way", async () => {
++    const { w, call } = await world(1_000_000);
++    await call("asia", "take", 1);
++    await w.advance(2000);
++    const t = w.clock.now();
++    const ms: number[] = [];
++    await w.run(() => Promise.all(Array.from({ length: 60 }, async (_, i) => {
++      await w.clock.sleep(i * 3);
++      const from = w.clock.now();
++      const out: any = await w.client.call("asia", "take", { n: 50 });
++      expect(out.ok && out.value !== null).toBe(true);
++      ms.push(w.clock.now() - from);
++    })));
++    expect(w.clock.now()).toBeGreaterThan(t);
++    expect(Math.max(...ms)).toBeGreaterThan(100); // some had to ask
++    expect(Math.max(...ms)).toBeLessThan(260); // asia to us-east and back is 150 to 225 ms
++  });
++
++  it("is not 'none left' because of a borrow that left before the units were put here", async () => {
++    const { w } = await world(0, { escrow: { maxAway: 0, lastUnitsMs: 0 } });
++    const inner = w.net.call.bind(w.net);
++    (w.net as any).call = async (from: string, to: string, m: string, a: any) => {
++      const r = await inner(from, to, m, a);
++      if (m === "borrow") await w.clock.sleep(500); // the answer "exhausted" is slow, and gossip overtakes it
++      return r;
++    };
++    const late = w.run(async () => {
++      const early = w.client.call("eu", "take", { n: 5 });
++      await w.clock.sleep(250);
++      expect(await w.client.call("eu", "put", { n: 2 })).toMatchObject({ ok: true });
++      expect((await early).ok).toBe(true);
++      return w.client.call("eu", "take", { n: 1 });
++    });
++    expect(await late).toMatchObject({ ok: true, value: 0 });
++  });
++
++  it("fails as 'did not run' if the leader has been out of reach", async () => {
++    const { w, call } = await world(1000);
++    const inner = w.net.call.bind(w.net);
++    (w.net as any).call = (from: string, to: string, m: string, a: any) => (w.sender?.includes("/copy/") ? Promise.reject(new Error("cut off")) : inner(from, to, m, a));
++    await w.advance(2500); // longer than two idle gossips, too short to be taken off the list
++    expect(await call("asia", "take", 900)).toMatchObject({ ok: false, ran: "no" });
++  });
++});
++
++describe("the last units", () => {
++  it("are in one place, and sold from every region down to the last one", async () => {
++    const { w, call, copy, leader } = await world(40);
++    for (let i = 0; i < 38; i++) expect((await call(["us-east", "eu", "asia"][i % 3]!, "take", 1)).value).not.toBeNull();
++    await w.advance(1000);
++    for (const r of ["us-east", "eu", "asia"]) expect(copy(r).share().count).toBe(0);
++    expect(leader.pool().count).toBe(2);
++    expect((await call("asia", "take", 2)).value).not.toBeNull();
++    expect((await call("eu", "take", 1)).value).toBeNull();
++  });
++
++  it("a copy sells what was put there a moment ago", async () => {
++    const { w, call } = await world(3);
++    expect((await call("asia", "take", 3)).value).not.toBeNull();
++    await w.advance(1000);
++    expect((await call("asia", "take", 1)).value).toBeNull();
++    // `none left` was just heard, and the refund is not at the leader yet.
++    await call("asia", "put", 1);
++    expect((await call("asia", "take", 1)).value).not.toBeNull();
++  });
++
++  it("'not 5 left' does not mean 'none left'", async () => {
++    const { w, call } = await world(6);
++    await call("eu", "take", 2);
++    await w.advance(1000);
++    expect((await call("eu", "take", 5)).value).toBeNull();
++    expect((await call("eu", "take", 1)).value).not.toBeNull();
++  });
++
++  it("copies hold shares again once there is more", async () => {
++    const { w, call, copy } = await world(3);
++    await call("asia", "take", 2);
++    await w.advance(1000);
++    expect(copy("asia").share().count).toBe(0);
++    await call("eu", "put", 100_000);
++    await w.advance(1000);
++    await call("asia", "take", 1);
++    await w.advance(1000);
++    expect((await call("asia", "take", 1)).ms).toBeLessThan(20);
++  });
++});
+diff --git a/runtime/test/stress/harness.ts b/runtime/test/stress/harness.ts
+index ad0577c..147237b 100644
+--- a/runtime/test/stress/harness.ts
++++ b/runtime/test/stress/harness.ts
+@@ -23,12 +23,12 @@ import { type Call, check } from "./model.js";
+ import { type Args, type Family, type Look, TAKES, handFamily, lastRun, restartRuns, typedFamily } from "./object.js";
+ 
+ const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
+-const INTERNAL = new Set(["stop", "gossip", "borrow", "release", "seek", "report", "retire", "init", "prepare", "activate", "setTopology", "create"]);
++const INTERNAL = new Set(["stop", "gossip", "borrow", "puts", "release", "seek", "report", "retire", "init", "prepare", "activate", "setTopology", "create"]);
+ const ONCE = new Set(["init", "create", "destroy", "prepare", "activate", "stop", "retire"]);
+ /** Where a crash hurts: how likely a node dies around such a message, if the seed has that. */
+ const PIVOTS: Record<string, number> = { activate: 0.3, prepare: 0.15, init: 0.05, retire: 0.1, setTopology: 0.03, report: 0.04, release: 0.04, seek: 0.03, borrow: 0.03, gossip: 0.015, op: 0.004 };
+ 
+-export const NOTHING = { acked: 0, lives: 0, soldOut: 0, unknown: 0, replayed: 0, full: 0, refusedKeys: 0, silent: 0, compacted: 0, idle: 0, looks: 0, exact: 0, audits: 0, moves: 0, crashes: 0, spawned: 0, soldTheRest: 0, careful: 0, youngKeys: 0, laws: 0, ambushes: 0, versions: 0, diskFaults: 0 };
++export const NOTHING = { acked: 0, lives: 0, soldOut: 0, unknown: 0, replayed: 0, full: 0, refusedKeys: 0, silent: 0, compacted: 0, idle: 0, looks: 0, exact: 0, audits: 0, moves: 0, crashes: 0, spawned: 0, soldTheRest: 0, careful: 0, rushes: 0, youngKeys: 0, laws: 0, ambushes: 0, versions: 0, diskFaults: 0 };
+ export type Stats = typeof NOTHING;
+ 
+ /** The mix of one seed. */
+@@ -87,6 +87,9 @@ function plan(seed: number) {
+     checkpointChars: one(0, 4000, 65536),
+     partChars: one(2000, 500_000),
+     skew: r() < 0.7,
++    // (Drawn last, so that a seed keeps the rest of its mix.)
++    lastUnitsMs: one(0, 300, 300, 5000),
++    maxAway: one(0, 2, 64),
+   };
+ }
+ 
+@@ -139,7 +142,7 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+       sleepAfterMs: 500,
+       commitMs: p.commitMs,
+       cpuMs: { merge: p.cpuMs, read: p.cpuMs },
+-      escrow: { minChunk: p.minChunk, leaseMs: p.leaseMs },
++      escrow: { minChunk: p.minChunk, leaseMs: p.leaseMs, lastUnitsMs: p.lastUnitsMs, maxAway: p.maxAway },
+       opTimeoutMs,
+       rpcTimeoutMs: Math.min(3000, opTimeoutMs / 2),
+       ...(p.keys === "few" && { keys: { max: 40 } }),
+@@ -873,6 +876,70 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+     await finalLook(life, epoch);
+   };
+ 
++  /**
++   * All is calm, and more buyers than units come at once. Then "none left" is
++   * true only when the last unit is sold. Afterwards one buyer at a time looks
++   * for units that were put back a moment ago, and for fewer than were refused.
++   */
++  const rush = async (life: number, epoch: number) => {
++    await spread();
++    const trade = async (region: string, op: string, qty: number) => {
++      const args = { ...make(op), qty, amount: Math.floor(w.rand() * 2) };
++      delete args.bad;
++      delete args.sly;
++      calls.set(args.id, { op, args });
++      const began = w.clock.now();
++      const o = await routers[deployed]!.call(region, op, args, { timeoutMs: 9000 });
++      if (o.ok) accept({ ...o, sent: began }, { id: args.id, op, args, began });
++      return { o, none: o.ok ? !!(o.value as any).soldOut : o.code === "threw" };
++    };
++    const mint = async (qty: number) => {
++      const { o } = await trade("us-east", "mint", qty);
++      if (!o.ok) problem(`all is calm, and mint fails: ${o.code} ${o.detail}`);
++      await w.clock.sleep(1000);
++      const { pools } = (await until("audit", async () => (await routers[deployed]!.audit())!)) as any;
++      return Object.values(pools.units.shares as Record<string, number>).reduce((a, b) => a + b, pools.units.pool);
++    };
++    const left = await mint(30);
++    if (left > 200) return;
++    const all = await Promise.all(
++      Array.from({ length: left + 25 }, async (_, i) => {
++        await w.clock.sleep(w.rand() * 200);
++        return trade(REGIONS[i % 5]!, "buy", 1);
++      }),
++    );
++    const sold = all.filter((x) => x.o.ok && !x.none).length;
++    const refused = all.filter((x) => x.none).length;
++    if (refused && sold < left) problem(`${left} units for ${all.length} buyers: ${sold} were sold, and ${refused} buyers heard that none are left: ${JSON.stringify(all.filter((x) => x.none).slice(0, 3).map((x) => x.o))}`);
++    verify(`life ${life}`);
++    for (const region of REGIONS.slice(0, 4)) {
++      await trade(region, "buy", 1); // the last one, or a true "none left"
++      // Sometimes a buyer is being told "none left" while the units come back. They may get one of the two.
++      const early = w.rand() < 0.5 ? trade(region, "buy", 1) : null;
++      if (early) await w.clock.sleep(w.rand() * 20);
++      const back = await trade(region, "refund", early ? 2 : 1 + Math.floor(w.rand() * 2));
++      await early;
++      if (!back.o.ok) continue;
++      if (!early && w.rand() < 0.5) await trade(region, "buy", 9);
++      const { o, none } = await trade(region, "buy", 1);
++      // Another node may still repeat an older "none left" for `exhaustedBackoffMs`. But the region's
++      // own copy knows of the unit, and must say so when it sends the buyer on.
++      const there = [...w.nodes].filter(([n, x]) => n.includes(`/copy/${region}/`) && !(x as any).retired).map(([n]) => n);
++      const own = there.length === 1 && there[0] === back.o.served;
++      if (none && (own || (o.ok && o.served === back.o.served))) problem(`a unit was put back in ${region} just now, and the next buyer there is refused: ${JSON.stringify(o)}, put: ${JSON.stringify(back.o)}`);
++    }
++    verify(`life ${life}`);
++    // Plenty again: copies sell from shares.
++    await mint(3000);
++    const here = () => [...w.nodes].filter(([n, x]) => n.includes(`/${epoch}/copy/`) && (x as any).ready && !(x as any).retired);
++    const were = here().map(([n]) => n);
++    for (let k = 0; k < 4; k++) await Promise.all(REGIONS.map((r) => trade(r, "buy", 1))), await w.clock.sleep(400);
++    const still = here().filter(([n]) => were.includes(n));
++    if (still.length && !still.some(([, x]) => (x as any).share("units").count > 0)) problem(`there are plenty of units, and ${still.length} copies with buyers hold none`);
++    stats.rushes++;
++    verify(`life ${life}`);
++  };
++
+   // ---- the run -----------------------------------------------------------------------
+   let digest = "";
+   await w.run(async () => {
+@@ -941,6 +1008,11 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+         if (left <= 80 && !p.leaseMs && w.rand() < 0.8) await lookForTheLast(life, epoch);
+         else await sellTheRest(life, epoch, left);
+         await restock(life);
++        if (!p.leaseMs) {
++          await rush(life, epoch);
++          await w.clock.sleep(2500);
++          await finalLook(life, epoch);
++        }
+       }
+       if (life < lives - 1) await until("destroy", () => destroy("destroy"));
+     }

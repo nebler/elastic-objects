@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2023"],
+    "types": ["node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "paths": { "@rt/*": ["./build/rec/runtime/src/*"], "@bench/*": ["./build/bench/src/*"], "@tk/*": ["../allowance-bench/third-party/throttlekit/src/src/*"] }
+  },
+  "include": ["src"]
+}

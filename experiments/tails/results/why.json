@@ -1,0 +1,635 @@
+{
+ "kind": "simulated",
+ "rows": [
+  {
+   "case": "exhaustion, E*",
+   "claim": "p99 856 ms",
+   "p99": 1136.9,
+   "p99s": [
+    925.78,
+    1641.3,
+    1136.9
+   ],
+   "requests": 6514,
+   "slow": 66,
+   "meanMs": 1390.9,
+   "share": {
+    "preGossip": 0.42018,
+    "gather": 0.062041,
+    "travel": 0.41603,
+    "fwdGather": 0.019417,
+    "fwd": 0.090388,
+    "other": -0.0080562
+   },
+   "borrowsPerSlow": 2.9545,
+   "joined": 1,
+   "tooLittle": 0.28788,
+   "forwarded": 0.66667,
+   "regions": {
+    "eu": 8,
+    "asia": 58
+   },
+   "perRequest": {
+    "borrows": 0.38502,
+    "borrowsNeeded": 0.25223,
+    "gathers": 0.28876,
+    "forwards": 0.52011,
+    "giveBacks": 0.019496,
+    "givenBack": 188.23
+   },
+   "examples": [
+    {
+     "id": 1770,
+     "region": "asia",
+     "units": 162,
+     "t0": 37524,
+     "t1": 39554,
+     "waits": [
+      {
+       "span": [
+        37526,
+        37811
+       ],
+       "joined": true,
+       "need": 162,
+       "got": 347
+      },
+      {
+       "span": [
+        37811,
+        38534
+       ],
+       "joined": false,
+       "need": 162,
+       "got": 316
+      },
+      {
+       "span": [
+        38534,
+        39551
+       ],
+       "joined": false,
+       "need": 162,
+       "got": 329
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 761.82,
+      "gather": 447.61,
+      "travel": 815.43,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 5.0082
+     },
+     "ms": 2029.9
+    },
+    {
+     "id": 1658,
+     "region": "asia",
+     "units": 163,
+     "t0": 34645,
+     "t1": 36314,
+     "waits": [
+      {
+       "span": [
+        34647,
+        34871
+       ],
+       "joined": true,
+       "need": 163,
+       "got": 509
+      },
+      {
+       "span": [
+        34871,
+        35259
+       ],
+       "joined": false,
+       "need": 163,
+       "got": 1063
+      },
+      {
+       "span": [
+        35259,
+        36060
+       ],
+       "joined": false,
+       "need": 163,
+       "got": 292
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 608.56,
+      "gather": 0,
+      "travel": 804.88,
+      "fwdGather": 0,
+      "fwd": 252.31,
+      "other": 3.3947
+     },
+     "forward": [
+      36060,
+      36313
+     ],
+     "ms": 1669.1
+    },
+    {
+     "id": 1783,
+     "region": "asia",
+     "units": 183,
+     "t0": 34437,
+     "t1": 35747,
+     "waits": [
+      {
+       "span": [
+        34439,
+        34648
+       ],
+       "joined": true,
+       "need": 183,
+       "got": 379
+      },
+      {
+       "span": [
+        34648,
+        35256
+       ],
+       "joined": false,
+       "need": 183,
+       "got": 313
+      },
+      {
+       "span": [
+        35256,
+        35511
+       ],
+       "joined": false,
+       "need": 183,
+       "got": 0
+      }
+     ],
+     "gathers": [
+      [
+       35612,
+       35667
+      ]
+     ],
+     "phases": {
+      "preGossip": 325.17,
+      "gather": 219.99,
+      "travel": 526.92,
+      "fwdGather": 54.591,
+      "fwd": 179.88,
+      "other": 3.4801
+     },
+     "forward": [
+      35511,
+      35746
+     ],
+     "ms": 1310
+    },
+    {
+     "id": 1991,
+     "region": "asia",
+     "units": 181,
+     "t0": 37627,
+     "t1": 38764,
+     "waits": [
+      {
+       "span": [
+        37630,
+        37690
+       ],
+       "joined": true,
+       "need": 181,
+       "got": 266
+      },
+      {
+       "span": [
+        37690,
+        38106
+       ],
+       "joined": false,
+       "need": 181,
+       "got": 180
+      },
+      {
+       "span": [
+        38106,
+        38524
+       ],
+       "joined": false,
+       "need": 181,
+       "got": 0
+      }
+     ],
+     "gathers": [
+      [
+       38602,
+       38675
+      ]
+     ],
+     "phases": {
+      "preGossip": 268.6,
+      "gather": 207.06,
+      "travel": 418.25,
+      "fwdGather": 73.394,
+      "fwd": 165.74,
+      "other": 3.8113
+     },
+     "forward": [
+      38524,
+      38763
+     ],
+     "ms": 1136.9
+    }
+   ]
+  },
+  {
+   "case": "bursty trace, E*",
+   "claim": "p99 1,109 ms",
+   "p99": 753.96,
+   "p99s": [
+    1879,
+    753.96,
+    655.31,
+    1962.8,
+    533.58
+   ],
+   "requests": 48357,
+   "slow": 486,
+   "meanMs": 1281.3,
+   "share": {
+    "preGossip": 0.47418,
+    "gather": 0.00013568,
+    "travel": 0.44342,
+    "fwdGather": 0.00010479,
+    "fwd": 0.078136,
+    "other": 0.0040229
+   },
+   "borrowsPerSlow": 2.9794,
+   "joined": 1,
+   "tooLittle": 0,
+   "forwarded": 0.44239,
+   "regions": {
+    "asia": 324,
+    "eu": 162
+   },
+   "perRequest": {
+    "borrows": 0.070559,
+    "borrowsNeeded": 0.0067002,
+    "gathers": 0.0028331,
+    "forwards": 0.035486,
+    "giveBacks": 0.0086234,
+    "givenBack": 76.245
+   },
+   "examples": [
+    {
+     "id": 13097,
+     "region": "asia",
+     "units": 241,
+     "t0": 67276,
+     "t1": 69552,
+     "waits": [
+      {
+       "span": [
+        67278,
+        67801
+       ],
+       "joined": true,
+       "need": 241,
+       "got": 371
+      },
+      {
+       "span": [
+        67801,
+        68440
+       ],
+       "joined": false,
+       "need": 241,
+       "got": 318
+      },
+      {
+       "span": [
+        68440,
+        69276
+       ],
+       "joined": false,
+       "need": 241,
+       "got": 866
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 1100.3,
+      "gather": 0,
+      "travel": 896.87,
+      "fwdGather": 0,
+      "fwd": 275.66,
+      "other": 3.2836
+     },
+     "forward": [
+      69276,
+      69551
+     ],
+     "ms": 2276.2
+    },
+    {
+     "id": 13412,
+     "region": "asia",
+     "units": 241,
+     "t0": 68637,
+     "t1": 70631,
+     "waits": [
+      {
+       "span": [
+        68640,
+        69276
+       ],
+       "joined": true,
+       "need": 241,
+       "got": 866
+      },
+      {
+       "span": [
+        69276,
+        70055
+       ],
+       "joined": false,
+       "need": 241,
+       "got": 5609
+      },
+      {
+       "span": [
+        70055,
+        70626
+       ],
+       "joined": false,
+       "need": 241,
+       "got": 3173
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 1188.2,
+      "gather": 0,
+      "travel": 798.07,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 7.0581
+     },
+     "ms": 1993.4
+    },
+    {
+     "id": 7820,
+     "region": "asia",
+     "units": 153,
+     "t0": 74990,
+     "t1": 75933,
+     "waits": [
+      {
+       "span": [
+        74992,
+        75295
+       ],
+       "joined": true,
+       "need": 153,
+       "got": 1379
+      },
+      {
+       "span": [
+        75295,
+        75724
+       ],
+       "joined": false,
+       "need": 153,
+       "got": 2074
+      },
+      {
+       "span": [
+        75724,
+        75930
+       ],
+       "joined": false,
+       "need": 153,
+       "got": 2290
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 363.22,
+      "gather": 0,
+      "travel": 574.78,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 5.4306
+     },
+     "ms": 943.43
+    },
+    {
+     "id": 14068,
+     "region": "eu",
+     "units": 153,
+     "t0": 61204,
+     "t1": 61890,
+     "waits": [
+      {
+       "span": [
+        61206,
+        61353
+       ],
+       "joined": true,
+       "need": 153,
+       "got": 2225
+      },
+      {
+       "span": [
+        61353,
+        61639
+       ],
+       "joined": false,
+       "need": 153,
+       "got": 1572
+      },
+      {
+       "span": [
+        61639,
+        61885
+       ],
+       "joined": false,
+       "need": 153,
+       "got": 3133
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 364.24,
+      "gather": 0,
+      "travel": 314.51,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 6.6667
+     },
+     "ms": 685.42
+    }
+   ]
+  },
+  {
+   "case": "shipped defaults, E",
+   "claim": "p99 489 ms",
+   "p99": 508.77,
+   "p99s": [
+    516.84,
+    477.6,
+    498.22,
+    546.23,
+    508.77
+   ],
+   "requests": 15122,
+   "slow": 154,
+   "meanMs": 626.67,
+   "share": {
+    "preGossip": 0.52834,
+    "gather": 0,
+    "travel": 0.46283,
+    "fwdGather": 0,
+    "fwd": 0,
+    "other": 0.0088351
+   },
+   "borrowsPerSlow": 1.0584,
+   "joined": 0.94156,
+   "tooLittle": 0,
+   "forwarded": 0,
+   "regions": {
+    "asia": 70,
+    "sa": 21,
+    "eu": 49,
+    "us-east": 12,
+    "us-west": 2
+   },
+   "perRequest": {
+    "borrows": 0.10184,
+    "borrowsNeeded": 0.030022,
+    "gathers": 0,
+    "forwards": 0,
+    "giveBacks": 0.022881,
+    "givenBack": 58.18
+   },
+   "examples": [
+    {
+     "id": 1448,
+     "region": "us-east",
+     "units": 182,
+     "t0": 26931,
+     "t1": 27842,
+     "waits": [
+      {
+       "span": [
+        26933,
+        27839
+       ],
+       "joined": true,
+       "need": 182,
+       "got": 5550
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 183.79,
+      "gather": 0,
+      "travel": 722.13,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 5.7195
+     },
+     "ms": 911.64
+    },
+    {
+     "id": 3374,
+     "region": "sa",
+     "units": 156,
+     "t0": 74727,
+     "t1": 75408,
+     "waits": [
+      {
+       "span": [
+        74729,
+        75405
+       ],
+       "joined": true,
+       "need": 156,
+       "got": 1300
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 425.61,
+      "gather": 0,
+      "travel": 249.49,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 5.5947
+     },
+     "ms": 680.7
+    },
+    {
+     "id": 1192,
+     "region": "eu",
+     "units": 162,
+     "t0": 21980,
+     "t1": 22582,
+     "waits": [
+      {
+       "span": [
+        21982,
+        22579
+       ],
+       "joined": true,
+       "need": 162,
+       "got": 6063
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 323.34,
+      "gather": 0,
+      "travel": 273.61,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 5.7442
+     },
+     "ms": 602.69
+    },
+    {
+     "id": 1567,
+     "region": "sa",
+     "units": 223,
+     "t0": 31214,
+     "t1": 31762,
+     "waits": [
+      {
+       "span": [
+        31216,
+        31759
+       ],
+       "joined": true,
+       "need": 223,
+       "got": 1117
+      }
+     ],
+     "gathers": [],
+     "phases": {
+      "preGossip": 310.29,
+      "gather": 0,
+      "travel": 232.97,
+      "fwdGather": 0,
+      "fwd": 0,
+      "other": 5.5124
+     },
+     "ms": 548.77
+    }
+   ]
+  }
+ ]
+}

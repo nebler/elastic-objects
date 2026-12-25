@@ -7,6 +7,10 @@
 The text files are the source: `studies.jsonl`, `findings.jsonl`, and one
 `research/revival/<area>.jsonl` per prior-art survey. The database is built
 from them and can be thrown away. README.md describes the fields.
+
+Two optional files hold an audit of the surveys: `corrections.jsonl` (proposed
+changes to single fields) and `rescore.jsonl` (a second scoring by one hand).
+They are loaded into their own tables and change nothing in `prior_art`.
 """
 import json
 import sqlite3
@@ -41,6 +45,12 @@ CREATE VIEW revival_candidates AS
   SELECT name, year, area, status, blocker, agent_unlock, relevance, agent_unlock + relevance AS score, try, key
   FROM prior_art WHERE status IN ('failed', 'never_adopted', 'niche') AND agent_unlock >= 2
   ORDER BY score DESC, relevance DESC, name;
+CREATE TABLE corrections (id INTEGER PRIMARY KEY, prior_art TEXT NOT NULL, field TEXT NOT NULL, old TEXT, new TEXT, reason TEXT NOT NULL, source TEXT);
+CREATE TABLE rescores (prior_art TEXT PRIMARY KEY, agent_unlock INTEGER NOT NULL, relevance INTEGER NOT NULL, reason TEXT NOT NULL);
+CREATE VIEW rescored AS
+  SELECT p.key, p.name, p.area, p.status, p.blocker, p.agent_unlock AS first_unlock, r.agent_unlock AS second_unlock,
+         p.relevance AS first_relevance, r.relevance AS second_relevance, r.reason
+  FROM rescores r JOIN prior_art p ON p.key = r.prior_art;
 CREATE VIEW by_blocker AS
   SELECT blocker, COUNT(*) AS entries, ROUND(AVG(agent_unlock), 2) AS mean_agent_unlock FROM prior_art GROUP BY blocker ORDER BY entries DESC;
 """
@@ -129,9 +139,24 @@ def main():
             for s in e["sources"]:
                 db.execute("INSERT INTO sources (prior_art, url, title, year, quote, read) VALUES (?,?,?,?,?,?)",
                            (key, s["url"], s.get("title"), s.get("year"), s.get("quote"), s["read"]))
+    keys = {k for (k,) in db.execute("SELECT key FROM prior_art")}
+    text = lambda v: v if v is None or isinstance(v, str) else json.dumps(v)
+    if (HERE / "corrections.jsonl").exists():
+        for n, c in rows(HERE / "corrections.jsonl"):
+            if c.get("key") not in keys:
+                problems.append(f"corrections.jsonl:{n}: no entry {c.get('key')!r}")
+                continue
+            db.execute("INSERT INTO corrections (prior_art, field, old, new, reason, source) VALUES (?,?,?,?,?,?)",
+                       (c["key"], c["field"], text(c.get("old")), text(c.get("new")), c["reason"], c.get("source")))
+    if (HERE / "rescore.jsonl").exists():
+        for n, r in rows(HERE / "rescore.jsonl"):
+            if r.get("key") not in keys or r.get("agent_unlock") not in (0, 1, 2, 3) or r.get("relevance") not in (0, 1, 2, 3):
+                problems.append(f"rescore.jsonl:{n}: unknown entry or a score outside 0 to 3")
+                continue
+            db.execute("INSERT OR REPLACE INTO rescores VALUES (?,?,?,?)", (r["key"], r["agent_unlock"], r["relevance"], r["reason"]))
     db.commit()
     db.execute("VACUUM")
-    counts = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("studies", "findings", "prior_art", "sources")}
+    counts = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("studies", "findings", "prior_art", "sources", "corrections", "rescores")}
     db.close()
     print(", ".join(f"{n} {t}" for t, n in counts.items()))
     if problems:

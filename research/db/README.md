@@ -7,6 +7,10 @@
 | `studies.jsonl` | `studies` | One row per study: the question, the finding in two sentences, and the report |
 | `findings.jsonl` | `findings` | Single claims with a number, and how each was obtained |
 | `../revival/<area>.jsonl` | `prior_art`, `sources` | Earlier distributed-systems ideas, what became of them, and whether code-writing agents change the answer |
+| `corrections.jsonl` (optional) | `corrections` | An audit's proposed changes to single fields of prior-art entries: `key`, `field`, `old`, `new`, `reason`, `source` |
+| `rescore.jsonl` (optional) | `rescores` | A second scoring of some entries by one hand: `key`, `agent_unlock`, `relevance`, `reason`. The view `rescored` puts both scores side by side |
+
+The two audit files change nothing in `prior_art`. An entry is corrected by editing its survey file.
 
 Build it with `python3 research/db/build.py`. The script checks every entry and refuses a bad one.
 

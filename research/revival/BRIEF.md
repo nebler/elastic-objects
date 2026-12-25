@@ -1,6 +1,6 @@
 # Brief for the prior-art surveys
 
-Each of the ten surveys in this folder was written by one agent that got this brief, an area and a file name (`<slug>`).
+Each of the ten surveys of round three was written by one agent that got this brief, an area and a file name (`<slug>`). Round four added two surveys under the same brief with new areas: (11) how industries handle one hot, contended object in production (`industries`), and (12) peer-to-peer systems, payment and state channels, grid and high-performance computing, and edge programming models (`p2p-grid-edge`).
 
 You are one of ten research agents working at the same time in a public research repository in your working directory. This is web and library research only. You run no test suites and build nothing.
 

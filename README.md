@@ -40,3 +40,4 @@ Research prototype. Nothing here is production-ready.
 - `REVIEW.md`: code review findings and their status
 - `AGENTS.md`, `llms.txt`: guidance for AI coding agents working in this repo
 - `reviews/`: independent reviews of the API and primitive, and of platform readiness
+- `PLAN.md`: the prioritised plan for what to do next, with the evidence in `plan/`

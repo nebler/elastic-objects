@@ -1,0 +1,3 @@
+/// A read that changes the state it was lent.
+namespace elastic.wrong
+pub fn peek(s: elastic.classes.Sale) -> u64 needs { elastic.classes.Coordinate } { s.set_price(0) }

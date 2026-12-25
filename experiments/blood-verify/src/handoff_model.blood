@@ -1,0 +1,203 @@
+/// The leader moves twice within one epoch, while the epoch may end at any time.
+/// Runtime: `Leader.handoff`, `finishHandoff`, `prepare`, `activate`, `retire`.
+///
+/// The state is one number: how many exclusive calls it includes.
+namespace elastic.handoff_model
+
+@derive(Eq, Copy, Show)
+pub enum Bug {
+    None,
+    /// REVIEW.md, finding 3: a reset that arrives during the pre-copy does not stop the handoff.
+    MoveAfterRetire,
+    /// REVIEW.md, finding 5 (the fix it warns about): `activate` failed, so reopen the gate.
+    ReopenGate,
+    /// REVIEW.md, P1 follow-up: a late duplicate `activate` revives a leader that has moved on.
+    LateRevives,
+    /// REVIEW.md, finding 6: the log was trimmed during the pre-copy, so the tail has a gap.
+    TrimmedTail,
+}
+
+@derive(Copy)
+pub struct Model { pub bug: Bug = Bug.None, pub ops: u8 = 2, pub faults: u8 = 2 }
+
+/// `Moving`: the gate is closed, and `activate` is repeated until it answers.
+@derive(Eq, Hash, Copy, Show)
+enum Role { Absent, Prepared, Active, Moving, Moved, Retired }
+
+/// `base`: the pre-copy this tail was cut from, or `.None` for the whole state.
+/// `from`: the tail starts after this version.
+@derive(Eq, Hash, Copy)
+struct Activate { state: u8, base: Option<u8>, from_: u8 }
+
+@derive(Eq, Hash, Copy)
+struct Node {
+    role: Role = Role.Absent
+    state: u8 = 0
+    /// Entries up to here are gone from the log.
+    trimmed: u8 = 0
+    /// What the successor acknowledged as pre-copied.
+    pre: Option<u8> = .None
+    /// The epoch ended while this one was moving: the successor must stop too.
+    ended: bool = false
+    prepare: Option<u8> = .None
+    activate: Option<Activate> = .None
+    late: Option<Activate> = .None
+    /// The reply to `activate`: true for ok, false for "send the whole state".
+    ok: Option<bool> = .None
+    retire: bool = false
+}
+
+/// `nodes[g]` is the leader of generation `g`. Its message slots hold what is on its way *to* it.
+@derive(Eq, Hash, Copy)
+pub struct World { nodes: [Node; 3], acked: u8 = 0, over: bool = false, faults: u8 }
+
+@derive(Eq, Hash, Copy, Show)
+pub enum Act {
+    Call(u64), Trim(u64), Prepare(u64), PrepareArrives(u64), CloseGate(u64),
+    ActivateArrives(u64), LateActivateArrives(u64), ActivateAnswered(u64), ActivateTimeout(u64),
+    RetireArrives(u64), Crash(u64), EndEpoch,
+}
+
+fn send_activate(m: Model, mut w: World, g: u64, whole: bool) {
+    let n = w.nodes[g]
+    let cut = match n.pre {
+        .Some(v) => if whole || (n.trimmed > v && !(m.bug is .TrimmedTail)) { Option<u8>.None } else { Option.Some(v) },
+        .None => Option<u8>.None,
+    }
+    let from_ = if cut is .Some(v) { std.num.max(v, n.trimmed) } else { 0 }
+    w.nodes[g + 1].activate = .Some(Activate { state: n.state, base: cut, from_ })
+}
+
+/// `Leader.activate`. Returns the answer.
+fn arrive(m: Model, mut n: Node, msg: Activate) -> bool {
+    let fresh = n.role is .Absent | .Prepared
+    if !fresh && !(m.bug is .LateRevives && n.role is .Moved) { return true }
+    if msg.base is .Some(base) {
+        if !(n.role is .Prepared) || n.state != base { return m.bug is .LateRevives && !fresh }
+        n.state = base + (msg.state - msg.from_)
+    } else { n.state = msg.state }
+    n.role = .Active
+    n.trimmed = msg.from_
+    n.pre = .None
+    true
+}
+
+fn next(m: Model, before: World, a: Act) -> Option<World> {
+    let w = before
+    match a {
+        .Call(g) => {
+            if !(w.nodes[g].role is .Active) || w.acked >= m.ops { return .None }
+            w.nodes[g].state += 1
+            w.acked += 1
+        },
+        .Trim(g) => {
+            if !(w.nodes[g].role is .Active) { return .None }
+            w.nodes[g].trimmed = w.nodes[g].state
+        },
+        .Prepare(g) => {
+            if g >= 2 || !(w.nodes[g].role is .Active) || w.nodes[g].pre is .Some(_) || w.nodes[g + 1].prepare is .Some(_) { return .None }
+            w.nodes[g + 1].prepare = .Some(w.nodes[g].state)
+        },
+        .PrepareArrives(g) => {
+            let .Some(v) = w.nodes[g].prepare else { return .None }
+            w.nodes[g].prepare = .None
+            if w.nodes[g].role is .Absent | .Prepared { w.nodes[g].role = .Prepared; w.nodes[g].state = v }
+            w.nodes[g - 1].pre = .Some(v)
+        },
+        .CloseGate(g) => {
+            let n = w.nodes[g]
+            if g >= 2 || n.pre is .None { return .None }
+            if !(n.role is .Active || (m.bug is .MoveAfterRetire && n.role is .Retired)) { return .None }
+            w.nodes[g].role = .Moving
+            send_activate(m, mut w, g, false)
+        },
+        .ActivateArrives(g) => {
+            let .Some(msg) = w.nodes[g].activate else { return .None }
+            w.nodes[g].activate = .None
+            let ok = arrive(m, mut w.nodes[g], msg)
+            w.nodes[g].ok = .Some(ok)
+        },
+        .LateActivateArrives(g) => {
+            let .Some(msg) = w.nodes[g].late else { return .None }
+            w.nodes[g].late = .None
+            let _ = arrive(m, mut w.nodes[g], msg)
+        },
+        .ActivateAnswered(g) => {
+            if g >= 2 { return .None }
+            let .Some(ok) = w.nodes[g + 1].ok else { return .None }
+            w.nodes[g + 1].ok = .None
+            if !(w.nodes[g].role is .Moving) { return .Some(w) }
+            if ok {
+                w.nodes[g].role = .Moved
+                if w.nodes[g].ended { w.nodes[g + 1].retire = true }
+            } else { send_activate(m, mut w, g, true) }
+        },
+        .ActivateTimeout(g) => {
+            if g >= 2 || w.faults == 0 || !(w.nodes[g].role is .Moving) { return .None }
+            w.faults -= 1
+            if w.nodes[g + 1].activate is .Some(msg) { w.nodes[g + 1].late = .Some(msg) }
+            w.nodes[g + 1].activate = .None
+            w.nodes[g + 1].ok = .None
+            if m.bug is .ReopenGate { w.nodes[g].role = .Active; w.nodes[g].pre = .None }
+            else { send_activate(m, mut w, g, false) }
+        },
+        .RetireArrives(g) => {
+            if !w.nodes[g].retire { return .None }
+            w.nodes[g].retire = false
+            match w.nodes[g].role {
+                .Moving => w.nodes[g].ended = true,
+                .Moved => w.nodes[g + 1].retire = true,
+                _ => w.nodes[g].role = .Retired,
+            }
+        },
+        .Crash(g) => {
+            let n = w.nodes[g]
+            if w.faults == 0 || !(n.role is .Prepared | .Moving) { return .None }
+            w.faults -= 1
+            // The pre-copy is in memory only. A leader that was moving goes on, with the whole state.
+            if n.role is .Prepared { w.nodes[g].role = .Absent; w.nodes[g].state = 0 }
+            if n.role is .Moving {
+                if w.nodes[g + 1].activate is .Some(msg) { w.nodes[g + 1].late = .Some(msg) }
+                w.nodes[g + 1].ok = .None
+                send_activate(m, mut w, g, true)
+            }
+        },
+        .EndEpoch => {
+            if w.over { return .None }
+            w.over = true
+            w.nodes[0].retire = true
+        },
+    }
+    if w == before { .None } else { .Some(w) }
+}
+
+impl verify.Model<World, Act> for Model {
+    fn init(m: Self, mut out: Vec<World>) {
+        out.push(World { nodes: [Node { role: .Active }, .{}, .{}], faults: m.faults })
+    }
+    fn actions(m: Self, w: World, mut out: Vec<Act>) {
+        for g in 0..3 {
+            let all: [Act; 11] = [.Call(g), .Trim(g), .Prepare(g), .PrepareArrives(g), .CloseGate(g), .ActivateArrives(g), .LateActivateArrives(g), .ActivateAnswered(g), .ActivateTimeout(g), .RetireArrives(g), .Crash(g)]
+            for a in all { if next(m, w, a) is .Some(_) { out.push(a) } }
+        }
+        if next(m, w, .EndEpoch) is .Some(_) { out.push(.EndEpoch) }
+    }
+    fn step(m: Self, w: World, a: Act) -> Option<World> { next(m, w, a) }
+    fn check(_m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        let live: u64 = 0
+        let stopping = false
+        for n in w.nodes {
+            if n.role is .Active {
+                live += 1
+                if n.state != w.acked { broken.push(verify.FailureId.invariant("leader", .Custom("lost an acknowledged call"))) }
+            }
+            if n.retire || (n.role is .Moving && n.ended) { stopping = true }
+        }
+        if live > 1 { broken.push(verify.FailureId.invariant("leader", .Custom("two are live"))) }
+        if w.over && live > 0 && !stopping { broken.push(verify.FailureId.invariant("leader", .Custom("serves an epoch that ended"))) }
+    }
+}
+impl verify.Named<Act> for Model { fn action_name(_m: Self, a: Act) -> str { "$a" } }
+
+/// The third leader serves every call, after a fault.
+pub fn worth(w: World) -> bool { w.nodes[2].role is .Active && w.acked > 0 && w.faults == 0 }

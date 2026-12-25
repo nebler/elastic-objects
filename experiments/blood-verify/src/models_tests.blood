@@ -1,0 +1,69 @@
+/// The same models as `blood test`: today's protocol is proved within its bounds,
+/// and every seeded defect is caught for the reason it should be.
+namespace elastic.models_tests
+
+fn quantity(m: elastic.quantity_model.Model) -> verify.Proof<elastic.quantity_model.Act> {
+    verify.spec<elastic.quantity_model.Model, elastic.quantity_model.World, elastic.quantity_model.Act>(m).try_explore(.{ name: "quantity", max_states: .Some(400_000) }).verdict
+}
+fn compaction(m: elastic.compaction_model.Model) -> verify.Proof<elastic.compaction_model.Act> {
+    verify.spec<elastic.compaction_model.Model, elastic.compaction_model.World, elastic.compaction_model.Act>(m).try_explore(.{ name: "compaction", max_states: .Some(500_000) }).verdict
+}
+fn handoff(m: elastic.handoff_model.Model) -> verify.Proof<elastic.handoff_model.Act> {
+    verify.spec<elastic.handoff_model.Model, elastic.handoff_model.World, elastic.handoff_model.Act>(m).try_explore(.{ name: "handoff", max_states: .Some(500_000) }).verdict
+}
+fn keys(m: elastic.keys_model.Model) -> verify.Proof<elastic.keys_model.Act> {
+    verify.spec<elastic.keys_model.Model, elastic.keys_model.World, elastic.keys_model.Act>(m).try_explore(.{ name: "keys", max_states: .Some(500_000) }).verdict
+}
+/// The bug is caught, by this invariant and no other.
+fn caught<A>(name: str, proof: verify.Proof<A>, op: str, kind: str) -> verify.BreakVerdict {
+    verify.breaks(name, proof, op: Option.Some(op.clone()), kind: Option.Some(verify.FailureKind.Custom(kind.clone())))
+}
+
+test "units: conserved, and never in two places" {
+    quantity(.{ copies: 1 }).assert_proved()
+    quantity(.{ faults: 1, borrows: 1, returns: 1, release: false }).assert_proved()
+}
+
+test "units: every seeded defect is found" {
+    let two = "in two places"
+    verify.assert_all_break([
+        caught("PutBack", quantity(.{ copies: 1, bug: .PutBack }), "unit", two),
+        caught("ForgetFloor", quantity(.{ copies: 1, bug: .ForgetFloor }), "unit", two),
+        caught("LateRelease", quantity(.{ copies: 1, bug: .LateRelease }), "unit", two),
+        caught("LateGossip", quantity(.{ copies: 1, bug: .LateGossip }), "unit", two),
+        caught("GrantTwice", quantity(.{ copies: 1, bug: .GrantTwice }), "unit", "lost"),
+        caught("NoHarden", quantity(.{ copies: 1, bug: .NoHarden }), "unit", "lost"),
+        caught("LoseGrant", quantity(.{ copies: 1, bug: .LoseGrant }), "unit", "lost"),
+    ])
+}
+
+test "counters: compaction never counts a writer twice" {
+    compaction(.{ adds: 1, faults: 1 }).assert_proved()
+    verify.assert_all_break([
+        caught("LateReport", compaction(.{ bug: .LateReport }), "leader", "counted twice"),
+        caught("LateGossip", compaction(.{ bug: .LateGossip }), "leader", "counted twice"),
+        caught("JoinCompacted", compaction(.{ bug: .JoinCompacted }), "copy", "counted twice"),
+        caught("Increment", compaction(.{ bug: .Increment }), "leader", "counted twice"),
+    ])
+}
+
+test "leaders: one is live, none after its epoch, and no call is lost" {
+    handoff(.{}).assert_proved()
+    verify.assert_all_break([
+        caught("MoveAfterRetire", handoff(.{ bug: .MoveAfterRetire }), "leader", "serves an epoch that ended"),
+        caught("ReopenGate", handoff(.{ bug: .ReopenGate }), "leader", "two are live"),
+        caught("LateRevives", handoff(.{ bug: .LateRevives }), "leader", "two are live"),
+        caught("TrimmedTail", handoff(.{ bug: .TrimmedTail }), "leader", "lost an acknowledged call"),
+    ])
+}
+
+test "keys: a call with a key runs at most once" {
+    keys(.{ repeats: 4, faults: 4 }).assert_proved()
+    verify.assert_all_break([
+        caught("NoFence", keys(.{ bug: .NoFence }), "key", "ran twice"),
+        caught("RepeatIsFirst", keys(.{ bug: .RepeatIsFirst }), "key", "ran twice"),
+        caught("YoungEviction", keys(.{ bug: .YoungEviction }), "key", "ran twice"),
+        caught("RestartForgets", keys(.{ bug: .RestartForgets }), "key", "ran twice"),
+        caught("NoRecheck", keys(.{ bug: .NoRecheck }), "key", "ran twice"),
+    ])
+}

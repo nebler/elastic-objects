@@ -1,0 +1,160 @@
+/// One call with an idempotency key, repeated after an ambiguous failure.
+/// Runtime: `Copy.op`, `Copy.seek`, the leader's search before it runs a keyed merge, `KeyTable`.
+namespace elastic.keys_model
+
+@derive(Eq, Copy, Show)
+pub enum Bug {
+    None,
+    /// `Copy.seek` answers "not here" without promising never to run the key.
+    NoFence,
+    /// AGENTS.md invariant 5: the repeat goes to a copy with `first`, not to the leader.
+    RepeatIsFirst,
+    /// AGENTS.md invariant 10: the leader's table forgets a key that may still be repeated.
+    YoungEviction,
+    /// reviews/round1.md and round2.md: a restart forgets a recent key.
+    RestartForgets,
+    /// The leader does not look at its table again after it asked the copies.
+    NoRecheck,
+}
+
+@derive(Copy)
+pub struct Model { pub bug: Bug = Bug.None, pub repeats: u8 = 2, pub faults: u8 = 2 }
+
+/// What a table says about the key. `Fence`: this copy promised never to run it.
+@derive(Eq, Hash, Copy, Show)
+enum Entry { Nothing, Fence, Ran }
+
+@derive(Eq, Hash, Copy)
+struct Node {
+    key: Entry = Entry.Nothing
+    /// Calls on their way here with `first: true`.
+    calls: u8 = 0
+    /// The key is not at the leader yet. The gossip that carries it may be on its way.
+    unsent: bool = false
+    gossip: bool = false
+    retired: bool = false
+    known: bool = true
+    seek: bool = false
+    found: Option<bool> = .None
+}
+
+@derive(Eq, Hash, Copy)
+pub struct World {
+    nodes: [Node; 2]
+    leader: Entry = Entry.Nothing
+    /// Calls on their way to the leader, without `first`.
+    calls: u8 = 0
+    /// The leader is asking: which copies have not answered.
+    asking: bool = false
+    waiting: [bool; 2] = [false, false]
+    runs: u8 = 0
+    repeats: u8
+    faults: u8
+}
+
+@derive(Eq, Hash, Copy, Show)
+pub enum Act {
+    CallArrives(u64), Gossip(u64), GossipArrives(u64), Retire(u64), SeekArrives(u64), Found(u64), SeekLost(u64), CopyRestarts(u64),
+    /// The router gave up on an earlier attempt and repeats the call.
+    Repeat, RepeatArrives, LeaderRuns, LeaderEvicts,
+}
+
+fn forward(mut w: World) { w.calls = std.num.min(w.calls + 1, 3) }
+
+fn next(m: Model, before: World, a: Act) -> Option<World> {
+    let w = before
+    match a {
+        .CallArrives(i) => {
+            if w.nodes[i].calls == 0 { return .None }
+            w.nodes[i].calls -= 1
+            if w.nodes[i].retired || w.nodes[i].key is .Fence { forward(mut w) }
+            else if w.nodes[i].key is .Nothing { w.nodes[i].key = .Ran; w.nodes[i].unsent = true; w.runs += 1 }
+        },
+        .Gossip(i) => {
+            if !w.nodes[i].unsent || w.nodes[i].gossip { return .None }
+            w.nodes[i].gossip = true
+        },
+        .GossipArrives(i) => {
+            if !w.nodes[i].gossip { return .None }
+            w.nodes[i].gossip = false
+            w.nodes[i].unsent = false
+            w.leader = .Ran
+        },
+        .Retire(i) => {
+            // The final gossip: only a copy without unsent keys is forgotten.
+            if w.nodes[i].retired && w.nodes[i].known && !w.nodes[i].unsent { w.nodes[i].known = false; w.waiting[i] = false }
+            w.nodes[i].retired = true
+        },
+        .SeekArrives(i) => {
+            if !w.nodes[i].seek { return .None }
+            w.nodes[i].seek = false
+            w.nodes[i].found = .Some(w.nodes[i].key is .Ran)
+            if w.nodes[i].key is .Nothing && !(m.bug is .NoFence) { w.nodes[i].key = .Fence }
+        },
+        .Found(i) => {
+            let .Some(ran) = w.nodes[i].found else { return .None }
+            w.nodes[i].found = .None
+            w.waiting[i] = false
+            if ran { w.leader = .Ran }
+        },
+        .SeekLost(i) => {
+            // No answer: the leader refuses the call, it does not guess.
+            if w.faults == 0 || !w.asking || !w.waiting[i] { return .None }
+            w.faults -= 1
+            w.asking = false
+            w.waiting = [false, false]
+            for j in 0..2 { w.nodes[j].found = .None }
+        },
+        .CopyRestarts(i) => {
+            if w.faults == 0 { return .None }
+            w.faults -= 1
+            w.nodes[i].found = .None
+            if m.bug is .RestartForgets { w.nodes[i].key = .Nothing }
+        },
+        .Repeat => {
+            if w.repeats == 0 { return .None }
+            w.repeats -= 1
+            if m.bug is .RepeatIsFirst { w.nodes[1].calls += 1 } else { forward(mut w) }
+        },
+        .RepeatArrives => {
+            if w.calls == 0 || w.asking { return .None }
+            w.calls -= 1
+            if w.leader is .Nothing {
+                w.asking = true
+                for i in 0..2 { w.waiting[i] = w.nodes[i].known; w.nodes[i].seek = w.nodes[i].known; w.nodes[i].found = .None }
+            }
+        },
+        .LeaderRuns => {
+            if !w.asking || w.waiting[0] || w.waiting[1] { return .None }
+            w.asking = false
+            if w.leader is .Nothing || m.bug is .NoRecheck { w.leader = .Ran; w.runs += 1 }
+        },
+        .LeaderEvicts => {
+            if !(m.bug is .YoungEviction) || !(w.leader is .Ran) { return .None }
+            w.leader = .Nothing
+        },
+    }
+    if w == before { .None } else { .Some(w) }
+}
+
+impl verify.Model<World, Act> for Model {
+    fn init(m: Self, mut out: Vec<World>) {
+        out.push(World { nodes: [Node { calls: 1 }, .{}], repeats: m.repeats, faults: m.faults })
+    }
+    fn actions(m: Self, w: World, mut out: Vec<Act>) {
+        for i in 0..2 {
+            let all: [Act; 8] = [.CallArrives(i), .Gossip(i), .GossipArrives(i), .Retire(i), .SeekArrives(i), .Found(i), .SeekLost(i), .CopyRestarts(i)]
+            for a in all { if next(m, w, a) is .Some(_) { out.push(a) } }
+        }
+        let rest: [Act; 4] = [.Repeat, .RepeatArrives, .LeaderRuns, .LeaderEvicts]
+        for a in rest { if next(m, w, a) is .Some(_) { out.push(a) } }
+    }
+    fn step(m: Self, w: World, a: Act) -> Option<World> { next(m, w, a) }
+    fn check(_m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        if w.runs > 1 { broken.push(verify.FailureId.invariant("key", .Custom("ran twice"))) }
+    }
+}
+impl verify.Named<Act> for Model { fn action_name(_m: Self, a: Act) -> str { "$a" } }
+
+/// The call ran once, every repeat was sent, and a fault was used.
+pub fn worth(w: World) -> bool { w.runs == 1 && w.repeats == 0 && w.faults == 0 }

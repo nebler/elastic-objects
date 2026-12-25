@@ -1,0 +1,107 @@
+/// Explores every model and prints what happened. `verify` decides; this only reports.
+namespace elastic.report
+
+fn say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(line) ?? ()
+    std.sys.Stdio.write_out("\n") ?? ()
+}
+
+/// One line per run, and the shortest failing schedule if there is one.
+fn show<A: std.Show>(name: str, proof: verify.Proof<A>, ns: u64) -> bool needs { std.sys.Stdio } {
+    let ms = ns / 1_000_000
+    match proof {
+        .Proved { stats: .Graph { states, edges, depth, .. } } => say("PROVED    $name: $states states, $edges edges, depth $depth, $ms ms"),
+        .Bounded { states, edges, depth, .. } => say("BOUNDED   $name: $states states, $edges edges, depth $depth, $ms ms (not a proof)"),
+        .Violated { id, witness, .. } => {
+            let kind = id.text()
+            say("VIOLATED  $name: $kind, $ms ms")
+            if witness is .Trace { steps, .. } {
+                let n = steps.len()
+                say("          $n steps")
+                for s in steps { say("            $s") }
+            }
+        },
+        .Unknown { detail, .. } => say("UNKNOWN   $name: $detail"),
+        _ => say("?         $name"),
+    }
+    proof is .Violated { .. }
+}
+
+fn quantity(name: str, m: elastic.quantity_model.Model) needs { std.sys.Stdio } {
+    let t = std.perf.now_ns()
+    let r = verify.spec<elastic.quantity_model.Model, elastic.quantity_model.World, elastic.quantity_model.Act>(m).try_explore(.{ name: "quantity", max_states: .Some(400000) })
+    if !show(name, r.verdict, std.perf.now_ns() - t) {
+        let n: u64 = 0
+        for i in 0..r.space.states_len() { if r.space.get_cloned(i) is .Some(w) && elastic.quantity_model.worth(w) { n += 1 } }
+        say("          $n of these are states worth reaching (see `worth`)")
+    }
+}
+fn compaction(name: str, m: elastic.compaction_model.Model) needs { std.sys.Stdio } {
+    let t = std.perf.now_ns()
+    let r = verify.spec<elastic.compaction_model.Model, elastic.compaction_model.World, elastic.compaction_model.Act>(m).try_explore(.{ name: "compaction", max_states: .Some(1500000) })
+    if !show(name, r.verdict, std.perf.now_ns() - t) {
+        let n: u64 = 0
+        for i in 0..r.space.states_len() { if r.space.get_cloned(i) is .Some(w) && elastic.compaction_model.worth(w) { n += 1 } }
+        say("          $n of these are states worth reaching (see `worth`)")
+    }
+}
+fn handoff(name: str, m: elastic.handoff_model.Model) needs { std.sys.Stdio } {
+    let t = std.perf.now_ns()
+    let r = verify.spec<elastic.handoff_model.Model, elastic.handoff_model.World, elastic.handoff_model.Act>(m).try_explore(.{ name: "handoff", max_states: .Some(1500000) })
+    if !show(name, r.verdict, std.perf.now_ns() - t) {
+        let n: u64 = 0
+        for i in 0..r.space.states_len() { if r.space.get_cloned(i) is .Some(w) && elastic.handoff_model.worth(w) { n += 1 } }
+        say("          $n of these are states worth reaching (see `worth`)")
+    }
+}
+fn keys(name: str, m: elastic.keys_model.Model) needs { std.sys.Stdio } {
+    let t = std.perf.now_ns()
+    let r = verify.spec<elastic.keys_model.Model, elastic.keys_model.World, elastic.keys_model.Act>(m).try_explore(.{ name: "keys", max_states: .Some(1500000) })
+    if !show(name, r.verdict, std.perf.now_ns() - t) {
+        let n: u64 = 0
+        for i in 0..r.space.states_len() { if r.space.get_cloned(i) is .Some(w) && elastic.keys_model.worth(w) { n += 1 } }
+        say("          $n of these are states worth reaching (see `worth`)")
+    }
+}
+
+/// Random schedules for worlds that are too large to exhaust. Evidence, not proof.
+fn sampled(name: str, m: elastic.quantity_model.Model, trials: u64) needs { std.sys.Stdio } {
+    let t = std.perf.now_ns()
+    let proof = verify.spec<elastic.quantity_model.Model, elastic.quantity_model.World, elastic.quantity_model.Act>(m).try_campaign(.{ name: "quantity", trials, max_steps: 80 })
+    let ms = (std.perf.now_ns() - t) / 1_000_000
+    match proof {
+        .Sampled { accepted, .. } => say("SAMPLED   $name: $accepted schedules of up to 80 steps, no violation, $ms ms"),
+        .Violated { id, witness, .. } => {
+            let kind = id.text()
+            say("VIOLATED  $name: $kind, $ms ms")
+            if witness is .Tape { witness: w } && w.origin is .Trial { attempt, steps, .. } {
+                let n = steps ?? 0
+                say("          schedule number $attempt, shrunk to $n steps")
+            }
+        },
+        _ => say("?         $name"),
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    say("# Seeded defects")
+    for bug in [elastic.quantity_model.Bug.PutBack, .ForgetFloor, .LateRelease, .GrantTwice, .NoHarden, .LoseGrant, .LateGossip] { quantity("quantity, $bug", .{ bug, copies: 1 }) }
+    for bug in [elastic.compaction_model.Bug.LateReport, .LateGossip, .JoinCompacted, .Increment] { compaction("compaction, $bug", .{ bug }) }
+    for bug in [elastic.handoff_model.Bug.MoveAfterRetire, .ReopenGate, .LateRevives, .TrimmedTail] { handoff("handoff, $bug", .{ bug }) }
+    for bug in [elastic.keys_model.Bug.NoFence, .RepeatIsFirst, .YoungEviction, .RestartForgets, .NoRecheck] { keys("keys, $bug", .{ bug }) }
+    say("# The protocol as it is")
+    quantity("quantity, 1 copy, 2 units, 2 faults, 2 borrows, 2 returns", .{ copies: 1 })
+    quantity("quantity, 2 copies, 2 units, no fault, 1 borrow, 1 return each", .{ faults: 0, borrows: 1, returns: 1 })
+    quantity("quantity, 2 copies, 2 units, 1 fault, 1 borrow, 1 return each, leader never asks", .{ faults: 1, borrows: 1, returns: 1, release: false })
+    quantity("quantity, 2 copies, 2 units, 1 fault, 1 borrow, 1 return each", .{ faults: 1, borrows: 1, returns: 1 })
+    compaction("compaction, 2 copies, 1 add each, 1 fault", .{ adds: 1, faults: 1 })
+    compaction("compaction, 2 copies, 2 adds each, 1 fault", .{ faults: 1 })
+    handoff("handoff, 3 generations, 2 calls, 2 faults", .{})
+    handoff("handoff, 3 generations, 3 calls, 4 faults", .{ ops: 3, faults: 4 })
+    keys("keys, 2 copies, 2 repeats, 2 faults", .{})
+    keys("keys, 2 copies, 4 repeats, 4 faults", .{ repeats: 4, faults: 4 })
+    say("# Too large to exhaust")
+    sampled("quantity, 3 copies, 12 units, 4 faults, 4 borrows, 4 returns", .{ copies: 3, units: 12, faults: 4, borrows: 4, returns: 4 }, 20_000)
+    sampled("the same with PutBack", .{ bug: .PutBack, copies: 3, units: 12, faults: 4, borrows: 4, returns: 4 }, 20_000)
+    sampled("the same with ForgetFloor", .{ bug: .ForgetFloor, copies: 3, units: 12, faults: 4, borrows: 4, returns: 4 }, 20_000)
+}

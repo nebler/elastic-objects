@@ -1,0 +1,137 @@
+/// The explored protocol as an oracle for the TypeScript runtime, compiled to wasm.
+///
+/// The host records what the runtime did to units (see `conform.test.ts`), one
+/// event after another, each followed by the state the runtime was in. This
+/// replays the events through `elastic.quantity`, the file that the explorer
+/// checks, and reports the first one that is not allowed or that led elsewhere.
+///
+/// Trace, in 64-bit words, per event:
+///   op, copy, a, b, n, n x (seq, units), then the runtime's state:
+///   pool, share, borrow_seq, return_seq, returning
+/// `returning` is the union of the units in the return queue. `SKIP` as the pool
+/// or the share means that the host could not look at the moment of the event.
+namespace elastic.oracle
+
+const SKIP: u64 = 18_446_744_073_709_551_615
+
+/// Why the oracle stopped. The host shows the names in `conform.test.ts`.
+const NOT_ALLOWED: u64 = 1
+const POOL: u64 = 2
+const SHARE: u64 = 3
+const SEQS: u64 = 4
+const RETURNING: u64 = 5
+const TWICE: u64 = 6
+const LOST: u64 = 7
+const MALFORMED: u64 = 8
+
+struct Copy_ {
+    purse: elastic.quantity.Purse
+    leader: elastic.quantity.Record
+    /// Every return it ever queued: the network may repeat a message, not invent one.
+    queued: Vec<elastic.quantity.Return>
+}
+
+/// One event. False if the protocol does not allow it here.
+fn apply(mut pool: u64, mut sold: u64, mut twice: bool, mut c: Copy_, op: u64, a: u64, b: u64, list: Vec<elastic.quantity.Return>) -> bool {
+    if op == 1 { return true } // first seen
+    if op == 2 { return elastic.quantity.sell(mut c.purse, a) }
+    if op == 3 {
+        if !elastic.quantity.queue_return(mut c.purse, a) { return false }
+        c.queued.push(elastic.quantity.Return { seq: b, units: a })
+        return c.purse.return_seq == b
+    }
+    if op == 4 {
+        for r in list { if !c.queued.contains(r) { return false } }
+        if elastic.quantity.apply_returns(mut pool, mut c.leader, list, a) { twice = true }
+        return true
+    }
+    if op == 5 {
+        // Acknowledged means that the leader has it.
+        for r in list { if r.seq >= c.leader.floor && !c.leader.applied.contains(r.seq) && c.leader.known { return false } }
+        let seqs: Vec<u64> = list.map { r => r.seq }
+        elastic.quantity.acknowledge(mut c.purse, seqs)
+        return true
+    }
+    if op == 6 { return elastic.quantity.grant(mut pool, mut c.leader, b, a) }
+    if op == 7 { return c.leader.grant_seq == b && c.leader.grant == a && elastic.quantity.adopt(mut c.purse, b, a) }
+    if op == 8 {
+        if elastic.quantity.forget(mut pool, mut c.leader, a) { twice = true }
+        return true
+    }
+    if op == 9 { // the leader sells from the pool
+        if (a & pool) != a { return false }
+        pool = pool - a
+        sold = sold | a
+        return true
+    }
+    false
+}
+
+/// Returns 0 if the whole trace conforms, else a code. `out`: the index of the
+/// event, and the model's pool, share, borrow_seq, return_seq and returning.
+fn check(units: u64, trace: [u64], mut out: [u64]) -> u64 {
+    let pool = units
+    let sold: u64 = 0
+    let copies: Vec<Copy_> = []
+    let at: u64 = 0
+    let event: u64 = 0
+    while at < trace.len() {
+        if at + 5 > trace.len() { return MALFORMED }
+        let op = trace[at]
+        let who = trace[at + 1]
+        let a = trace[at + 2]
+        let b = trace[at + 3]
+        let n = trace[at + 4]
+        at += 5
+        if n > 64 || who > 1000 || at + 2 * n + 5 > trace.len() { return MALFORMED }
+        let list: Vec<elastic.quantity.Return> = []
+        for i in 0..n { list.push(elastic.quantity.Return { seq: trace[at + 2 * i], units: trace[at + 2 * i + 1] }) }
+        at += 2 * n
+        while copies.len() <= who { copies.push(Copy_ { purse: elastic.quantity.Purse {}, leader: elastic.quantity.Record {}, queued: [] }) }
+
+        let twice = false
+        let allowed = apply(mut pool, mut sold, mut twice, mut copies[who], op, a, b, list)
+        let returning: u64 = 0
+        for r in copies[who].purse.returning { returning = returning | r.units }
+        if out.len() >= 6 {
+            out[0] = event
+            out[1] = pool
+            out[2] = copies[who].purse.share
+            out[3] = copies[who].purse.borrow_seq
+            out[4] = copies[who].purse.return_seq
+            out[5] = returning
+        }
+        if !allowed { return NOT_ALLOWED }
+        let seen = pool
+        for part in [sold] { if (seen & part) != 0 { twice = true }; seen = seen | part }
+        let places: Vec<u64> = []
+        for c in copies { elastic.quantity.places(c.purse, c.leader, mut places) }
+        for part in places { if (seen & part) != 0 { twice = true }; seen = seen | part }
+        if twice { return TWICE }
+        if seen != units { return LOST }
+        if trace[at] != SKIP && trace[at] != pool { return POOL }
+        // On the leader's own sales there is no copy to compare.
+        if op != 9 && trace[at + 1] != SKIP {
+            if trace[at + 1] != copies[who].purse.share { return SHARE }
+            if trace[at + 2] != copies[who].purse.borrow_seq || trace[at + 3] != copies[who].purse.return_seq { return SEQS }
+            if trace[at + 4] != returning { return RETURNING }
+        }
+        at += 5
+        event += 1
+    }
+    0
+}
+
+@export("eo_check")
+pub fn eo_check(units: u64, trace: [u64], mut out: [u64]) -> u64 { check(units, trace, mut out) }
+
+/// Keeps the export alive: a cdylib holds what its root calls.
+@export("eo_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let out: Vec<u64> = [0, 0, 0, 0, 0, 0]
+        let none: Vec<u64> = []
+        let _ = eo_check(0, none, mut out)
+    }
+    flag
+}

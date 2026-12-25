@@ -1,0 +1,4 @@
+/// The same, handed to the copy's own host function.
+namespace elastic.wrong
+fn position(_s: elastic.classes.Sale) -> u64 needs { elastic.classes.Coordinate } { elastic.classes.Coordinate.position() }
+pub fn on_a_copy(s: elastic.classes.Sale) -> u64 { elastic.classes.copy_read(s, position) }

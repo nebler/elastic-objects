@@ -1,0 +1,70 @@
+/// Read, merge and exclusive as ordinary Blood: three handles and three services.
+/// Nothing here is a language extension. It is a library of about 80 lines, and
+/// `sale.blood` is an object written with it.
+///
+/// - A **read** gets a borrowed state. It cannot change it.
+/// - A **merge** gets `mut Merge`, which can add to a counter and spend held units, and nothing else.
+/// - An **exclusive** says `needs { Coordinate }`. Only the leader provides that.
+/// - Anything that looks at what other copies may have changed since says `needs { Stale }`.
+namespace elastic.classes
+
+/// The leader's order of calls. A copy has no layer for it, and must not get one.
+pub service Coordinate { fn position() -> u64; }
+
+/// Permission to decide from data that may be old. It does nothing; it is there to be seen in a signature.
+pub service Stale { fn accept(); }
+pub layer Stale.Accepted: Stale { fn accept() {} }
+
+/// Units taken from a share, which must be spent or handed back, exactly once.
+pub linear struct Held { priv units: u64 }
+
+@derive(Eq, Show)
+pub struct Sale {
+    priv sold: u64 = 0
+    priv queue: u64 = 0
+    priv price: u64 = 0
+    priv share: u64 = 0
+}
+pub fn Sale.new(share: u64, price: u64) -> Sale { Sale { share, price } }
+
+/// A value that another copy may have changed since.
+pub struct Hint { priv value: u64 }
+pub fn Hint.value(h: Hint) -> u64 needs { Stale } { Stale.accept(); h.value }
+
+pub fn Sale.queue(s: Sale) -> Hint { Hint { value: s.queue } }
+pub fn Sale.price(s: Sale) -> Hint { Hint { value: s.price } }
+
+/// What a merge may do. There is no way from here to `set`.
+pub struct Merge { priv sale: Sale }
+pub fn Merge.join_queue(mut m: Merge) { m.sale.queue += 1 }
+pub fn Merge.take(mut m: Merge, n: u64) -> Option<Held> {
+    if n == 0 || m.sale.share < n { return .None }
+    m.sale.share -= n
+    .Some(Held { units: n })
+}
+pub fn Merge.sell(mut m: Merge, move h: Held) {
+    let Held { units } = move h
+    m.sale.sold += units
+}
+pub fn Merge.put_back(mut m: Merge, move h: Held) {
+    let Held { units } = move h
+    m.sale.share += units
+}
+pub fn Merge.price(m: Merge) -> Hint { Hint { value: m.sale.price } }
+
+/// Replacing a value needs the leader's order, whoever calls it and however deep.
+pub fn Sale.set_price(mut s: Sale, cents: u64) -> u64 needs { Coordinate } {
+    s.price = cents
+    Coordinate.position()
+}
+
+// ── the two hosts ──────────────────────────────────────────────────────────
+
+/// A copy runs reads and merges. The function types name no service, so a method that needs one does not fit.
+pub fn copy_read(s: Sale, method: Sale -> u64) -> u64 { method(s) }
+pub fn copy_merge(move s: Sale, method: (mut Merge) -> bool) -> (Sale, bool) {
+    let m = Merge { sale: move s }
+    let ok = method(mut m)
+    let Merge { sale } = move m
+    (move sale, ok)
+}

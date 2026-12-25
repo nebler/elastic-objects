@@ -1,0 +1,8 @@
+/// Sells a ticket and hands it back as well: finding 1 of REVIEW.md, inside one process.
+namespace elastic.wrong
+pub fn buy(mut m: elastic.classes.Merge) -> bool {
+    let .Some(ticket) = m.take(1) else { return false }
+    m.sell(move ticket)
+    m.put_back(move ticket)
+    true
+}

@@ -1,0 +1,7 @@
+/// A merge that decides from data that may be old, without saying so.
+namespace elastic.wrong
+pub fn buy(mut m: elastic.classes.Merge) -> bool {
+    if m.price().value() > 1000 { return false }
+    m.join_queue()
+    true
+}

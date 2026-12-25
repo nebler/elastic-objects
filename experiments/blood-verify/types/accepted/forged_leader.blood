@@ -1,0 +1,7 @@
+/// NOT caught. A service is an open interface, so a method can bring a leader of its own.
+/// A sealed service, which only its own package may provide, would close this.
+namespace elastic.wrong
+layer Forged: elastic.classes.Coordinate { fn position() -> u64 { 0 } }
+pub fn reprice(mut s: elastic.classes.Sale) -> u64 {
+    provide { Forged } { s.set_price(1) }
+}

@@ -1,0 +1,10 @@
+/// The quantity protocol of elastic objects as finite models, checked with Blood's `verify` package.
+Package {
+    name: "elastic-verify"
+    src: "src"
+    entry: "elastic.report.main"
+    toolchain: "0.0.22"
+    caps: [.Stdio, .Clock]
+    ffi: Ffi { symbols: ["eo_*"] }
+    deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -1,0 +1,333 @@
+/// The quantity protocol between one leader and its copies, over a network that
+/// loses, delays and reorders, with copies that crash. Every transition of units
+/// goes through `elastic.quantity`; this file adds messages, disks and faults.
+///
+/// Calls are RPCs, as in the runtime. When a caller gives up on one, it cannot
+/// know whether the request was lost, the reply was lost, or the request is still
+/// on its way: `Timeout*` is all three, since a late request may still arrive.
+namespace elastic.quantity_model
+
+/// `.None` is the protocol of the runtime today. Every other value removes one
+/// mechanism whose absence was a real defect (the comment says where it is written down).
+@derive(Eq, Copy, Show)
+pub enum Bug {
+    None,
+    /// REVIEW.md, finding 1: gossip failed, so the returned units go back into the share.
+    PutBack,
+    /// REVIEW.md, P1 follow-up: a restarted copy resends a return that the leader has forgotten.
+    ForgetFloor,
+    /// REVIEW.md, P1 follow-up: a `release` reply that arrives after its copy has drained.
+    LateRelease,
+    /// REVIEW.md, P1 follow-up: a borrow that is repeated is granted again.
+    GrantTwice,
+    /// `Copy.borrowOnce` without `journal.harden()`: the next borrow leaves before the last grant is on disk.
+    NoHarden,
+    /// `Leader.forget` without taking back a grant that never arrived.
+    LoseGrant,
+    /// `Leader.gossip` without `knows()`: a late message of a finished copy still moves units.
+    LateGossip,
+}
+
+@derive(Copy)
+pub struct Model {
+    pub bug: Bug = Bug.None,
+    pub copies: u64 = 2,
+    pub units: u64 = 2,
+    /// Timeouts and crashes in one run.
+    pub faults: u8 = 2,
+    /// Borrows and returns per copy.
+    pub borrows: u64 = 2,
+    pub returns: u64 = 2,
+    /// Whether the leader may ask copies for units back.
+    pub release: bool = true,
+}
+
+@derive(Eq, Hash, Copy, Show)
+pub enum Phase { Live, Retired, Done }
+
+@derive(Eq, Hash)
+struct Gossip { returns: Vec<elastic.quantity.Return>, floor: u64, last: bool, borrow_seq: u64 }
+@derive(Eq, Hash)
+struct Loan { seq: u64, units: u64 }
+
+/// One copy, the leader's record of it, and the messages between them.
+@derive(Eq, Hash)
+struct Node {
+    mem: elastic.quantity.Purse
+    /// What a restart finds. Changes that must not be lost are written before anything leaves the copy.
+    disk: elastic.quantity.Purse
+    phase: Phase = Phase.Live,
+    leader: elastic.quantity.Record
+    /// The call in flight (at most one of request and reply), and one abandoned request.
+    gossip: Option<Gossip> = .None,
+    acked: Option<Vec<u64>> = .None,
+    late_gossip: Option<Gossip> = .None,
+    borrow: Option<u64> = .None,
+    loan: Option<Loan> = .None,
+    late_borrow: Option<u64> = .None,
+    ask: bool = false,
+    handed: Option<Vec<elastic.quantity.Return>> = .None,
+}
+
+@derive(Eq, Hash)
+pub struct World {
+    pool: u64
+    nodes: Vec<Node>
+    faults: u8
+    /// A unit went into a pool that had it already.
+    twice: bool = false
+}
+
+@derive(Eq, Hash, Copy, Show)
+pub enum Act {
+    Sell(u64),
+    /// Send gossip without, or with, one unit to hand back.
+    Gossip(u64), GossipBack(u64),
+    GossipArrives(u64), LateGossipArrives(u64), GossipReply(u64), GossipTimeout(u64),
+    Borrow(u64), BorrowArrives(u64), LateBorrowArrives(u64), LoanArrives(u64), BorrowTimeout(u64),
+    LeaderAsks(u64), AskArrives(u64), HandedArrives(u64), HandedLost(u64),
+    /// The copy retires; then its final gossip, with everything it holds.
+    Retire(u64), FinalGossip(u64),
+    /// Changes that may be lost reach the disk.
+    Flush(u64), Crash(u64),
+}
+
+fn lowest(mask: u64) -> u64 { mask - (mask & (mask - 1)) }
+fn highest(mask: u64) -> u64 {
+    let m = mask
+    while m & (m - 1) != 0 { m = m & (m - 1) }
+    m
+}
+/// `Tokens.split`: the highest `n` units.
+fn split(mask: u64, n: u64) -> u64 {
+    let out: u64 = 0
+    for _ in 0..n {
+        if mask == out { break }
+        out = out | highest(mask - out)
+    }
+    out
+}
+fn all(units: u64) -> u64 { (1u64 << units) - 1 }
+
+fn harden(mut n: Node) { n.disk = n.mem.clone() }
+
+fn send_gossip(mut n: Node, last: bool) {
+    harden(mut n)
+    n.gossip = .Some(Gossip { returns: n.mem.returning.clone(), floor: elastic.quantity.return_floor(n.mem), last, borrow_seq: n.mem.borrow_seq })
+}
+
+/// `Leader.gossip`.
+fn leader_gossip(m: Model, mut pool: u64, mut n: Node, g: Gossip) -> bool {
+    if !n.leader.known { return m.bug is .LateGossip && from_finished(mut pool, g.returns) }
+    if m.bug is .ForgetFloor { n.leader.floor = 0 }
+    let twice = elastic.quantity.apply_returns(mut pool, mut n.leader, g.returns, g.floor)
+    if g.last {
+        if m.bug is .LoseGrant { n.leader.grant_seq = 0 }
+        if elastic.quantity.forget(mut pool, mut n.leader, g.borrow_seq) { twice = true }
+    }
+    twice
+}
+
+/// What a leader does that no longer knows which returns it applied.
+fn from_finished(mut pool: u64, rs: Vec<elastic.quantity.Return>) -> bool {
+    let blank = elastic.quantity.Record {}
+    elastic.quantity.apply_returns(mut pool, mut blank, rs, 0)
+}
+
+/// `Leader.borrow`: at most half of what is left. Returns the loan.
+fn leader_borrow(m: Model, mut pool: u64, mut n: Node, seq: u64) -> Loan {
+    if m.bug is .GrantTwice && n.leader.grant_seq == seq { n.leader.grant_seq = seq - 1 }
+    if elastic.quantity.repeated(n.leader, seq) is .Some(units) { return Loan { seq, units } }
+    let units = split(pool, (elastic.quantity.count(pool) + 1) / 2)
+    let _ = elastic.quantity.grant(mut pool, mut n.leader, seq, units)
+    Loan { seq, units }
+}
+
+fn give_up_gossip(m: Model, mut n: Node) {
+    n.acked = .None
+    if std.mem.take(mut n.gossip) is .Some(g) { n.late_gossip = .Some(g) }
+    if m.bug is .PutBack {
+        for r in n.mem.returning { n.mem.share = n.mem.share | r.units }
+        n.mem.returning = []
+    }
+}
+fn give_up_borrow(mut n: Node) {
+    n.loan = .None
+    if std.mem.take(mut n.borrow) is .Some(seq) { n.late_borrow = .Some(seq) }
+}
+
+/// One step of node `i`. False if `a` is not possible now.
+fn act(m: Model, mut pool: u64, mut faults: u8, mut twice: bool, mut n: Node, a: Act) -> bool {
+    let up = !(n.phase is .Done)
+    let calling = n.gossip is .Some(_) || n.acked is .Some(_)
+    let borrowing = n.borrow is .Some(_) || n.loan is .Some(_)
+    match a {
+        .Sell(_) => {
+            if !(n.phase is .Live) || n.mem.share == 0 { return false }
+            let _ = elastic.quantity.sell(mut n.mem, lowest(n.mem.share))
+            harden(mut n)
+        },
+        .Gossip(_) => {
+            if !(n.phase is .Live) || calling { return false }
+            send_gossip(mut n, false)
+        },
+        .GossipBack(_) => {
+            if !(n.phase is .Live) || calling || n.mem.share == 0 || n.mem.return_seq >= m.returns { return false }
+            let _ = elastic.quantity.queue_return(mut n.mem, highest(n.mem.share))
+            send_gossip(mut n, false)
+        },
+        .GossipArrives(_) => {
+            let .Some(g) = std.mem.take(mut n.gossip) else { return false }
+            if leader_gossip(m, mut pool, mut n, g) { twice = true }
+            n.acked = .Some(g.returns.map { r => r.seq })
+        },
+        .LateGossipArrives(_) => {
+            let .Some(g) = std.mem.take(mut n.late_gossip) else { return false }
+            if leader_gossip(m, mut pool, mut n, g) { twice = true }
+        },
+        .GossipReply(_) => {
+            let .Some(seqs) = std.mem.take(mut n.acked) else { return false }
+            elastic.quantity.acknowledge(mut n.mem, seqs)
+            if n.phase is .Retired && n.mem.returning.len() == 0 && n.mem.share == 0 && !n.leader.known { n.phase = .Done }
+        },
+        .GossipTimeout(_) => {
+            if !calling || faults == 0 { return false }
+            faults -= 1
+            give_up_gossip(m, mut n)
+        },
+        .Borrow(_) => {
+            if !(n.phase is .Live) || borrowing || n.mem.borrow_seq >= m.borrows { return false }
+            if !(m.bug is .NoHarden) { harden(mut n) }
+            n.borrow = .Some(n.mem.borrow_seq + 1)
+        },
+        .BorrowArrives(_) => {
+            let .Some(seq) = std.mem.take(mut n.borrow) else { return false }
+            n.loan = .Some(leader_borrow(m, mut pool, mut n, seq))
+        },
+        .LateBorrowArrives(_) => {
+            let .Some(seq) = std.mem.take(mut n.late_borrow) else { return false }
+            let _ = leader_borrow(m, mut pool, mut n, seq)
+        },
+        .LoanArrives(_) => {
+            let .Some(l) = std.mem.take(mut n.loan) else { return false }
+            let _ = elastic.quantity.adopt(mut n.mem, l.seq, l.units)
+        },
+        .BorrowTimeout(_) => {
+            if !borrowing || faults == 0 { return false }
+            faults -= 1
+            give_up_borrow(mut n)
+        },
+        .LeaderAsks(_) => {
+            if !m.release || !n.leader.known || n.ask || n.handed is .Some(_) { return false }
+            n.ask = true
+        },
+        .AskArrives(_) => {
+            if !n.ask { return false }
+            n.ask = false
+            if !up { return true }
+            if n.mem.share != 0 && n.mem.return_seq < m.returns {
+                let half = split(n.mem.share, (elastic.quantity.count(n.mem.share) + 1) / 2)
+                let _ = elastic.quantity.queue_return(mut n.mem, half)
+            }
+            harden(mut n)
+            n.handed = .Some(n.mem.returning.clone())
+        },
+        .HandedArrives(_) => {
+            let .Some(rs) = std.mem.take(mut n.handed) else { return false }
+            if m.bug is .LateRelease && !n.leader.known { if from_finished(mut pool, rs) { twice = true } }
+            else if elastic.quantity.apply_returns(mut pool, mut n.leader, rs, 0) { twice = true }
+        },
+        .HandedLost(_) => {
+            if n.handed is .None || faults == 0 { return false }
+            faults -= 1
+            n.handed = .None
+        },
+        .Retire(_) => {
+            if !(n.phase is .Live) { return false }
+            n.phase = .Retired
+            harden(mut n)
+        },
+        .FinalGossip(_) => {
+            // It first waits for its own calls to end.
+            if !(n.phase is .Retired) || calling || borrowing { return false }
+            if n.mem.share != 0 { let _ = elastic.quantity.queue_return(mut n.mem, n.mem.share) }
+            send_gossip(mut n, true)
+        },
+        .Flush(_) => {
+            if n.disk == n.mem { return false }
+            harden(mut n)
+        },
+        .Crash(_) => {
+            if !up || faults == 0 { return false }
+            faults -= 1
+            // Its calls die with it. Requests may still arrive; nobody hears the answers.
+            n.acked = .None
+            n.loan = .None
+            if std.mem.take(mut n.gossip) is .Some(g) { n.late_gossip = .Some(g) }
+            if std.mem.take(mut n.borrow) is .Some(seq) { n.late_borrow = .Some(seq) }
+            n.mem = n.disk.clone()
+        },
+    }
+    true
+}
+
+fn of(a: Act) -> u64 {
+    match a {
+        .Sell(i) | .Gossip(i) | .GossipBack(i) | .GossipArrives(i) | .LateGossipArrives(i) | .GossipReply(i) | .GossipTimeout(i)
+        | .Borrow(i) | .BorrowArrives(i) | .LateBorrowArrives(i) | .LoanArrives(i) | .BorrowTimeout(i)
+        | .LeaderAsks(i) | .AskArrives(i) | .HandedArrives(i) | .HandedLost(i)
+        | .Retire(i) | .FinalGossip(i) | .Flush(i) | .Crash(i) => i,
+    }
+}
+
+fn acts(i: u64) -> [Act; 20] {
+    [.Sell(i), .Gossip(i), .GossipBack(i), .GossipArrives(i), .LateGossipArrives(i), .GossipReply(i), .GossipTimeout(i),
+     .Borrow(i), .BorrowArrives(i), .LateBorrowArrives(i), .LoanArrives(i), .BorrowTimeout(i),
+     .LeaderAsks(i), .AskArrives(i), .HandedArrives(i), .HandedLost(i),
+     .Retire(i), .FinalGossip(i), .Flush(i), .Crash(i)]
+}
+
+fn next(m: Model, w: World, a: Act) -> Option<World> {
+    let n = w.clone()
+    let node = w.nodes[of(a)].clone()
+    if !act(m, mut n.pool, mut n.faults, mut n.twice, mut node, a) { return .None }
+    n.nodes[of(a)] = node
+    if n == w { .None } else { .Some(n) }
+}
+
+impl verify.Model<World, Act> for Model {
+    fn init(m: Self, mut out: Vec<World>) {
+        let nodes: Vec<Node> = []
+        for _ in 0..m.copies {
+            nodes.push(Node { mem: elastic.quantity.Purse {}, disk: elastic.quantity.Purse {}, leader: elastic.quantity.Record {} })
+        }
+        out.push(World { pool: all(m.units), nodes, faults: m.faults })
+    }
+    fn actions(m: Self, w: World, mut out: Vec<Act>) {
+        for i in 0..w.nodes.len() {
+            for a in acts(i) { if next(m, w, a) is .Some(_) { out.push(a) } }
+        }
+    }
+    fn step(m: Self, w: World, a: Act) -> Option<World> { next(m, w, a) }
+    fn check(m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        let seen = w.pool
+        let twice: u64 = 0
+        let places: Vec<u64> = []
+        for n in w.nodes { elastic.quantity.places(n.mem, n.leader, mut places) }
+        for p in places { twice = twice | (seen & p); seen = seen | p }
+        if twice != 0 || w.twice { broken.push(verify.FailureId.invariant("unit", .Custom("in two places"))) }
+        if seen != all(m.units) { broken.push(verify.FailureId.invariant("unit", .Custom("lost"))) }
+    }
+}
+
+impl verify.Named<Act> for Model {
+    fn action_name(_m: Self, a: Act) -> str { "$a" }
+}
+
+/// Reached at all? A proof over a space that never sells out or never retires says little.
+pub fn worth(w: World) -> bool {
+    let sold: u64 = 0
+    let done = false
+    for n in w.nodes { sold = sold | n.mem.sold; if n.phase is .Done { done = true } }
+    done && w.faults == 0 && sold != 0
+}

@@ -1,0 +1,6 @@
+/// A merge that looks at the wall clock, so that two runs of it can differ.
+namespace elastic.wrong
+pub fn buy(mut m: elastic.classes.Merge) -> bool {
+    if std.sys.Clock.now() > 0 { m.join_queue() }
+    true
+}

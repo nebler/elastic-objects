@@ -1,0 +1,4 @@
+/// A price change filed as a merge: it needs the leader, and a copy has none.
+namespace elastic.wrong
+fn reprice(mut s: elastic.classes.Sale) -> bool needs { elastic.classes.Coordinate } { s.set_price(900) > 0 }
+pub fn on_a_copy(mut s: elastic.classes.Sale) -> bool { reprice(mut s) }

@@ -1,0 +1,8 @@
+/// Takes a ticket, then answers "sorry" for another reason. The ticket would be gone.
+namespace elastic.wrong
+pub fn buy(mut m: elastic.classes.Merge, allowed: bool) -> bool {
+    let .Some(ticket) = m.take(1) else { return false }
+    if !allowed { return false }
+    m.sell(move ticket)
+    true
+}

@@ -1,0 +1,8 @@
+/// NOT caught. "At most 100 in the queue" is wrong as a merge: two copies can both see 99.
+/// The types make the author write `needs { Stale }`. They cannot know that the rule is broken.
+namespace elastic.wrong
+pub fn join(mut m: elastic.classes.Merge, seen: elastic.classes.Hint) -> bool needs { elastic.classes.Stale } {
+    if seen.value() >= 100 { return false }
+    m.join_queue()
+    true
+}

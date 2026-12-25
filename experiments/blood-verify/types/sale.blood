@@ -1,0 +1,28 @@
+/// A ticket sale written with `elastic.classes`: one method of each class.
+namespace elastic.sale
+
+pub fn waiting(s: elastic.classes.Sale) -> u64 {
+    provide { elastic.classes.Stale.Accepted } { s.queue().value() }
+}
+
+pub fn buy(mut m: elastic.classes.Merge) -> bool {
+    let .Some(ticket) = m.take(1) else { return false }
+    m.sell(move ticket)
+    true
+}
+
+pub fn reprice(mut s: elastic.classes.Sale, cents: u64) -> u64 needs { elastic.classes.Coordinate } {
+    s.set_price(cents)
+}
+
+/// The leader's layer. A real one would fence the commit; a type cannot.
+layer Leader(at: u64): elastic.classes.Coordinate { fn position() -> u64 { at } }
+
+test "each class runs where it may" {
+    let s = elastic.classes.Sale.new(1, 500)
+    let (one, first) = elastic.classes.copy_merge(move s) { mut m => buy(mut m) }
+    let (two, second) = elastic.classes.copy_merge(move one) { mut m => buy(mut m) }
+    assert first && !second
+    assert elastic.classes.copy_read(two) { s => waiting(s) } == 0
+    provide { Leader(7) } { assert reprice(mut two, 900) == 7 }
+}

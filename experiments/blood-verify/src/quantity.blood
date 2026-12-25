@@ -1,0 +1,143 @@
+/// The rules of one quantity, as pure transitions: what a copy and the leader do
+/// to units, to the return queue and to the grant record. No network, no time.
+///
+/// Two callers share this file, so neither can drift from it alone:
+/// `quantity_model.blood` explores it under faults, and `oracle.blood` (compiled
+/// to wasm) checks what the TypeScript runtime did against it.
+///
+/// A set of units is a `u64` bit mask, so an object has at most 64 units.
+namespace elastic.quantity
+
+/// Units handed back, until a reply acknowledges them. Runtime: `TokenReturn`.
+@derive(Eq, Hash, Copy)
+pub struct Return { pub seq: u64, pub units: u64 }
+
+/// A copy's own books. Runtime: `Desk.share`, `Copy.borrowSeq`, `Copy.returning`.
+@derive(Eq, Hash)
+pub struct Purse {
+    pub share: u64 = 0,
+    pub sold: u64 = 0,
+    pub borrow_seq: u64 = 0,
+    pub return_seq: u64 = 0,
+    pub returning: Vec<Return> = [],
+}
+
+/// What the leader remembers about one copy. Runtime: `grants`, `returnsApplied`,
+/// `returnFloor`, and membership in `copies` or `unlisted` (`known`).
+@derive(Eq, Hash)
+pub struct Record {
+    pub known: bool = true,
+    pub grant_seq: u64 = 0,
+    pub grant: u64 = 0,
+    pub floor: u64 = 0,
+    pub applied: Vec<u64> = [],
+}
+
+pub fn count(mask: u64) -> u64 {
+    let n: u64 = 0
+    let m = mask
+    while m != 0 { m = m & (m - 1); n += 1 }
+    n
+}
+
+fn within(part: u64, whole: u64) -> bool { (part & whole) == part }
+
+// ── the copy ───────────────────────────────────────────────────────────────
+
+/// `Copy.settle`: units leave the share for a sale.
+pub fn sell(mut p: Purse, units: u64) -> bool {
+    if units == 0 || !within(units, p.share) { return false }
+    p.share = p.share - units
+    p.sold = p.sold | units
+    true
+}
+
+/// `Copy.queueReturn`: units leave the share, and wait for an acknowledgement.
+pub fn queue_return(mut p: Purse, units: u64) -> bool {
+    if units == 0 || !within(units, p.share) { return false }
+    p.share = p.share - units
+    p.return_seq += 1
+    p.returning.push(Return { seq: p.return_seq, units })
+    true
+}
+
+/// The oldest return that is not acknowledged. Everything below it is settled.
+pub fn return_floor(p: Purse) -> u64 {
+    if p.returning.len() > 0 { p.returning[0].seq } else { p.return_seq + 1 }
+}
+
+/// A gossip reply arrived: the returns it answers are settled.
+pub fn acknowledge(mut p: Purse, seqs: Vec<u64>) {
+    p.returning.retain { r => !seqs.contains(r.seq) }
+}
+
+/// `Copy.borrowOnce`: a grant arrived. Only the next one in order is accepted.
+pub fn adopt(mut p: Purse, seq: u64, units: u64) -> bool {
+    if units == 0 || seq != p.borrow_seq + 1 || (p.share & units) != 0 { return false }
+    p.borrow_seq = seq
+    p.share = p.share | units
+    true
+}
+
+// ── the leader ─────────────────────────────────────────────────────────────
+
+/// `Leader.applyReturns`: each return goes into the pool at most once. The floor
+/// only grows, because a restarted copy may resend what was already settled.
+/// True if a unit was in the pool already: the runtime would hold it twice.
+pub fn apply_returns(mut pool: u64, mut l: Record, returns: Vec<Return>, floor: u64) -> bool {
+    if !l.known { return false }
+    let twice = false
+    let min = std.num.max(l.floor, floor)
+    l.applied.retain { s => s >= min }
+    for r in returns {
+        if r.seq < min || l.applied.contains(r.seq) { continue }
+        l.applied.push(r.seq)
+        if (pool & r.units) != 0 { twice = true }
+        pool = pool | r.units
+    }
+    l.floor = min
+    twice
+}
+
+/// `Leader.repeatedBorrow`: the answer to a borrow that must not be granted
+/// (again), or `.None` if it is new.
+pub fn repeated(l: Record, seq: u64) -> Option<u64> {
+    if !l.known { return .Some(0) }
+    if seq > l.grant_seq { return .None }
+    if seq == l.grant_seq { .Some(l.grant) } else { .Some(0) }
+}
+
+/// The end of `Leader.borrow`: units leave the pool and are remembered as grant `seq`.
+pub fn grant(mut pool: u64, mut l: Record, seq: u64, units: u64) -> bool {
+    if !l.known || seq <= l.grant_seq || units == 0 || !within(units, pool) { return false }
+    pool = pool - units
+    l.grant_seq = seq
+    l.grant = units
+    true
+}
+
+/// `Leader.forget`: the copy is retired and empty. A grant it never received comes back.
+pub fn forget(mut pool: u64, mut l: Record, borrow_seq: u64) -> bool {
+    if !l.known { return false }
+    let twice = false
+    if l.grant_seq > borrow_seq {
+        twice = (pool & l.grant) != 0
+        pool = pool | l.grant
+    }
+    l = Record { known: false }
+    twice
+}
+
+// ── the invariant ──────────────────────────────────────────────────────────
+
+/// Every unit this copy accounts for, one entry per place: its share, what it
+/// sold, returns the leader has not applied, and a grant still on its way.
+pub fn places(p: Purse, l: Record, mut out: Vec<u64>) {
+    out.push(p.share)
+    out.push(p.sold)
+    if !l.known { return }
+    for r in p.returning {
+        if r.seq >= l.floor && !l.applied.contains(r.seq) { out.push(r.units) }
+    }
+    if l.grant_seq > p.borrow_seq { out.push(l.grant) }
+}

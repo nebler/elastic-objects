@@ -1,0 +1,171 @@
+/// A counter whose finished writers are folded into one number (`Leader.compact`),
+/// while copies retire and messages arrive late. Runtime: AGENTS.md invariants 4 and 11.
+///
+/// A delta is a writer's total, never an increment. Copies hear only from the leader.
+namespace elastic.compaction_model
+
+@derive(Eq, Copy, Show)
+pub enum Bug {
+    None,
+    /// reviews/round3.md, finding 1: an answer to `report` that arrives after its
+    /// copy was finished and compacted is joined all the same.
+    LateReport,
+    /// The same for a gossip message (one of the mechanisms that round 3 broke on purpose).
+    LateGossip,
+    /// Compaction without a new log: a copy joins the compacted state into its old one.
+    JoinCompacted,
+    /// A delta that carries an increment instead of the writer's total.
+    Increment,
+}
+
+@derive(Copy)
+pub struct Model { pub bug: Bug = Bug.None, pub adds: u8 = 2, pub faults: u8 = 2 }
+
+/// The replicated state: a slot per writer, and what finished writers left behind.
+@derive(Eq, Hash, Copy)
+struct Count { gone: u8 = 0, slot: [u8; 2] = [0, 0] }
+
+@derive(Eq, Hash, Copy)
+struct Message { total: u8, last: bool }
+
+@derive(Eq, Hash, Copy)
+struct Node {
+    /// What this copy has acknowledged, ever; and how much of it the leader confirmed.
+    total: u8 = 0
+    acked: u8 = 0
+    retired: bool = false
+    done: bool = false
+    known: bool = true
+    view_: Count = .{}
+    /// How many compactions `view_` has seen.
+    age: u8 = 0
+    gossip: Option<Message> = .None
+    late: Option<Message> = .None
+    /// The reply: the leader's state and its compaction count.
+    news: Option<News> = .None
+    asked: bool = false
+    report: Option<u8> = .None
+}
+@derive(Eq, Hash, Copy)
+struct News { count: Count, age: u8, through: u8 }
+
+@derive(Eq, Hash, Copy)
+pub struct World { leader: Count = .{}, age: u8 = 0, nodes: [Node; 2] = [.{}, .{}], faults: u8 }
+
+@derive(Eq, Hash, Copy, Show)
+pub enum Act {
+    Add(u64), Gossip(u64), GossipArrives(u64), LateGossipArrives(u64), NewsArrives(u64), Timeout(u64),
+    AskReport(u64), ReportSent(u64), ReportArrives(u64), Retire(u64), Compact,
+}
+
+fn value(c: Count) -> u8 { c.gone + c.slot[0] + c.slot[1] }
+
+fn join(a: Count, b: Count) -> Count {
+    Count { gone: std.num.max(a.gone, b.gone), slot: [std.num.max(a.slot[0], b.slot[0]), std.num.max(a.slot[1], b.slot[1])] }
+}
+
+fn take(m: Model, mut w: World, i: u64, total: u8) {
+    w.leader.slot[i] = if m.bug is .Increment { w.leader.slot[i] + total } else { std.num.max(w.leader.slot[i], total) }
+}
+
+fn next(m: Model, before: World, a: Act) -> Option<World> {
+    let w = before
+    match a {
+        .Add(i) => {
+            if w.nodes[i].retired || w.nodes[i].total >= m.adds { return .None }
+            w.nodes[i].total += 1
+            w.nodes[i].view_.slot[i] = w.nodes[i].total
+        },
+        .Gossip(i) => {
+            let n = w.nodes[i]
+            if n.done || n.gossip is .Some(_) || n.news is .Some(_) { return .None }
+            let total = if m.bug is .Increment { n.total - n.acked } else { n.total }
+            w.nodes[i].gossip = .Some(Message { total, last: n.retired })
+        },
+        .GossipArrives(i) => {
+            let .Some(g) = w.nodes[i].gossip else { return .None }
+            w.nodes[i].gossip = .None
+            if w.nodes[i].known || m.bug is .LateGossip { take(m, mut w, i, g.total) }
+            if g.last { w.nodes[i].known = false }
+            w.nodes[i].news = .Some(News { count: w.leader, age: w.age, through: g.total })
+        },
+        .LateGossipArrives(i) => {
+            let .Some(g) = w.nodes[i].late else { return .None }
+            w.nodes[i].late = .None
+            if w.nodes[i].known || m.bug is .LateGossip { take(m, mut w, i, g.total) }
+            if g.last { w.nodes[i].known = false }
+        },
+        .NewsArrives(i) => {
+            let .Some(r) = w.nodes[i].news else { return .None }
+            let n = w.nodes[i]
+            n.news = .None
+            n.acked = if m.bug is .Increment { n.acked + r.through } else { std.num.max(n.acked, r.through) }
+            // A copy behind a compaction gets the whole state, which replaces its own;
+            // its unsent writes are joined on top.
+            n.view_ = if r.age == n.age || m.bug is .JoinCompacted { join(n.view_, r.count) } else { r.count }
+            if !n.retired { n.view_.slot[i] = std.num.max(n.view_.slot[i], n.total) }
+            n.age = r.age
+            if n.retired && !n.known { n.done = true }
+            w.nodes[i] = n
+        },
+        .Timeout(i) => {
+            let n = w.nodes[i]
+            if w.faults == 0 || !(n.gossip is .Some(_) || n.news is .Some(_)) { return .None }
+            w.faults -= 1
+            if n.gossip is .Some(g) { w.nodes[i].late = .Some(g) }
+            w.nodes[i].gossip = .None
+            w.nodes[i].news = .None
+        },
+        .AskReport(i) => {
+            let n = w.nodes[i]
+            if !n.known || n.asked || n.report is .Some(_) { return .None }
+            w.nodes[i].asked = true
+        },
+        .ReportSent(i) => {
+            let n = w.nodes[i]
+            if !n.asked { return .None }
+            w.nodes[i].asked = false
+            // Only what is not acknowledged is reported.
+            if !n.done && n.total > n.acked { w.nodes[i].report = .Some(n.total) }
+        },
+        .ReportArrives(i) => {
+            let .Some(total) = w.nodes[i].report else { return .None }
+            w.nodes[i].report = .None
+            if w.nodes[i].known || m.bug is .LateReport { w.leader.slot[i] = std.num.max(w.leader.slot[i], total) }
+        },
+        .Retire(i) => {
+            if w.nodes[i].retired { return .None }
+            w.nodes[i].retired = true
+        },
+        .Compact => {
+            let c = w.leader
+            for i in 0..2 { if !w.nodes[i].known { c.gone += c.slot[i]; c.slot[i] = 0 } }
+            if c == w.leader { return .None }
+            w.leader = c
+            w.age += 1
+        },
+    }
+    if w == before { .None } else { .Some(w) }
+}
+
+impl verify.Model<World, Act> for Model {
+    fn init(m: Self, mut out: Vec<World>) { out.push(World { faults: m.faults }) }
+    fn actions(m: Self, w: World, mut out: Vec<Act>) {
+        for i in 0..2 {
+            let all: [Act; 10] = [.Add(i), .Gossip(i), .GossipArrives(i), .LateGossipArrives(i), .NewsArrives(i), .Timeout(i), .AskReport(i), .ReportSent(i), .ReportArrives(i), .Retire(i)]
+            for a in all { if next(m, w, a) is .Some(_) { out.push(a) } }
+        }
+        if next(m, w, .Compact) is .Some(_) { out.push(.Compact) }
+    }
+    fn step(m: Self, w: World, a: Act) -> Option<World> { next(m, w, a) }
+    fn check(_m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        let truth = w.nodes[0].total + w.nodes[1].total
+        if value(w.leader) > truth { broken.push(verify.FailureId.invariant("leader", .Custom("counted twice"))) }
+        for n in w.nodes { if value(n.view_) > truth { broken.push(verify.FailureId.invariant("copy", .Custom("counted twice"))) } }
+        if !w.nodes[0].known && !w.nodes[1].known && value(w.leader) < truth { broken.push(verify.FailureId.invariant("leader", .Custom("lost"))) }
+    }
+}
+impl verify.Named<Act> for Model { fn action_name(_m: Self, a: Act) -> str { "$a" } }
+
+/// Both writers are finished and folded, and a fault was used.
+pub fn worth(w: World) -> bool { w.leader.gone > 1 && !w.nodes[0].known && !w.nodes[1].known && w.faults == 0 }

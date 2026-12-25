@@ -1,0 +1,40 @@
+{"study": "atlas", "claim": "Across 9 workloads and 3 loads the elastic object wins 3 cells, ties 11 and loses 13 against the simplest standard design.", "basis": "simulated"}
+{"study": "atlas", "claim": "Game economy at 3,000 requests/s: an item lookup takes 3.8 ms against 97 ms, a trade 8 ms against 99 ms.", "basis": "simulated"}
+{"study": "atlas", "claim": "Ad pacing loses at every load; at 300 requests/s p99 is 933 ms against 8 ms.", "basis": "simulated"}
+{"study": "atlas", "claim": "Around 10 calls a second an elastic object costs 3 to 23 times a central object.", "basis": "modelled"}
+{"study": "atlas", "claim": "No workload rule was broken in any of 178 elastic runs.", "basis": "simulated"}
+{"study": "atlas", "claim": "With a scarce quantity at 2,500 calls/s, p99 is 1,041 to 1,579 ms against about 30 ms with plenty.", "basis": "simulated"}
+{"study": "atlas", "claim": "Against a central store that handles 20,000 calls/s, even the game economy becomes a trade-off: trade p99 371 ms against 220 ms.", "basis": "simulated"}
+{"study": "tails", "claim": "84 to 99% of the slow calls' time was a borrow waiting for refunds to be reported, or travelling. Collecting scattered units was at most about 6%.", "basis": "simulated"}
+{"study": "tails", "claim": "With the patch, p99 at the end of a budget is 245 to 580 ms on held-out traces, against about 1,200 ms shipped and 272 to 308 ms central.", "basis": "simulated"}
+{"study": "tails", "claim": "With an ample budget and smooth traffic, p99 falls from 497 ms shipped to 7 ms with the patch.", "basis": "simulated"}
+{"study": "tails", "claim": "Wrong refusals under message loss or crashes rise to 23 to 29% of refusals, from 4 to 18%.", "basis": "simulated"}
+{"study": "tails", "claim": "Free lending between neighbouring copies would cut the end-of-budget p99 only from 257 to 243 ms.", "basis": "simulated"}
+{"study": "tails", "claim": "Free units never fell below zero in 950 simulated runs, 168 of them with lost and doubled messages.", "basis": "simulated"}
+{"study": "tails", "claim": "The runtime can say none left too early in a crowd: with 65 units and 90 buyers only 59 to 64 were sold in 8 of 30 runs.", "basis": "simulated"}
+{"study": "adaptive", "claim": "At a steady 10 requests/s today's policy started 11 copies and moved the leader 101 times in ten minutes: $7.43 per million requests against $2.31 central.", "basis": "modelled"}
+{"study": "adaptive", "claim": "The adaptive policy costs at most 35% more than a central object wherever central keeps up, mostly under 20%.", "basis": "modelled"}
+{"study": "adaptive", "claim": "At 1,000 requests/s a central object turns away 37% of callers and the adaptive policy none.", "basis": "simulated"}
+{"study": "adaptive", "claim": "Near the end of a budget p99 is 259 to 935 ms adaptive against 233 to 366 ms central.", "basis": "simulated"}
+{"study": "adaptive", "claim": "Nothing was oversold in 150 fault runs with 3,790 crashes and 1,722 copy starts.", "basis": "simulated"}
+{"study": "adaptive", "claim": "A confirmed write could be lost when two gossips of a stopping copy overlapped and one message was lost. Fixed in the runtime.", "basis": "simulated"}
+{"study": "ownership", "claim": "At 1,000 buyers/s one object per section sells 1,379 seats/s, ownership 968, fixed shards 753, the leader alone 477.", "basis": "simulated"}
+{"study": "ownership", "claim": "When demand moves between regions a named seat takes 14 ms with ownership, against 86 ms for an object per section.", "basis": "simulated"}
+{"study": "ownership", "claim": "Ownership wrongly answered none left 433 times in 27,280 such answers at 300 buyers/s; the other designs never did.", "basis": "simulated"}
+{"study": "ownership", "claim": "No seat was sold twice or lost in 320 random fault runs.", "basis": "simulated"}
+{"study": "ownership", "claim": "For table rows with strong locality an exact call takes 8 ms instead of 111 ms.", "basis": "simulated"}
+{"study": "blood-failover", "claim": "After a takeover a caller can be told ran: no about a call that ran; the repeat is applied twice. Found in 9 steps and reproduced on the patched core.", "basis": "checked"}
+{"study": "blood-failover", "claim": "After destroy returned, a leader it never heard of acknowledged 38 calls in 20 s with the directory's region cut off.", "basis": "simulated"}
+{"study": "blood-failover", "claim": "No acknowledged call lost and no keyed call applied twice across takeover, in a complete search of 1,986,483 states.", "basis": "checked"}
+{"study": "blood-failover", "claim": "A census before destroy and reset passes complete searches of up to 5,207,792 states.", "basis": "checked"}
+{"study": "blood-failover", "claim": "The checker caught 25 of 25 planted defects.", "basis": "checked"}
+{"study": "hot-objects", "claim": "Cloudflare Workflows reported that busy customers could send thousands of requests per second to one account object; version 2 batches slot requests once per second.", "basis": "reported"}
+{"study": "hot-objects", "claim": "Alibaba reported that throughput on a single hot row fell as traffic rose during flash sales; an optimised database reached about 31,000 transactions/s in a test.", "basis": "reported"}
+{"study": "hot-objects", "claim": "No public case was found of one scarce balance losing sales because demand moved between regions.", "basis": "judgement"}
+{"study": "tails-literature", "claim": "Samya measured p99 of 65.1 ms with majority redistribution against 213.9 ms for reactive escrow.", "basis": "reported"}
+{"study": "tails-literature", "claim": "The last unit behind a partition, a surprise burst and two isolated copies wanting one key are costs that can be moved but not removed.", "basis": "judgement"}
+{"study": "benchmark", "claim": "For LLM metering a central object with an early start adds no wait at the median and is 40 to 50% cheaper.", "basis": "simulated"}
+{"study": "benchmark", "claim": "ThrottleKit federate() admitted 1,000 of 1,000 requests against a limit of 100.", "basis": "measured"}
+{"study": "assurance", "claim": "The stress harness alone kills 144 of 158 hand-written mutants in 200 seeds.", "basis": "measured"}
+{"study": "blood", "claim": "The Blood oracle accepted 10,986 steps over 40 runs and rejected 26 of 40 runs with a known defect put back.", "basis": "measured"}
+{"study": "failover", "claim": "With vaults, exact calls resume a median of 3.5 s after the leader's region is cut off; exact calls from the leader's region go from 5 to 117 ms.", "basis": "simulated"}

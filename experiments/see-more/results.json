@@ -1,0 +1,1181 @@
+{
+ "none random 1+60": {
+  "at": null,
+  "cpu": 41.85
+ },
+ "none pct 1+60": {
+  "at": null,
+  "cpu": 23.28
+ },
+ "none aimed 1+60": {
+  "at": null,
+  "cpu": 52.08
+ },
+ "none fork 1+60": {
+  "at": null,
+  "cpu": 54.2
+ },
+ "doubt-forgotten random 1+30": {
+  "at": 4,
+  "cpu": 5.31,
+  "by": "run 4: seed 4, life 1, t=115273: claim i1872 ran just now, and is said not to have run: the object was destroyed"
+ },
+ "doubt-forgotten pct 1+30": {
+  "at": 21,
+  "cpu": 10.61,
+  "by": "run 21: seed 21, life 0, t=13806: count i39 ran just now, and is said not to have run: the object was destroyed | buy i40 ran just now, and is said not to have run: the object was destroyed [REPLAY='{\"seed\":21,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "doubt-forgotten aimed 1+30": {
+  "at": null,
+  "cpu": 31.28
+ },
+ "doubt-forgotten fork 1+30": {
+  "at": 4,
+  "cpu": 5.43,
+  "by": "run 4: seed 4, life 1, t=115273: claim i1872 ran just now, and is said not to have run: the object was destroyed [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "false-sold-out random 1+30": {
+  "at": 4,
+  "cpu": 6.390000000000001,
+  "by": "run 4: seed 4, life 2, t=196186: 4 units are left, and 3 for i4797 were refused: {\"ok\":true,\"value\":{\"soldOut\":true},\"served\":\"Stress/11/leader/us-west/8\"}"
+ },
+ "false-sold-out pct 1+30": {
+  "at": 15,
+  "cpu": 5.88,
+  "by": "run 15: seed 15, life 1, t=207182: 6 units are left, and 4 for i139 were refused: {\"ok\":true,\"value\":{\"soldOut\":true},\"served\":\"Stress/3/leader/asia/7\"} [REPLAY='{\"seed\":15,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "false-sold-out aimed 1+30": {
+  "at": 1,
+  "cpu": 0.6799999999999999,
+  "by": "run 1: seed 1, life 0, t=59345: 1 units are left, and 1 for i226 were refused: {\"ok\":true,\"value\":{\"soldOut\":true},\"served\":\"Stress/3/leader/us-west/17\"} [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "false-sold-out fork 1+30": {
+  "at": 4,
+  "cpu": 7.859999999999999,
+  "by": "run 4: seed 4, life 2, t=196186: 4 units are left, and 3 for i4797 were refused: {\"ok\":true,\"value\":{\"soldOut\":true},\"served\":\"Stress/11/leader/us-west/8\"} [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "late-gossip-joined random 1+30": {
+  "at": 20,
+  "cpu": 15.360000000000001,
+  "by": "run 20: seed 20, life 0, t=26009: audit: cents: the state shows 132 units (519 put, 387 taken), and the books 135 (519 and 384) | audit: tokens: the state shows 44 units (173 put, 129 taken), and the books 45 (173 and 128)"
+ },
+ "late-gossip-joined pct 1+30": {
+  "at": 9,
+  "cpu": 4.67,
+  "by": "run 9: seed 9, life 0, t=28664: the end: hits: 28 instead of 25 | the end: amount: 292 instead of 242 | the end: votes: {\"down\":14,\"b2\":19,\"b1\":8,\"b0\":13} instead of {\"down\":14,\"b2\":18,\"b1\":8,\"b0\":11} [REPLAY='{\"seed\":9,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "late-gossip-joined aimed 1+30": {
+  "at": 1,
+  "cpu": 0.4,
+  "by": "run 1: seed 1, life 0, t=25604: audit: cents: the state shows 102 units (189 put, 87 taken), and the books 105 (189 and 84) | audit: tokens: the state shows 34 units (63 put, 29 taken), and the books 35 (63 and 28) [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "late-gossip-joined fork 1+30": {
+  "at": 19,
+  "cpu": 23.32,
+  "by": "run 19: seed 11, life 0, t=36883: audit: cents: the state shows 88 units (128 put, 40 taken), and the books 63 (103 and 40) | audit: tokens: the state shows 28 units (40 put, 12 taken), and the books 21 (33 and 12) [REPLAY='{\"seed\":11,\"kind\":\"fork\",\"forks\":[{\"at\":9292.548831124208,\"dice\":1781439385,\"nodes\":[\"Stress/2/leader/us-e"
+ },
+ "take-after-put-same-run random 1+30": {
+  "at": 3,
+  "cpu": 0.74,
+  "by": "run 3: seed 3, life 0, t=27247: audit: cents: the state shows 99 units (249 put, 150 taken), and the books 63 (249 and 186) | audit: scrap: the state shows 67 units (80 put, 13 taken), and the books 71 (84 and 13) | audit: tokens: the state shows 33 units (75 put, 42 taken), and the books 21 (75 and 54)"
+ },
+ "take-after-put-same-run pct 1+30": {
+  "at": 3,
+  "cpu": 0.88,
+  "by": "run 3: seed 3, life 1, t=110441: audit: tokens: the state shows 2 units (67 put, 65 taken), and the books 0 (67 and 67) [REPLAY='{\"seed\":3,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "take-after-put-same-run aimed 1+30": {
+  "at": 2,
+  "cpu": 0.8,
+  "by": "run 2: seed 2, life 0, t=5553: audit under load: cents: the state shows 165 units (192 put, 27 taken), and the books 159 (192 and 33) | audit under load: scrap: the state shows 50 units (52 put, 2 taken), and the books 49 (52 and 3) | audit under load: tokens: the state shows 55 units (62 put, 7 taken), and the books 53 (62 and "
+ },
+ "take-after-put-same-run fork 1+30": {
+  "at": 3,
+  "cpu": 0.98,
+  "by": "run 3: seed 3, life 0, t=27247: audit: cents: the state shows 99 units (249 put, 150 taken), and the books 63 (249 and 186) | audit: scrap: the state shows 67 units (80 put, 13 taken), and the books 71 (84 and 13) | audit: tokens: the state shows 33 units (75 put, 42 taken), and the books 21 (75 and 54) [REPLAY='{\"seed\":3,\"kind\""
+ },
+ "rename-forgotten random 1+30": {
+  "at": 5,
+  "cpu": 7.5200000000000005,
+  "by": "run 5: seed 5, life 1, t=54490: a read at Stress/5/copy/us-east/5 saw: 0 exclusive calls ran, and the register says 48 | a read at Stress/5/copy/us-east/5 saw: hits: 98 instead of 1 | a read at Stress/5/copy/us-east/5 saw: amount: 1362 instead of 25 | a read at Stress/5/copy/us-east/5 saw: top: 39 instead of 25"
+ },
+ "rename-forgotten pct 1+30": {
+  "at": 5,
+  "cpu": 2.39,
+  "by": "run 5: seed 5, life 0, t=7609: a read at Stress/1/leader/us-east/0 saw: exclusive call number 1 is missing (i59 is number 13) | a read at Stress/1/leader/us-east/0 saw: 1 exclusive calls ran, and the register says 13 | a read at Stress/1/leader/us-east/0 saw: hits: 24 instead of 6 | a read at Stress/1/leader/us-east/0 saw: amoun"
+ },
+ "rename-forgotten aimed 1+30": {
+  "at": 5,
+  "cpu": 8.06,
+  "by": "run 5: seed 5, life 1, t=56349: a read at Stress/4/leader/us-east/0 saw: exclusive call number 1 is missing (i771 is number 47) | a read at Stress/4/leader/us-east/0 saw: 13 exclusive calls ran, and the register says 59 | a read at Stress/4/leader/us-east/0 saw: hits: 142 instead of 26 | a read at Stress/4/leader/us-east/0 saw: "
+ },
+ "rename-forgotten fork 1+30": {
+  "at": 5,
+  "cpu": 9.360000000000001,
+  "by": "run 5: seed 5, life 1, t=54490: a read at Stress/5/copy/us-east/5 saw: 0 exclusive calls ran, and the register says 48 | a read at Stress/5/copy/us-east/5 saw: hits: 98 instead of 1 | a read at Stress/5/copy/us-east/5 saw: amount: 1362 instead of 25 | a read at Stress/5/copy/us-east/5 saw: top: 39 instead of 25 [REPLAY='{\"seed\":"
+ },
+ "leader-take-not-journaled random 1+30": {
+  "at": 3,
+  "cpu": 1.04,
+  "by": "run 3: seed 3, life 1, t=61048: audit: scrap: the state shows 62 units (72 put, 10 taken), and the books 63 (72 and 9)"
+ },
+ "leader-take-not-journaled pct 1+30": {
+  "at": 16,
+  "cpu": 7.46,
+  "by": "run 16: seed 16, life 0, t=18322: the end: serial 14 went to i46,i84 | the end: serial 15 went to i53,i85 | serial 14 of i84 went to i46,i84 | serial 15 of i85 went to i53,i85 [REPLAY='{\"seed\":16,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "leader-take-not-journaled aimed 1+30": {
+  "at": 5,
+  "cpu": 6,
+  "by": "run 5: seed 5, life 0, t=5840: a read at Stress/1/leader/us-east/0 saw: serial 43 went to i63,i64 | a read at Stress/1/leader/us-east/0 saw: serial 44 went to i63,i75 [REPLAY='{\"seed\":5,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "leader-take-not-journaled fork 1+30": {
+  "at": 3,
+  "cpu": 1.23,
+  "by": "run 3: seed 3, life 1, t=61048: audit: scrap: the state shows 62 units (72 put, 10 taken), and the books 63 (72 and 9) [REPLAY='{\"seed\":3,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "handoff-reopens random 1+30": {
+  "at": 1,
+  "cpu": 0.16999999999999998,
+  "by": "run 1: seed 1, life 0, t=3615: two leaders in epoch 1: Stress/1/leader/us-west/2 and Stress/1/leader/sa/3 | two leaders in epoch 1: Stress/1/leader/sa/3 and Stress/1/leader/us-west/2"
+ },
+ "handoff-reopens pct 1+30": {
+  "at": 4,
+  "cpu": 1.6600000000000001,
+  "by": "run 4: seed 4, life 1, t=56574: two leaders in epoch 3: Stress/3/leader/us-east/0 and Stress/3/leader/eu/1 | two leaders in epoch 3: Stress/3/leader/eu/1 and Stress/3/leader/us-east/0 | audit under load: cents: 177 tokens were minted and 147 are accounted for | audit under load: scrap: 144 tokens were minted and 137 are accounte"
+ },
+ "handoff-reopens aimed 1+30": {
+  "at": 1,
+  "cpu": 0.37,
+  "by": "run 1: seed 1, life 0, t=11672: the key of mint i61 is forgotten after 6333 ms | the key of mint i61 is forgotten after 6751 ms | the key of mint i61 is forgotten after 6955 ms [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "handoff-reopens fork 1+30": {
+  "at": 1,
+  "cpu": 0.19,
+  "by": "run 1: seed 1, life 0, t=3615: two leaders in epoch 1: Stress/1/leader/us-west/2 and Stress/1/leader/sa/3 | two leaders in epoch 1: Stress/1/leader/sa/3 and Stress/1/leader/us-west/2 [REPLAY='{\"seed\":1,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "grant-taken-back-twice random 1+30": {
+  "at": 2,
+  "cpu": 0.31999999999999995,
+  "by": "run 2: seed 2, life 0, t=4677: audit under load: cents: token 218 is in the pool and in the pool | audit under load: scrap: token 50 is in the pool and in the pool | audit under load: tokens: token 72 is in the pool and in the pool"
+ },
+ "grant-taken-back-twice pct 1+30": {
+  "at": 1,
+  "cpu": 0.23,
+  "by": "run 1: seed 1, life 0, t=30398: audit: cents: token 177 is in the pool and in the pool | audit: cents: 180 tokens were minted and 183 are accounted for | audit: scrap: token 43 is in the pool and in the pool | audit: scrap: 48 tokens were minted and 49 are accounted for [REPLAY='{\"seed\":1,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "grant-taken-back-twice aimed 1+30": {
+  "at": 1,
+  "cpu": 0.44,
+  "by": "run 1: seed 1, life 0, t=25594: audit: cents: token 141 is in the pool and in the pool | audit: cents: token 150 is in the pool and in the pool | audit: cents: 189 tokens were minted and 240 are accounted for | audit: scrap: token 56 is in the pool and in the pool [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "grant-taken-back-twice fork 1+30": {
+  "at": 2,
+  "cpu": 0.37,
+  "by": "run 2: seed 2, life 0, t=4677: audit under load: cents: token 218 is in the pool and in the pool | audit under load: scrap: token 50 is in the pool and in the pool | audit under load: tokens: token 72 is in the pool and in the pool [REPLAY='{\"seed\":2,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "prepare-on-active random 1+30": {
+  "at": 11,
+  "cpu": 13.45,
+  "by": "run 11: seed 11, life 0, t=15357: a read at Stress/2/copy/us-east/0 saw: hits: 18 instead of 16 | a read at Stress/2/copy/us-east/0 saw: amount: 268 instead of 202 | a read at Stress/2/copy/us-east/0 saw: votes: {\"b0\":12,\"down\":11,\"b1\":8,\"b2\":1} instead of {\"b0\":10,\"down\":11,\"b1\":8,\"b2\":1} | a read at Stress/2/copy/us-east/0 saw"
+ },
+ "prepare-on-active pct 1+30": {
+  "at": 6,
+  "cpu": 3.33,
+  "by": "run 6: seed 6, life 0, t=33621: audit: cents: the state shows 1833 units (1836 put, 3 taken), and the books 1815 (1836 and 21) | audit: scrap: the state shows 45 units (48 put, 3 taken), and the books 51 (56 and 5) | audit: tokens: the state shows 611 units (612 put, 1 taken), and the books 605 (612 and 7) [REPLAY='{\"seed\":6,\"ki"
+ },
+ "prepare-on-active aimed 1+30": {
+  "at": 1,
+  "cpu": 0.49,
+  "by": "run 1: seed 1, life 0, t=31397: audit: cents: the state shows 108 units (219 put, 111 taken), and the books 105 (219 and 114) | audit: tokens: the state shows 36 units (73 put, 37 taken), and the books 35 (73 and 38) [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "prepare-on-active fork 1+30": {
+  "at": 16,
+  "cpu": 19.29,
+  "by": "run 16: seed 6, life 2, t=141529: acknowledged note i567 is gone | acknowledged grab i568 is gone | acknowledged mint i565 is gone | 8 serials sold, and 9 units spent [REPLAY='{\"seed\":6,\"kind\":\"fork\",\"forks\":[{\"at\":11163.647491415613,\"dice\":1753306587,\"nodes\":[\"Stress/dir/us-east\",\"Stress/1/leader/sa/1\"]},{\"at\":56988.22101815599"
+ },
+ "max-takes-last random 1+30": {
+  "at": 21,
+  "cpu": 16.25,
+  "by": "run 21: seed 21, life 0, t=5911: i29 (exact) saw: top: 34 instead of 37 | i28 (exact) saw: top: 34 instead of 37"
+ },
+ "max-takes-last pct 1+30": {
+  "at": 5,
+  "cpu": 2.33,
+  "by": "run 5: seed 5, life 0, t=20365: a read at Stress/3/copy/us-east/1 saw: top: 36 instead of 39 [REPLAY='{\"seed\":5,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "max-takes-last aimed 1+30": {
+  "at": 6,
+  "cpu": 8.590000000000002,
+  "by": "run 6: seed 6, life 2, t=164593: joining a delta again changes the state [REPLAY='{\"seed\":6,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "max-takes-last fork 1+30": {
+  "at": 7,
+  "cpu": 10.68,
+  "by": "run 7: seed 6, life 1, t=72799: joining a delta again changes the state [REPLAY='{\"seed\":6,\"kind\":\"fork\",\"forks\":[{\"at\":11163.647491415613,\"dice\":1753306587,\"nodes\":[\"Stress/dir/us-east\",\"Stress/1/leader/sa/1\"]}]}']"
+ },
+ "destroyed-says-no random 1+30": {
+  "at": 4,
+  "cpu": 4.720000000000001,
+  "by": "run 4: seed 4, life 1, t=115273: claim i1872 ran just now, and is said not to have run: the object was destroyed"
+ },
+ "destroyed-says-no pct 1+30": {
+  "at": 21,
+  "cpu": 8.18,
+  "by": "run 21: seed 21, life 0, t=13806: count i39 ran just now, and is said not to have run: the object was destroyed | buy i40 ran just now, and is said not to have run: the object was destroyed [REPLAY='{\"seed\":21,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "destroyed-says-no aimed 1+30": {
+  "at": null,
+  "cpu": 25.55
+ },
+ "destroyed-says-no fork 1+30": {
+  "at": 4,
+  "cpu": 6.37,
+  "by": "run 4: seed 4, life 1, t=115273: claim i1872 ran just now, and is said not to have run: the object was destroyed [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "applied-return-not-journaled random 1+30": {
+  "at": 5,
+  "cpu": 6.859999999999999,
+  "by": "run 5: seed 5, life 0, t=5640: a read at Stress/1/copy/asia/6 saw: serial 47 went to i126,i135"
+ },
+ "applied-return-not-journaled pct 1+30": {
+  "at": 30,
+  "cpu": 12.37,
+  "by": "run 30: seed 30, life 1, t=53523: audit under load: scrap: 76 tokens were minted and 79 are accounted for [REPLAY='{\"seed\":30,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "applied-return-not-journaled aimed 1+30": {
+  "at": 5,
+  "cpu": 7.6499999999999995,
+  "by": "run 5: seed 5, life 1, t=70671: audit: cents: 234 tokens were minted and 236 are accounted for [REPLAY='{\"seed\":5,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "applied-return-not-journaled fork 1+30": {
+  "at": 5,
+  "cpu": 7.88,
+  "by": "run 5: seed 5, life 0, t=5640: a read at Stress/1/copy/asia/6 saw: serial 47 went to i126,i135 [REPLAY='{\"seed\":5,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "destroy-without-leader random 1+30": {
+  "at": 3,
+  "cpu": 1.08,
+  "by": "run 3: seed 3, life 1, t=43251: destroy calls Stress/1/copy/asia/56 silent, and it was there | destroy calls Stress/1/copy/sa/58 silent, and it was there | destroy calls Stress/1/copy/us-east/20 silent, and it was there | destroy calls Stress/1/copy/eu/21 silent, and it was there"
+ },
+ "destroy-without-leader pct 1+30": {
+  "at": 4,
+  "cpu": 1.48,
+  "by": "run 4: seed 4, life 1, t=42430: destroy calls Stress/1/copy/us-east/0 silent, and it was there | destroy calls Stress/1/copy/us-east/3 silent, and it was there | destroy calls Stress/1/copy/eu/5 silent, and it was there | destroy calls Stress/1/copy/us-west/4 silent, and it was there [REPLAY='{\"seed\":4,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "destroy-without-leader aimed 1+30": {
+  "at": 3,
+  "cpu": 1.4000000000000001,
+  "by": "run 3: seed 3, life 1, t=54464: destroy calls Stress/1/copy/sa/47 silent, and it was there | destroy calls Stress/1/copy/asia/52 silent, and it was there | destroy calls Stress/1/copy/asia/9 silent, and it was there | destroy calls Stress/1/copy/us-west/10 silent, and it was there [REPLAY='{\"seed\":3,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "destroy-without-leader fork 1+30": {
+  "at": 3,
+  "cpu": 1.4400000000000002,
+  "by": "run 3: seed 3, life 1, t=43251: destroy calls Stress/1/copy/asia/56 silent, and it was there | destroy calls Stress/1/copy/sa/58 silent, and it was there | destroy calls Stress/1/copy/us-east/20 silent, and it was there | destroy calls Stress/1/copy/eu/21 silent, and it was there [REPLAY='{\"seed\":3,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "directory-says-no random 1+30": {
+  "at": 4,
+  "cpu": 2.66,
+  "by": "run 4: seed 4, life 0, t=5672: refund i372 ran, and is said not to have run: unreachable the object's directory is unreachable: Error: sim: lost reply topology ← Stress/dir/us-east"
+ },
+ "directory-says-no pct 1+30": {
+  "at": 21,
+  "cpu": 9.69,
+  "by": "run 21: seed 21, life 0, t=7074: turn i28 ran, and is said not to have run: timeout the time was over before the object's directory answered [REPLAY='{\"seed\":21,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "directory-says-no aimed 1+30": {
+  "at": 4,
+  "cpu": 5.58,
+  "by": "run 4: seed 4, life 2, t=173153: free i1556 ran, and is said not to have run: unreachable the object's directory is unreachable: Error: sim: lost request topology → Stress/dir/us-east [REPLAY='{\"seed\":4,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "directory-says-no fork 1+30": {
+  "at": 4,
+  "cpu": 2.68,
+  "by": "run 4: seed 4, life 0, t=5672: refund i372 ran, and is said not to have run: unreachable the object's directory is unreachable: Error: sim: lost reply topology ← Stress/dir/us-east [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "each-shares-maps random 1+30": {
+  "at": 2,
+  "cpu": 0.31000000000000005,
+  "by": "run 2: seed 2, life 0, t=4677: a join changed its argument"
+ },
+ "each-shares-maps pct 1+30": {
+  "at": 2,
+  "cpu": 0.4,
+  "by": "run 2: seed 2, life 0, t=19828: a join changed its argument [REPLAY='{\"seed\":2,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "each-shares-maps aimed 1+30": {
+  "at": 2,
+  "cpu": 0.7100000000000001,
+  "by": "run 2: seed 2, life 0, t=5985: a join changed its argument [REPLAY='{\"seed\":2,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "each-shares-maps fork 1+30": {
+  "at": 2,
+  "cpu": 0.38,
+  "by": "run 2: seed 2, life 0, t=4677: a join changed its argument [REPLAY='{\"seed\":2,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "destroy-forgets-copies random 1+30": {
+  "at": 4,
+  "cpu": 4.21,
+  "by": "run 4: seed 4, life 1, t=82905: Stress/5/copy/asia/3 answered after destroy (silent: ) | Stress/5/copy/sa/4 answered after destroy (silent: )"
+ },
+ "destroy-forgets-copies pct 1+30": {
+  "at": 4,
+  "cpu": 2.23,
+  "by": "run 4: seed 4, life 2, t=88205: Stress/5/copy/us-east/0 answered after destroy (silent: Stress/5/leader/eu/1) [REPLAY='{\"seed\":4,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "destroy-forgets-copies aimed 1+30": {
+  "at": 7,
+  "cpu": 10.690000000000001,
+  "by": "run 7: seed 7, life 2, t=101943: Stress/9/copy/eu/2 answered after destroy (silent: ) | Stress/9/copy/us-east/0 answered after destroy (silent: ) [REPLAY='{\"seed\":7,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "destroy-forgets-copies fork 1+30": {
+  "at": 4,
+  "cpu": 5.0600000000000005,
+  "by": "run 4: seed 4, life 1, t=82905: Stress/5/copy/asia/3 answered after destroy (silent: ) | Stress/5/copy/sa/4 answered after destroy (silent: ) [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "create-race random 1+30": {
+  "at": 10,
+  "cpu": 12.33,
+  "by": "run 10: seed 10: the object never settles: no leader"
+ },
+ "create-race pct 1+30": {
+  "at": 10,
+  "cpu": 4.81,
+  "by": "run 10: seed 10: the object never settles: no leader [REPLAY='{\"seed\":10,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "create-race aimed 1+30": {
+  "at": 9,
+  "cpu": 8.649999999999999,
+  "by": "run 9: seed 9: the object never settles: no leader [REPLAY='{\"seed\":9,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "create-race fork 1+30": {
+  "at": 17,
+  "cpu": 20.650000000000002,
+  "by": "run 17: seed 10: the object never settles: no leader [REPLAY='{\"seed\":10,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "create-erases random 1+30": {
+  "at": 1,
+  "cpu": 0.13999999999999999,
+  "by": "run 1: seed 1, life 0, t=4772: two creators made two lives: 1 and 3"
+ },
+ "create-erases pct 1+30": {
+  "at": 1,
+  "cpu": 0.15,
+  "by": "run 1: seed 1, life 0, t=6535: two creators made two lives: 1 and 4 [REPLAY='{\"seed\":1,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "create-erases aimed 1+30": {
+  "at": 1,
+  "cpu": 0.11,
+  "by": "run 1: seed 1, life 0, t=3110: two creators made two lives: 1 and 2 [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "create-erases fork 1+30": {
+  "at": 1,
+  "cpu": 0.16,
+  "by": "run 1: seed 1, life 0, t=4772: two creators made two lives: 1 and 3 [REPLAY='{\"seed\":1,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "release-after-drain random 1+30": {
+  "at": 5,
+  "cpu": 8.06,
+  "by": "run 5: seed 5, life 2, t=84852: a read at Stress/7/copy/us-east/6 saw: serial 33 went to i1312,i1358 | a read at Stress/7/copy/us-east/6 saw: serial 34 went to i1352,i1358 | a read at Stress/7/copy/us-east/6 saw: serial 35 went to i1358,i1362 | a read at Stress/7/copy/us-east/6 saw: serial 38 went to i1320,i1362"
+ },
+ "release-after-drain pct 1+30": {
+  "at": 6,
+  "cpu": 3.4000000000000004,
+  "by": "run 6: seed 6, life 0, t=57205: audit: cents: 1836 tokens were minted and 1900 are accounted for | audit: scrap: token 56 is in the pool and in the pool | audit: scrap: 90 tokens were minted and 94 are accounted for | audit: tokens: 612 tokens were minted and 638 are accounted for [REPLAY='{\"seed\":6,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "release-after-drain aimed 1+30": {
+  "at": 2,
+  "cpu": 0.8999999999999999,
+  "by": "run 2: seed 2, life 0, t=49458: audit: cents: 234 tokens were minted and 243 are accounted for | audit: scrap: token 76 is in the pool and in the pool | audit: scrap: 98 tokens were minted and 100 are accounted for | audit: tokens: 72 tokens were minted and 77 are accounted for [REPLAY='{\"seed\":2,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "release-after-drain fork 1+30": {
+  "at": 5,
+  "cpu": 8.360000000000001,
+  "by": "run 5: seed 5, life 2, t=84852: a read at Stress/7/copy/us-east/6 saw: serial 33 went to i1312,i1358 | a read at Stress/7/copy/us-east/6 saw: serial 34 went to i1352,i1358 | a read at Stress/7/copy/us-east/6 saw: serial 35 went to i1358,i1362 | a read at Stress/7/copy/us-east/6 saw: serial 38 went to i1320,i1362 [REPLAY='{\"seed\""
+ },
+ "silent-leader-hides-copies random 1+30": {
+  "at": 4,
+  "cpu": 5.3999999999999995,
+  "by": "run 4: seed 4, life 2, t=148392: Stress/9/copy/asia/3 answered after destroy (silent: Stress/9/leader/us-east/0) | Stress/9/copy/sa/4 answered after destroy (silent: Stress/9/leader/us-east/0)"
+ },
+ "silent-leader-hides-copies pct 1+30": {
+  "at": null,
+  "cpu": 12.34
+ },
+ "silent-leader-hides-copies aimed 1+30": {
+  "at": 3,
+  "cpu": 1.26,
+  "by": "run 3: seed 3, life 1, t=55185: Stress/1/copy/eu/51 answered after destroy (silent: Stress/1/leader/us-east/26) | Stress/1/copy/us-west/50 answered after destroy (silent: Stress/1/leader/us-east/26) [REPLAY='{\"seed\":3,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "silent-leader-hides-copies fork 1+30": {
+  "at": 4,
+  "cpu": 6.07,
+  "by": "run 4: seed 4, life 2, t=148392: Stress/9/copy/asia/3 answered after destroy (silent: Stress/9/leader/us-east/0) | Stress/9/copy/sa/4 answered after destroy (silent: Stress/9/leader/us-east/0) [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "return-below-floor random 1+30": {
+  "at": 5,
+  "cpu": 7.67,
+  "by": "run 5: seed 5, life 2, t=101196: a read at Stress/10/copy/us-west/10 saw: serial 23 went to i1681,i1695 | a read at Stress/10/copy/us-west/10 saw: serial 36 went to i1635,i1740 | a read at Stress/10/copy/us-west/10 saw: serial 37 went to i1635,i1735"
+ },
+ "return-below-floor pct 1+30": {
+  "at": 20,
+  "cpu": 7.8999999999999995,
+  "by": "run 20: seed 20, life 0, t=26178: audit: tokens: 71 tokens were minted and 72 are accounted for [REPLAY='{\"seed\":20,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "return-below-floor aimed 1+30": {
+  "at": 5,
+  "cpu": 8.06,
+  "by": "run 5: seed 5, life 2, t=165843: audit: cents: token 214 is in the pool and in the pool | audit: cents: token 215 is in the pool and in the pool | audit: cents: 226 tokens were minted and 228 are accounted for | audit: tokens: token 49 is in the pool and in the pool [REPLAY='{\"seed\":5,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "return-below-floor fork 1+30": {
+  "at": 5,
+  "cpu": 8.65,
+  "by": "run 5: seed 5, life 2, t=101196: a read at Stress/10/copy/us-west/10 saw: serial 23 went to i1681,i1695 | a read at Stress/10/copy/us-west/10 saw: serial 36 went to i1635,i1740 | a read at Stress/10/copy/us-west/10 saw: serial 37 went to i1635,i1735 [REPLAY='{\"seed\":5,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "sells-after-lease random 1+30": {
+  "at": 5,
+  "cpu": 6.71,
+  "by": "run 5: seed 5, life 1, t=53216: Stress/5/copy/eu/2 sold 40028.42402323542 ms after its last contact"
+ },
+ "sells-after-lease pct 1+30": {
+  "at": null,
+  "cpu": 11.84
+ },
+ "sells-after-lease aimed 1+30": {
+  "at": 25,
+  "cpu": 17.08,
+  "by": "run 25: seed 25, life 0, t=10443: Stress/1/copy/asia/0 sold 2011.1619064712795 ms after its last contact [REPLAY='{\"seed\":25,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "sells-after-lease fork 1+30": {
+  "at": 5,
+  "cpu": 7.48,
+  "by": "run 5: seed 5, life 1, t=53216: Stress/5/copy/eu/2 sold 40028.42402323542 ms after its last contact [REPLAY='{\"seed\":5,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "silent-copy-ignored random 1+30": {
+  "at": 13,
+  "cpu": 10.66,
+  "by": "run 13: seed 13, life 0, t=21482: the end: i157 (turn) ran 2 times: 158::12025.130280008916,145::7857.322505721508 | the end: hits: 156 instead of 155 | the end: amount: 1632 instead of 1598 | the end: votes: {\"b2\":56,\"b1\":73,\"down\":111,\"b0\":60} instead of {\"b2\":56,\"b1\":72,\"down\":111,\"b0\":60}"
+ },
+ "silent-copy-ignored pct 1+30": {
+  "at": 26,
+  "cpu": 10.85,
+  "by": "run 26: seed 26, life 2, t=89641: the end: i294 (refund) ran 2 times: 127::72546.79998597306,120::68886.25869310385 | the end: hits: 36 instead of 35 | the end: amount: 461 instead of 471 | the end: votes: {\"down\":24,\"b1\":15,\"b2\":10,\"b0\":11} instead of {\"down\":22,\"b1\":15,\"b2\":10,\"b0\":11} [REPLAY='{\"seed\":26,\"kind\":\"pct\",\"forks\":"
+ },
+ "silent-copy-ignored aimed 1+30": {
+  "at": 1,
+  "cpu": 0.31000000000000005,
+  "by": "run 1: seed 1, life 0, t=8330: the answer to note i137 changed from {\"at\":10226.81785109219,\"run\":83,\"noted\":true} to {\"at\":8973.045796944853,\"run\":86,\"noted\":true} [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "silent-copy-ignored fork 1+30": {
+  "at": 9,
+  "cpu": 10.99,
+  "by": "run 9: seed 3, life 1, t=58973: the end: i296 (turn) ran 2 times: 132::43719.4003898832,128::44302.215076584354 | the end: hits: 42 instead of 41 | the end: amount: 471 instead of 479 | the end: votes: {\"b2\":21,\"b0\":22,\"down\":22,\"b1\":15} instead of {\"b2\":21,\"b0\":22,\"down\":19,\"b1\":15} [REPLAY='{\"seed\":3,\"kind\":\"fork\",\"forks\":[{\"a"
+ },
+ "exact-skips-pull random 1+30": {
+  "at": 4,
+  "cpu": 1.7000000000000002,
+  "by": "run 4: seed 4, life 0, t=5672: i130 (exact) missed refund i124, acknowledged at 1053, before 1097"
+ },
+ "exact-skips-pull pct 1+30": {
+  "at": 4,
+  "cpu": 1.26,
+  "by": "run 4: seed 4, life 0, t=6077: i141 (exact) missed refund i133, acknowledged at 4008, before 4158 [REPLAY='{\"seed\":4,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "exact-skips-pull aimed 1+30": {
+  "at": 1,
+  "cpu": 0.25,
+  "by": "run 1: seed 1, life 0, t=5809: i24 (exact) missed turn i18, acknowledged at 555, before 899 [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "exact-skips-pull fork 1+30": {
+  "at": 4,
+  "cpu": 1.85,
+  "by": "run 4: seed 4, life 0, t=5672: i130 (exact) missed refund i124, acknowledged at 1053, before 1097 [REPLAY='{\"seed\":4,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "return-applied-twice random 1+30": {
+  "at": 3,
+  "cpu": 0.74,
+  "by": "run 3: seed 3, life 0, t=89970: audit: cents: 205 tokens were minted and 224 are accounted for | audit: tokens: token 50 is in the pool and in the pool | audit: tokens: token 50 is in the pool and in Stress/2/copy/us-east/29 | audit: tokens: token 50 is in Stress/2/copy/us-east/29 and in Stress/2/copy/sa/30"
+ },
+ "return-applied-twice pct 1+30": {
+  "at": 3,
+  "cpu": 0.78,
+  "by": "run 3: seed 3, life 1, t=111047: audit: cents: token 193 is in the pool and in the pool | audit: cents: 211 tokens were minted and 237 are accounted for | audit: tokens: token 21 is in the pool and in the pool | audit: tokens: token 21 is in the pool and in Stress/3/copy/asia/12 [REPLAY='{\"seed\":3,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "return-applied-twice aimed 1+30": {
+  "at": 1,
+  "cpu": 0.63,
+  "by": "run 1: seed 1, life 0, t=66237: 4 units are left, and 3 for i228 were refused: {\"ok\":false,\"reason\":\"error\",\"code\":\"threw\",\"ran\":\"no\",\"retryable\":false,\"detail\":\"Error: no cents\"} [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "return-applied-twice fork 1+30": {
+  "at": 3,
+  "cpu": 0.96,
+  "by": "run 3: seed 3, life 0, t=89970: audit: cents: 205 tokens were minted and 224 are accounted for | audit: tokens: token 50 is in the pool and in the pool | audit: tokens: token 50 is in the pool and in Stress/2/copy/us-east/29 | audit: tokens: token 50 is in Stress/2/copy/us-east/29 and in Stress/2/copy/sa/30 [REPLAY='{\"seed\":3,\"k"
+ },
+ "two-runs-of-one-key random 1+30": {
+  "at": 8,
+  "cpu": 8.66,
+  "by": "run 8: seed 8, life 0, t=9939: i167 (exact) saw: i160 (mint) ran 3 times: 100:14:12088.402095269812,103:16:12102.402095269812,104:17:12103.402095269812 | i167 (exact) saw: i162 (count) ran 2 times: 101:15:12089.402095269812,105:18:12104.402095269812 | i167 (exact) saw: 15 exclusive calls ran, and the register says 18 | the answe"
+ },
+ "two-runs-of-one-key pct 1+30": {
+  "at": 2,
+  "cpu": 0.44999999999999996,
+  "by": "run 2: seed 2, life 0, t=34381: the end: i129 (trim) ran 2 times: 40:7:21245.57390367466,44:11:21249.57390367466 | the end: i131 (grab) ran 3 times: 41:8:21246.57390367466,42:9:21247.57390367466,43:10:21248.57390367466 | the end: 8 exclusive calls ran, and the register says 11 | the end: i131 took 1, and 3 serials name it [REPLA"
+ },
+ "two-runs-of-one-key aimed 1+30": {
+  "at": 6,
+  "cpu": 8.42,
+  "by": "run 6: seed 6, life 1, t=115150: a read at Stress/3/copy/us-east/4 saw: i164 (refund) ran 2 times: 120::107614.18615756059,121::107615.18615756059 | a read at Stress/3/copy/us-east/4 saw: hits: 42 instead of 41 | a read at Stress/3/copy/us-east/4 saw: amount: 273 instead of 234 | a read at Stress/3/copy/us-east/4 saw: votes: {\"d"
+ },
+ "two-runs-of-one-key fork 1+30": {
+  "at": 7,
+  "cpu": 10.09,
+  "by": "run 7: seed 6, life 2, t=147362: a read at Stress/8/copy/us-west/5 saw: i408 (mint) ran 3 times: 183:26:146258.84957711515,184:27:146259.84957711515,185:28:146261.84957711515 | a read at Stress/8/copy/us-west/5 saw: exclusive call number 27 is missing (i412 is number 29) | a read at Stress/8/copy/us-west/5 saw: 31 exclusive call"
+ },
+ "forward-what-it-ran random 1+30": {
+  "at": null,
+  "cpu": 19.810000000000002
+ },
+ "forward-what-it-ran pct 1+30": {
+  "at": 6,
+  "cpu": 3.0100000000000002,
+  "by": "run 6: seed 6, life 0, t=35182: the end: i12 (buy) ran 2 times: 17::2934.066236970145,13::4361.881173551401 | the end: i12 took 3, and 6 serials name it | the end: hits: 37 instead of 36 | the end: amount: 351 instead of 349 [REPLAY='{\"seed\":6,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "forward-what-it-ran aimed 1+30": {
+  "at": null,
+  "cpu": 26.34
+ },
+ "forward-what-it-ran fork 1+30": {
+  "at": null,
+  "cpu": 34.39
+ },
+ "stopped-copy-serves random 1+30": {
+  "at": 3,
+  "cpu": 0.97,
+  "by": "run 3: seed 3, life 1, t=43325: Stress/1/copy/asia/56 answered after destroy (silent: Stress/1/leader/us-east/28) | Stress/1/copy/sa/58 answered after destroy (silent: Stress/1/leader/us-east/28)"
+ },
+ "stopped-copy-serves pct 1+30": {
+  "at": 8,
+  "cpu": 4.03,
+  "by": "run 8: seed 8, life 0, t=15638: Stress/1/copy/us-west/1 answered after destroy (silent: ) [REPLAY='{\"seed\":8,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "stopped-copy-serves aimed 1+30": {
+  "at": 3,
+  "cpu": 1.4600000000000002,
+  "by": "run 3: seed 3, life 1, t=54684: Stress/1/copy/asia/52 answered after destroy (silent: Stress/1/leader/us-east/26,Stress/1/copy/us-east/49,Stress/1/copy/us-west/50,Stress/1/copy/eu/51) | Stress/1/copy/sa/47 answered after destroy (silent: Stress/1/leader/us-east/26,Stress/1/copy/us-east/49,Stress/1/copy/us-west/50,Stress/1/copy/e"
+ },
+ "stopped-copy-serves fork 1+30": {
+  "at": 3,
+  "cpu": 1.29,
+  "by": "run 3: seed 3, life 1, t=43325: Stress/1/copy/asia/56 answered after destroy (silent: Stress/1/leader/us-east/28) | Stress/1/copy/sa/58 answered after destroy (silent: Stress/1/leader/us-east/28) [REPLAY='{\"seed\":3,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "lost-grant-leaks random 1+30": {
+  "at": 3,
+  "cpu": 0.7000000000000001,
+  "by": "run 3: seed 3, life 0, t=27559: audit: cents: 266 tokens were minted and 260 are accounted for | audit: scrap: 82 tokens were minted and 80 are accounted for | audit: tokens: 80 tokens were minted and 78 are accounted for"
+ },
+ "lost-grant-leaks pct 1+30": {
+  "at": 4,
+  "cpu": 1.6300000000000001,
+  "by": "run 4: seed 4, life 1, t=56966: audit under load: cents: 177 tokens were minted and 171 are accounted for | audit under load: scrap: 144 tokens were minted and 142 are accounted for | audit under load: tokens: 59 tokens were minted and 57 are accounted for [REPLAY='{\"seed\":4,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "lost-grant-leaks aimed 1+30": {
+  "at": 1,
+  "cpu": 0.65,
+  "by": "run 1: seed 1, life 0, t=75597: audit: cents: 189 tokens were minted and 183 are accounted for | audit: scrap: 76 tokens were minted and 74 are accounted for | audit: tokens: 63 tokens were minted and 61 are accounted for [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "lost-grant-leaks fork 1+30": {
+  "at": 3,
+  "cpu": 0.8999999999999999,
+  "by": "run 3: seed 3, life 0, t=27559: audit: cents: 266 tokens were minted and 260 are accounted for | audit: scrap: 82 tokens were minted and 80 are accounted for | audit: tokens: 80 tokens were minted and 78 are accounted for [REPLAY='{\"seed\":3,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "mint-not-journaled random 1+30": {
+  "at": 3,
+  "cpu": 0.96,
+  "by": "run 3: seed 3, life 1, t=61048: audit: cents: the state shows 123 units (231 put, 108 taken), and the books 108 (216 and 108) | audit: scrap: the state shows 62 units (72 put, 10 taken), and the books 60 (70 and 10) | audit: tokens: the state shows 41 units (71 put, 30 taken), and the books 36 (66 and 30)"
+ },
+ "mint-not-journaled pct 1+30": {
+  "at": 1,
+  "cpu": 0.21,
+  "by": "run 1: seed 1, life 0, t=30398: audit: scrap: the state shows 46 units (48 put, 2 taken), and the books 44 (46 and 2) [REPLAY='{\"seed\":1,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "mint-not-journaled aimed 1+30": {
+  "at": 1,
+  "cpu": 0.43,
+  "by": "run 1: seed 1, life 0, t=25594: audit: scrap: the state shows 55 units (62 put, 7 taken), and the books 53 (60 and 7) [REPLAY='{\"seed\":1,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "mint-not-journaled fork 1+30": {
+  "at": 3,
+  "cpu": 1.23,
+  "by": "run 3: seed 3, life 1, t=61048: audit: cents: the state shows 123 units (231 put, 108 taken), and the books 108 (216 and 108) | audit: scrap: the state shows 62 units (72 put, 10 taken), and the books 60 (70 and 10) | audit: tokens: the state shows 41 units (71 put, 30 taken), and the books 36 (66 and 30) [REPLAY='{\"seed\":3,\"kin"
+ },
+ "old-grant-repeated random 1+40": {
+  "at": null,
+  "cpu": 28.14
+ },
+ "old-grant-repeated pct 1+40": {
+  "at": null,
+  "cpu": 16.82
+ },
+ "old-grant-repeated aimed 1+40": {
+  "at": null,
+  "cpu": 33.05
+ },
+ "old-grant-repeated fork 1+40": {
+  "at": null,
+  "cpu": 37.6
+ },
+ "handoff-ignores-reset random 1+40": {
+  "at": null,
+  "cpu": 30.52
+ },
+ "handoff-ignores-reset pct 1+40": {
+  "at": null,
+  "cpu": 17.32
+ },
+ "handoff-ignores-reset aimed 1+40": {
+  "at": null,
+  "cpu": 32.05
+ },
+ "handoff-ignores-reset fork 1+40": {
+  "at": null,
+  "cpu": 37.24
+ },
+ "successor-not-retired random 1+40": {
+  "at": null,
+  "cpu": 23.3
+ },
+ "successor-not-retired pct 1+40": {
+  "at": null,
+  "cpu": 14.920000000000002
+ },
+ "successor-not-retired aimed 1+40": {
+  "at": null,
+  "cpu": 33.26
+ },
+ "successor-not-retired fork 1+40": {
+  "at": null,
+  "cpu": 33.36
+ },
+ "leader-key-ignored-after-gather random 1+40": {
+  "at": null,
+  "cpu": 27.73
+ },
+ "leader-key-ignored-after-gather pct 1+40": {
+  "at": null,
+  "cpu": 19.65
+ },
+ "leader-key-ignored-after-gather aimed 1+40": {
+  "at": null,
+  "cpu": 36.019999999999996
+ },
+ "leader-key-ignored-after-gather fork 1+40": {
+  "at": null,
+  "cpu": 38.980000000000004
+ },
+ "nothing-held-back random 1+40": {
+  "at": null,
+  "cpu": 26.27
+ },
+ "nothing-held-back pct 1+40": {
+  "at": null,
+  "cpu": 15.33
+ },
+ "nothing-held-back aimed 1+40": {
+  "at": null,
+  "cpu": 34.75
+ },
+ "nothing-held-back fork 1+40": {
+  "at": null,
+  "cpu": 42.349999999999994
+ },
+ "reused-key-dropped-first random 1+40": {
+  "at": null,
+  "cpu": 27.7
+ },
+ "reused-key-dropped-first pct 1+40": {
+  "at": null,
+  "cpu": 15.42
+ },
+ "reused-key-dropped-first aimed 1+40": {
+  "at": null,
+  "cpu": 29.08
+ },
+ "reused-key-dropped-first fork 1+40": {
+  "at": null,
+  "cpu": 32.050000000000004
+ },
+ "second-answer-wins random 1+40": {
+  "at": null,
+  "cpu": 26.880000000000003
+ },
+ "second-answer-wins pct 1+40": {
+  "at": null,
+  "cpu": 13.690000000000001
+ },
+ "second-answer-wins aimed 1+40": {
+  "at": null,
+  "cpu": 26.68
+ },
+ "second-answer-wins fork 1+40": {
+  "at": null,
+  "cpu": 21.35
+ },
+ "compact-own-slots random 1+40": {
+  "at": null,
+  "cpu": 19.02
+ },
+ "compact-own-slots pct 1+40": {
+  "at": null,
+  "cpu": 11.71
+ },
+ "compact-own-slots aimed 1+40": {
+  "at": null,
+  "cpu": 21.139999999999997
+ },
+ "compact-own-slots fork 1+40": {
+  "at": null,
+  "cpu": 23.67
+ },
+ "held-lost random 1+40": {
+  "at": null,
+  "cpu": 20.209999999999997
+ },
+ "held-lost pct 1+40": {
+  "at": null,
+  "cpu": 10.91
+ },
+ "held-lost aimed 1+40": {
+  "at": null,
+  "cpu": 27.64
+ },
+ "held-lost fork 1+40": {
+  "at": null,
+  "cpu": 31.85
+ },
+ "merge-after-final random 1+40": {
+  "at": null,
+  "cpu": 24.419999999999998
+ },
+ "merge-after-final pct 1+40": {
+  "at": null,
+  "cpu": 11.450000000000001
+ },
+ "merge-after-final aimed 1+40": {
+  "at": 39,
+  "cpu": 26.59,
+  "by": "run 39: seed 39, life 0, t=12903: i18 (exact) missed refund i2, acknowledged at 653, before 856 | the key of refund i2 is forgotten after 754 ms | the key of refund i2 is forgotten after 1877 ms | the key of refund i2 is forgotten after 2845 ms [REPLAY='{\"seed\":39,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "merge-after-final fork 1+40": {
+  "at": null,
+  "cpu": 37.98
+ },
+ "lost-grant-waits random 1+40": {
+  "at": null,
+  "cpu": 28.8
+ },
+ "lost-grant-waits pct 1+40": {
+  "at": null,
+  "cpu": 17.279999999999998
+ },
+ "lost-grant-waits aimed 1+40": {
+  "at": null,
+  "cpu": 30.580000000000002
+ },
+ "lost-grant-waits fork 1+40": {
+  "at": null,
+  "cpu": 39.459999999999994
+ },
+ "late-repeat random 1+40": {
+  "at": null,
+  "cpu": 26.04
+ },
+ "late-repeat pct 1+40": {
+  "at": null,
+  "cpu": 12.85
+ },
+ "late-repeat aimed 1+40": {
+  "at": null,
+  "cpu": 25.79
+ },
+ "late-repeat fork 1+40": {
+  "at": null,
+  "cpu": 31.720000000000002
+ },
+ "outdated-read random 1+40": {
+  "at": 15,
+  "cpu": 10.790000000000001,
+  "by": "run 15: seed 15, life 1, t=35431: a read at Stress/4/copy/us-west/0, 90 ms old, missed refund i198, acknowledged at 26410, before 26530"
+ },
+ "outdated-read pct 1+40": {
+  "at": null,
+  "cpu": 15.29
+ },
+ "outdated-read aimed 1+40": {
+  "at": null,
+  "cpu": 30.27
+ },
+ "outdated-read fork 1+40": {
+  "at": 30,
+  "cpu": 29.900000000000002,
+  "by": "run 30: seed 15, life 1, t=35431: a read at Stress/4/copy/us-west/0, 90 ms old, missed refund i198, acknowledged at 26410, before 26530 [REPLAY='{\"seed\":15,\"kind\":\"fork\",\"forks\":[]}']"
+ },
+ "two-gossips-at-once random 1+40": {
+  "at": null,
+  "cpu": 31.759999999999998
+ },
+ "two-gossips-at-once pct 1+40": {
+  "at": null,
+  "cpu": 18.540000000000003
+ },
+ "two-gossips-at-once aimed 1+40": {
+  "at": null,
+  "cpu": 42.06
+ },
+ "two-gossips-at-once fork 1+40": {
+  "at": "crash",
+  "cpu": 37.14,
+  "by": "unhandled: Error: storage write failed: Error: sim: the write failed, but landed\n    at Journal.commitNext (file:///private/two-gossips-at-once.mjs:421:24)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\nreal 260.95\nuser 34.56\nsys 2.58\n"
+ },
+ "init-answer-needed random 1+40": {
+  "at": null,
+  "cpu": 32.47
+ },
+ "init-answer-needed pct 1+40": {
+  "at": 7,
+  "cpu": 4.55,
+  "by": "run 7: seed 7: create never succeeded: ElasticError: [elastic:unreachable:unknown] create: Error: sim: Stress/dir/us-east is down [REPLAY='{\"seed\":7,\"kind\":\"pct\",\"forks\":[]}']"
+ },
+ "init-answer-needed aimed 1+40": {
+  "at": null,
+  "cpu": 38.21
+ },
+ "init-answer-needed fork 1+40": {
+  "at": null,
+  "cpu": 61.959999999999994
+ },
+ "blind-cost random 1+15": {
+  "at": null,
+  "cpu": 17.479999999999997
+ },
+ "blind-local random 1+15": {
+  "at": null,
+  "cpu": 11.729999999999999
+ },
+ "blind-refuse random 1+15": {
+  "at": 15,
+  "cpu": 13.52,
+  "by": "run 15: seed 15, life 2, t=268685: all is calm, and note from asia fails: overloaded undefined"
+ },
+ "blind-stale random 1+15": {
+  "at": null,
+  "cpu": 14.02
+ },
+ "blind-growth random 1+15": {
+  "at": null,
+  "cpu": 13.9
+ },
+ "blind-code random 1+15": {
+  "at": null,
+  "cpu": 14.03
+ },
+ "blind-slow random 1+15": {
+  "at": null,
+  "cpu": 12.799999999999999
+ },
+ "blind-policy random 1+15": {
+  "at": null,
+  "cpu": 12.290000000000001
+ },
+ "doubt-forgotten random 1001+30": {
+  "at": null,
+  "cpu": 17.93
+ },
+ "doubt-forgotten aimed 1001+30": {
+  "at": null,
+  "cpu": 22.5
+ },
+ "false-sold-out random 1001+30": {
+  "at": 4,
+  "cpu": 2.0100000000000002,
+  "by": "run 4: seed 1004, life 0, t=130056: 1 units are left, and 1 for i89 were refused: {\"ok\":true,\"value\":{\"soldOut\":true},\"served\":\"Stress/1/leader/us-east/12\"}"
+ },
+ "false-sold-out aimed 1001+30": {
+  "at": 4,
+  "cpu": 2.96,
+  "by": "run 4: seed 1004, life 0, t=148831: 4 units are left, and 4 for i95 were refused: {\"ok\":true,\"value\":{\"soldOut\":true},\"served\":\"Stress/1/leader/asia/22\"} [REPLAY='{\"seed\":1004,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "late-gossip-joined random 1001+30": {
+  "at": 1,
+  "cpu": 0.7000000000000001,
+  "by": "run 1: seed 1001, life 0, t=24989: audit: cents: the state shows 1692 units (2076 put, 384 taken), and the books 1683 (2067 and 384) | audit: tokens: the state shows 564 units (692 put, 128 taken), and the books 561 (689 and 128)"
+ },
+ "late-gossip-joined aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.79,
+  "by": "run 1: seed 1001, life 0, t=11876: a read at Stress/1/copy/us-east/41 saw: hits: 209 instead of 208 | a read at Stress/1/copy/us-east/41 saw: amount: 1865 instead of 1884 | a read at Stress/1/copy/us-east/41 saw: votes: {\"down\":121,\"b0\":114,\"b1\":54,\"b2\":83} instead of {\"down\":120,\"b0\":114,\"b1\":54,\"b2\":83} | a read at Stress/1/co"
+ },
+ "take-after-put-same-run random 1001+30": {
+  "at": 1,
+  "cpu": 0.7300000000000001,
+  "by": "run 1: seed 1001, life 0, t=28556: audit: cents: the state shows 1839 units (1998 put, 159 taken), and the books 1830 (1998 and 168) | audit: tokens: the state shows 613 units (666 put, 53 taken), and the books 610 (666 and 56)"
+ },
+ "take-after-put-same-run aimed 1001+30": {
+  "at": 1,
+  "cpu": 1.32,
+  "by": "run 1: seed 1001, life 0, t=25022: audit: cents: the state shows 1911 units (2568 put, 657 taken), and the books 1887 (2568 and 681) | audit: tokens: the state shows 637 units (856 put, 219 taken), and the books 629 (856 and 227) [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "rename-forgotten random 1001+30": {
+  "at": 1,
+  "cpu": 0.33999999999999997,
+  "by": "run 1: seed 1001, life 0, t=5718: a read at Stress/1/leader/us-east/0 saw: exclusive call number 1 is missing (i30 is number 12) | a read at Stress/1/leader/us-east/0 saw: 7 exclusive calls ran, and the register says 18 | a read at Stress/1/leader/us-east/0 saw: hits: 32 instead of 8 | a read at Stress/1/leader/us-east/0 saw: am"
+ },
+ "rename-forgotten aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.56,
+  "by": "run 1: seed 1001, life 0, t=12524: a read at Stress/1/leader/us-east/0 saw: exclusive call number 1 is missing (i87 is number 53) | a read at Stress/1/leader/us-east/0 saw: 53 exclusive calls ran, and the register says 105 | a read at Stress/1/leader/us-east/0 saw: hits: 153 instead of 68 | a read at Stress/1/leader/us-east/0 sa"
+ },
+ "leader-take-not-journaled random 1001+30": {
+  "at": 1,
+  "cpu": 0.51,
+  "by": "run 1: seed 1001, life 0, t=7025: a read at Stress/1/leader/us-east/0 saw: serial 24 went to i72,i78"
+ },
+ "leader-take-not-journaled aimed 1001+30": {
+  "at": 16,
+  "cpu": 10.700000000000001,
+  "by": "run 16: seed 1016, life 0, t=8155: i54 (exact) saw: serial 11 went to i31,i50 | i48 (exact) saw: serial 11 went to i31,i50 | i48 (exact) saw: serial 12 went to i31,i59 | i48 (exact) saw: serial 13 went to i31,i59 [REPLAY='{\"seed\":1016,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "handoff-reopens random 1001+30": {
+  "at": 4,
+  "cpu": 1.57,
+  "by": "run 4: seed 1004, life 0, t=7408: two leaders in epoch 1: Stress/1/leader/us-east/2 and Stress/1/leader/asia/3 | two leaders in epoch 1: Stress/1/leader/asia/3 and Stress/1/leader/us-west/3"
+ },
+ "handoff-reopens aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.77,
+  "by": "run 1: seed 1001, life 0, t=12426: two leaders in epoch 1: Stress/1/leader/us-west/1 and Stress/1/leader/eu/2 [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "grant-taken-back-twice random 1001+30": {
+  "at": 1,
+  "cpu": 0.7000000000000001,
+  "by": "run 1: seed 1001, life 0, t=26429: audit: cents: token 1738 is in the pool and in the pool | audit: cents: token 1761 is in the pool and in the pool | audit: cents: token 1769 is in the pool and in the pool | audit: cents: token 1770 is in the pool and in the pool"
+ },
+ "grant-taken-back-twice aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.41000000000000003,
+  "by": "run 1: seed 1001, life 0, t=11997: a read at Stress/1/copy/us-east/1 saw: serial 603 went to i21,i49 [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "prepare-on-active random 1001+30": {
+  "at": 4,
+  "cpu": 1.61,
+  "by": "run 4: seed 1004, life 0, t=7018: i28 (exact) missed buy i22, acknowledged at 1816, before 3310"
+ },
+ "prepare-on-active aimed 1001+30": {
+  "at": 4,
+  "cpu": 2.54,
+  "by": "run 4: seed 1004, life 0, t=8659: i42 (exact) missed buy i36, acknowledged at 4395, before 6540 [REPLAY='{\"seed\":1004,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "max-takes-last random 1001+30": {
+  "at": 10,
+  "cpu": 3.3400000000000003,
+  "by": "run 10: seed 1010, life 0, t=3291: the join depends on order or repeats"
+ },
+ "max-takes-last aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.8799999999999999,
+  "by": "run 1: seed 1001, life 0, t=20626: a read at Stress/2/leader/us-east/0 saw: top: 37 instead of 38 [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "destroyed-says-no random 1001+30": {
+  "at": null,
+  "cpu": 16.31
+ },
+ "destroyed-says-no aimed 1001+30": {
+  "at": null,
+  "cpu": 21.28
+ },
+ "applied-return-not-journaled random 1001+30": {
+  "at": 23,
+  "cpu": 15.25,
+  "by": "run 23: seed 1023, life 0, t=33343: audit: tokens: token 4 is in the pool and in the pool | audit: tokens: token 7 is in the pool and in the pool | audit: tokens: 25 tokens were minted and 29 are accounted for"
+ },
+ "applied-return-not-journaled aimed 1001+30": {
+  "at": 22,
+  "cpu": 18.240000000000002,
+  "by": "run 22: seed 1022, life 0, t=29782: audit: cents: token 118 is in the pool and in the pool | audit: cents: token 156 is in the pool and in the pool | audit: cents: token 198 is in the pool and in the pool | audit: cents: 220 tokens were minted and 292 are accounted for [REPLAY='{\"seed\":1022,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "destroy-without-leader random 1001+30": {
+  "at": 13,
+  "cpu": 6.55,
+  "by": "run 13: seed 1013, life 2, t=134612: destroy calls Stress/5/copy/eu/0 silent, and it was there | destroy calls Stress/5/copy/eu/3 silent, and it was there | destroy calls Stress/5/copy/us-west/6 silent, and it was there | destroy calls Stress/5/copy/asia/4 silent, and it was there"
+ },
+ "destroy-without-leader aimed 1001+30": {
+  "at": 2,
+  "cpu": 2.06,
+  "by": "run 2: seed 1002, life 2, t=63491: destroy calls Stress/5/copy/us-east/0 silent, and it was there | destroy calls Stress/5/copy/eu/2 silent, and it was there | destroy calls Stress/5/copy/us-west/5 silent, and it was there | destroy calls Stress/5/copy/us-east/3 silent, and it was there [REPLAY='{\"seed\":1002,\"kind\":\"aimed\",\"fork"
+ },
+ "directory-says-no random 1001+30": {
+  "at": 6,
+  "cpu": 3.6399999999999997,
+  "by": "run 6: seed 1006, life 0, t=23771: refund i6 had run when somebody said that it had not: unreachable the object's directory is unreachable: Error: sim: lost request topology → Stress/dir/us-east | refund i6 had run when somebody said that it had not: unreachable the object's directory is unreachable: Error: sim: Stress/dir/us-ea"
+ },
+ "directory-says-no aimed 1001+30": {
+  "at": 17,
+  "cpu": 12.72,
+  "by": "run 17: seed 1017, life 0, t=13659: swap i40 ran, and is said not to have run: unreachable the object's directory is unreachable: Error: sim: gave up [REPLAY='{\"seed\":1017,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "each-shares-maps random 1001+30": {
+  "at": 1,
+  "cpu": 0.49,
+  "by": "run 1: seed 1001, life 0, t=9528: a join changed its argument"
+ },
+ "each-shares-maps aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.48,
+  "by": "run 1: seed 1001, life 0, t=11392: a join changed its argument [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "destroy-forgets-copies random 1001+30": {
+  "at": 21,
+  "cpu": 16.72,
+  "by": "run 21: seed 1021, life 0, t=3777: Stress/1/copy/us-west/1 answered after destroy (silent: ) | Stress/1/copy/us-east/0 answered after destroy (silent: ) | Stress/1/copy/eu/3 answered after destroy (silent: )"
+ },
+ "destroy-forgets-copies aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.95,
+  "by": "run 1: seed 1001, life 0, t=15245: Stress/2/copy/us-west/5 answered after destroy (silent: ) | Stress/2/copy/eu/8 answered after destroy (silent: ) [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "create-race random 1001+30": {
+  "at": 2,
+  "cpu": 0.87,
+  "by": "run 2: seed 1002: the object never settles: no leader"
+ },
+ "create-race aimed 1001+30": {
+  "at": 2,
+  "cpu": 1.37,
+  "by": "run 2: seed 1002: the object never settles: no leader [REPLAY='{\"seed\":1002,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "create-erases random 1001+30": {
+  "at": 1,
+  "cpu": 0.24,
+  "by": "run 1: seed 1001, life 0, t=9722: two creators made two lives: 1 and 2"
+ },
+ "create-erases aimed 1001+30": {
+  "at": 1,
+  "cpu": 0.27,
+  "by": "run 1: seed 1001, life 0, t=11850: two creators made two lives: 2 and 1 [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "release-after-drain random 1001+30": {
+  "at": 2,
+  "cpu": 0.94,
+  "by": "run 2: seed 1002, life 0, t=31010: audit: cents: 1913 tokens were minted and 1917 are accounted for | audit: tokens: 637 tokens were minted and 638 are accounted for"
+ },
+ "release-after-drain aimed 1001+30": {
+  "at": 10,
+  "cpu": 4.7,
+  "by": "run 10: seed 1010, life 0, t=52092: audit: cents: 195 tokens were minted and 201 are accounted for | audit: scrap: token 39 is in the pool and in the pool | audit: scrap: token 55 is in the pool and in the pool | audit: scrap: 80 tokens were minted and 84 are accounted for [REPLAY='{\"seed\":1010,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "silent-leader-hides-copies random 1001+30": {
+  "at": null,
+  "cpu": 17.57
+ },
+ "silent-leader-hides-copies aimed 1001+30": {
+  "at": 8,
+  "cpu": 4.26,
+  "by": "run 8: seed 1008, life 1, t=124967: Stress/3/copy/eu/2 answered after destroy (silent: Stress/3/leader/us-east/0) [REPLAY='{\"seed\":1008,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "return-below-floor random 1001+30": {
+  "at": 14,
+  "cpu": 8.129999999999999,
+  "by": "run 14: seed 1014, life 0, t=25861: audit: cents: token 1814 is in the pool and in the pool | audit: cents: token 1815 is in the pool and in the pool | audit: cents: token 1857 is in the pool and in the pool | audit: cents: token 1859 is in the pool and in the pool"
+ },
+ "return-below-floor aimed 1001+30": {
+  "at": 2,
+  "cpu": 1.58,
+  "by": "run 2: seed 1002, life 1, t=32408: audit under load: tokens: token 604 is in the pool and in the pool | audit under load: tokens: 619 tokens were minted and 624 are accounted for | audit under load: tokens: 621 tokens were minted and 626 are accounted for [REPLAY='{\"seed\":1002,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "sells-after-lease random 1001+30": {
+  "at": null,
+  "cpu": 15.9
+ },
+ "sells-after-lease aimed 1001+30": {
+  "at": 5,
+  "cpu": 3.67,
+  "by": "run 5: seed 1005, life 0, t=25573: Stress/1/copy/us-east/0 sold 2025.1615474006394 ms after its last contact [REPLAY='{\"seed\":1005,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "silent-copy-ignored random 1001+30": {
+  "at": 23,
+  "cpu": 11.93,
+  "by": "run 23: seed 1023, life 0, t=20719: the end: i40 (buy) ran 2 times: 54::718.5065320746739,40::408.30533209719584 | the end: i40 took 1, and 2 serials name it | the end: hits: 63 instead of 62 | the end: amount: 600 instead of 572"
+ },
+ "silent-copy-ignored aimed 1001+30": {
+  "at": 1,
+  "cpu": 1.05,
+  "by": "run 1: seed 1001, life 0, t=11569: the answer to buy i389 changed from {\"at\":10364.834685596135,\"run\":433,\"tokens\":[185,186],\"cents\":[555,556,557,558,5 to {\"at\":9075.306402192135,\"run\":373,\"tokens\":[577,578],\"cents\":[1750,1751,1752,175 [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "exact-skips-pull random 1001+30": {
+  "at": 2,
+  "cpu": 0.75,
+  "by": "run 2: seed 1002, life 0, t=4558: i37 (exact) missed note i32, acknowledged at 1236, before 1593"
+ },
+ "exact-skips-pull aimed 1001+30": {
+  "at": 2,
+  "cpu": 1.4400000000000002,
+  "by": "run 2: seed 1002, life 0, t=4757: i83 (exact) missed refund i79, acknowledged at 3505, before 3626 [REPLAY='{\"seed\":1002,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "return-applied-twice random 1001+30": {
+  "at": 2,
+  "cpu": 0.8700000000000001,
+  "by": "run 2: seed 1002, life 0, t=31250: audit: cents: token 362 is in the pool and in the pool | audit: cents: 1913 tokens were minted and 2005 are accounted for | audit: tokens: token 120 is in the pool and in the pool | audit: tokens: token 150 is in the pool and in the pool"
+ },
+ "return-applied-twice aimed 1001+30": {
+  "at": 1,
+  "cpu": 1.6600000000000001,
+  "by": "run 1: seed 1001, life 0, t=42065: audit: cents: token 1436 is in the pool and in the pool | audit: cents: token 1447 is in the pool and in the pool | audit: cents: token 1478 is in the pool and in the pool | audit: cents: token 1479 is in the pool and in the pool [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "two-runs-of-one-key random 1001+30": {
+  "at": 7,
+  "cpu": 3.37,
+  "by": "run 7: seed 1007, life 0, t=44978: the end: i12 (count) ran 2 times: 4:3:32212.709155462217,5:4:32213.709155462217 | the end: 3 exclusive calls ran, and the register says 4 | the end: hits: 5 instead of 4 | the end: amount: 90 instead of 82"
+ },
+ "two-runs-of-one-key aimed 1001+30": {
+  "at": 4,
+  "cpu": 2.44,
+  "by": "run 4: seed 1004, life 0, t=11722: a read at Stress/1/copy/us-east/6 saw: i22 (trim) ran 2 times: 23:18:3843.1108892337948,24:19:3844.1108892337948 | i57 (exact) saw: i22 (trim) ran 2 times: 23:18:3843.1108892337948,24:19:3844.1108892337948 | a read at Stress/1/copy/us-east/6 saw: exclusive call number 19 is missing (i28 is numb"
+ },
+ "forward-what-it-ran random 1001+30": {
+  "at": null,
+  "cpu": 18.470000000000002
+ },
+ "forward-what-it-ran aimed 1001+30": {
+  "at": null,
+  "cpu": 22.34
+ },
+ "stopped-copy-serves random 1001+30": {
+  "at": 19,
+  "cpu": 8.71,
+  "by": "run 19: seed 1019, life 1, t=38758: Stress/1/copy/us-east/6 answered after destroy (silent: Stress/1/leader/us-east/5,Stress/1/copy/us-west/14,Stress/1/copy/asia/3,Stress/1/copy/sa/5,Stress/1/copy/eu/11) | Stress/1/copy/asia/13 answered after destroy (silent: Stress/1/leader/us-east/5,Stress/1/copy/us-west/14,Stress/1/copy/asia/"
+ },
+ "stopped-copy-serves aimed 1001+30": {
+  "at": 2,
+  "cpu": 1.7400000000000002,
+  "by": "run 2: seed 1002, life 1, t=40024: Stress/3/copy/eu/2 answered after destroy (silent: Stress/3/leader/us-east/0,Stress/3/copy/us-east/0,Stress/3/copy/us-west/1) | Stress/3/copy/asia/3 answered after destroy (silent: Stress/3/leader/us-east/0,Stress/3/copy/us-east/0,Stress/3/copy/us-west/1) [REPLAY='{\"seed\":1002,\"kind\":\"aimed\",\"f"
+ },
+ "lost-grant-leaks random 1001+30": {
+  "at": 1,
+  "cpu": 0.8,
+  "by": "run 1: seed 1001, life 0, t=24989: audit: cents: 2067 tokens were minted and 2052 are accounted for | audit: tokens: 689 tokens were minted and 684 are accounted for"
+ },
+ "lost-grant-leaks aimed 1001+30": {
+  "at": 1,
+  "cpu": 1.4400000000000002,
+  "by": "run 1: seed 1001, life 0, t=33112: audit: cents: 1995 tokens were minted and 1980 are accounted for | audit: tokens: 665 tokens were minted and 660 are accounted for [REPLAY='{\"seed\":1001,\"kind\":\"aimed\",\"forks\":[]}']"
+ },
+ "mint-not-journaled random 1001+30": {
+  "at": 2,
+  "cpu": 0.89,
+  "by": "run 2: seed 1002, life 0, t=20122: audit: cents: the state shows 1869 units (1913 put, 44 taken), and the books 1866 (1910 and 44) | audit: tokens: the state shows 623 units (637 put, 14 taken), and the books 622 (636 and 14)"
+ },
+ "mint-not-journaled aimed 1001+30": {
+  "at": 2,
+  "cpu": 1.4400000000000002,
+  "by": "run 2: seed 1002, life 0, t=4757: audit under load: cents: the state shows 1893 units (1961 put, 68 taken), and the books 1890 (1958 and 68) | audit under load: tokens: the state shows 631 units (651 put, 20 taken), and the books 630 (650 and 20) [REPLAY='{\"seed\":1002,\"kind\":\"aimed\",\"forks\":[]}']"
+ }
+}

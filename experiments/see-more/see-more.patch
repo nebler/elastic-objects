@@ -1,0 +1,958 @@
+diff --git a/runtime/README.md b/runtime/README.md
+index be29aae..6276c29 100644
+--- a/runtime/README.md
++++ b/runtime/README.md
+@@ -450,7 +450,7 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
+ 
+ ## Tests
+ 
+-`npm test` runs two Vitest projects: 205 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
++`npm test` runs two Vitest projects: 207 tests in the simulator and 11 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
+ 
+ - **sim** (Node, deterministic, virtual time; `test/sim.test.ts`, `test/policy.test.ts`):
+   - a ticket sale sells exactly the stock, from every region, with no duplicates, and conserves tokens;
+@@ -472,7 +472,7 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
+   - the typed API (`test/v2.sim.test.ts`): every field and handle, generated joins, two quantities under loss, crashes and leader moves, the router's own retries, a rolling deploy that adds, renames and removes fields, `simulate` and `explore`;
+   - the contract (`test/contract.sim.test.ts`): every sentence of `CONTRACT.md` names a test that exists, and the ones nothing else covers are tested here;
+   - round 6 tests (`test/round6.sim.test.ts`): what the stress harness found by itself;
+-  - the stress harness (`test/stress.sim.test.ts`, `test/stress/`): one object with every kind of field and every class of method, in three versions. Each seed draws its own mix of faults (crashes, also at the moment of a given message; lost, late, repeated and slow messages; nodes that are cut off; failed reads and writes of the disk), schedules (leader moves, copies that come and go, compactions, a rolling deploy with rollbacks, create / destroy / reset, naps) and sizes (logs, journal rows, key tables), and runs in about a second. Every run of a method leaves its order and its id in the state. So any snapshot can be checked against a small sequential model (`test/stress/model.ts`): what a read sees, what an exact method sees, and the final state.
++  - the stress harness (`test/stress.sim.test.ts`, `test/stress/`): one object with every kind of field and every class of method, in three versions. Each seed draws its own mix of faults (crashes, also at the moment of a given message; lost, late, repeated and slow messages; nodes that are cut off; failed reads and writes of the disk), schedules (leader moves, copies that come and go, compactions, a rolling deploy with rollbacks, create / destroy / reset, naps) and sizes (logs, journal rows, key tables), and runs in about a second. Every run of a method leaves its order and its id in the state. So any snapshot can be checked against a small sequential model (`test/stress/model.ts`): what a read sees, what an exact method sees, and the final state. `ran: "no"` is checked against everything that ran, before and after. Runs take turns between faults at random moments and faults right after a write or before an answer; `SCHED=random`, `aimed`, `pct` or `fork` chooses one way (`test/stress/schedule.ts`). A failure that is not of a `random` run names the run for `REPLAY`, which `test/stress/cli.ts` reads. `STRICT=1` also reports what is still open in the runtime (see `strict` in `test/stress/harness.ts`).
+ - **mutants** (`npm run mutants`, `mutants/`): 158 hand-written defects, one at a time, each against the stress harness. See [Mutants](#mutants).
+ - **workers** (`@cloudflare/vitest-plugin`: real workerd, real DOs, RPC and alarms; `test/workers.test.ts`):
+   - copies spawn, merges converge and nothing is oversold under 25 concurrent clients;
+@@ -494,6 +494,7 @@ A test suite is worth what it notices. `mutants/curated.mjs` lists edits that ea
+ npm run mutants                              # a subset, a few minutes
+ npm run mutants -- --all                     # all of them
+ npm run mutants -- --only no-fence --seeds 100
++npm run mutants -- --only no-fence --sched pct   # another scheduler
+ npm run mutants -- --all --suite tests       # against all other simulator tests
+ npm run mutants -- --auto 60                 # generated mutants; many of them change nothing that matters
+ npm run mutants -- --check                   # does every mutant still apply?
+@@ -519,6 +520,7 @@ await w.run(async () => {
+ });
+ ```
+ 
++- A caller learns what a real host would tell it: the text of an error, without its properties. If a node restarts itself because a write failed, everybody who waits for it gets that error's text, as with `ctx.abort(text)`.
+ - Any node can crash: the directory (`TicketSale/dir/us-east`), a leader or a copy. `w.nodes` holds the running ones, `w.isDown(name)` tells the rest.
+ - At a crash, calls the node was handling fail, its own calls and timers never continue, and a storage write in flight has either landed whole or not at all (seeded).
+ - Messages it had already sent still arrive. `fault` drops messages as before.
+diff --git a/runtime/mutants/run.mjs b/runtime/mutants/run.mjs
+index 12d9a7c..8866a93 100644
+--- a/runtime/mutants/run.mjs
++++ b/runtime/mutants/run.mjs
+@@ -10,6 +10,7 @@
+  *   npm run mutants -- --check          only see that every mutant still applies
+  *
+  *   --seeds n    seeds of the stress harness per mutant: 60 for the quick subset, else 200 (about 90 s of CPU)
++ *   --sched s    who decides what happens when: mixed (default: random and aimed in turn), random, pct, aimed or fork, see test/stress/schedule.ts
+  *   --workers 2  mutants at a time
+  *   --json f     write the results to f (and skip those that f already holds)
+  *   --tests dir  take the tests from another directory, e.g. an older version
+@@ -34,7 +35,7 @@ const { values: opt } = parseArgs({
+   options: {
+     all: { type: "boolean" }, check: { type: "boolean" }, auto: { type: "string" }, only: { type: "string" },
+     suite: { type: "string", default: "stress" }, seeds: { type: "string" }, workers: { type: "string", default: "2" },
+-    json: { type: "string" }, tests: { type: "string" }, limit: { type: "string", default: "300" },
++    json: { type: "string" }, tests: { type: "string" }, limit: { type: "string", default: "300" }, sched: { type: "string", default: "mixed" },
+   },
+ });
+ 
+@@ -88,7 +89,7 @@ function test(dir) {
+   const files = opt.suite === "stress" ? ["test/stress"] : ["--exclude", "test/stress*", "--exclude", "test/stress/**"];
+   if (bundled) buildSync({ entryPoints: [join(dir, "test/stress/cli.ts")], outfile: join(dir, "stress.mjs"), bundle: true, platform: "node", format: "esm", logLevel: "error" });
+   const args = bundled ? ["--max-old-space-size=1500", join(dir, "stress.mjs")] : [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--bail", "1", "--maxWorkers", "1", "--reporter", "json", ...files];
+-  const env = { ...process.env, CI: "1", KEEP_GOING: "", ...(opt.suite === "stress" && { SEEDS: opt.seeds }) };
++  const env = { ...process.env, CI: "1", KEEP_GOING: "", ...(opt.suite === "stress" && { SEEDS: opt.seeds, SCHED: opt.sched }) };
+   return new Promise((resolve) => {
+     const t0 = Date.now();
+     const p = spawn("/bin/sh", ["-c", `ulimit -t ${Number(opt.limit)}; exec "$0" "$@"`, process.execPath, ...args], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+diff --git a/runtime/src/core/sim.ts b/runtime/src/core/sim.ts
+index 8e9511d..3220fad 100644
+--- a/runtime/src/core/sim.ts
++++ b/runtime/src/core/sim.ts
+@@ -12,6 +12,7 @@
+ import { type Clock, type Rand, seeded } from "./clock.js";
+ import { type ClientDeps, ElasticClient } from "./client.js";
+ import type { ElasticDef } from "./define.js";
++import { ElasticError } from "./errors.js";
+ import { type ElasticNode, createNode } from "./host.js";
+ import type { Secret } from "./envelope.js";
+ import { type Config, type DeepPartial, type Net, clone, names, withConfig } from "./node.js";
+@@ -103,6 +104,13 @@ let turns = 0;
+ const nextTick = (globalThis as any).process?.nextTick as ((f: () => void) => void) | undefined;
+ const drain = () => new Promise<void>((r) => (nextTick && ++turns % 1000 ? nextTick(r) : setImmediate(r)));
+ 
++/**
++ * What is left of an error that crosses an RPC boundary: its text. Properties
++ * such as `code` and `ran` are dropped, as real RPC drops them, so what a caller
++ * learns is what `ElasticError.from` reads out of the text.
++ */
++const crossing = (e: unknown): Error => new Error(String((e as any)?.message ?? e));
++
+ /** workerd's RPC refuses objects without a prototype, which structured clone accepts. Looks a few levels deep. */
+ function sendable<T>(v: T, depth = 3): T {
+   if (typeof v !== "object" || v === null || v instanceof Map || v instanceof Set) return v;
+@@ -120,12 +128,28 @@ export interface SimOptions {
+   /**
+    * Fault injection. Return "request" to lose the message before the callee
+    * sees it, or "reply" to lose the answer after the callee has run (the
+-   * caller cannot tell the two apart: both throw). Use the world's `rand` to
+-   * stay deterministic.
++   * caller cannot tell the two apart: both throw). "overloaded": the platform
++   * refuses the message before the callee's code sees it, and says so, as
++   * `DoNet` in do.ts reports it. Use the world's `rand` to stay deterministic.
+    */
+-  fault?: (m: { from: string; to: string; method: string; args: unknown }) => "request" | "reply" | null | undefined;
+-  /** Return true to fail this access of a node to its storage. A failed write may have landed all the same. */
+-  storageFault?: (m: { node: string; op: "read" | "write" }) => boolean;
++  fault?: (m: { from: string; to: string; method: string; args: unknown }) => "request" | "reply" | "overloaded" | null | undefined;
++  /**
++   * Return true, or the text of the host's error, to fail this access of a node
++   * to its storage. A failed write may have landed all the same.
++   */
++  storageFault?: (m: { node: string; op: "read" | "write" }) => boolean | string;
++  /** Runs around every message that a node handles: sees what the node answers or throws, also if the answer is lost. Must return what `run` returns. */
++  around?: (m: { node: string; method: string; args: unknown }, run: () => Promise<unknown>) => Promise<unknown>;
++  /** A write is on the disk, and the node does not know it yet. The hook may crash the node. */
++  landed?: (m: { node: string; rows: Record<string, unknown> }) => void;
++  /** An error that the host swallows (a failed tick), or the one that makes it restart a node. */
++  hostError?: (m: { node: string; where: "tick" | "fatal"; error: unknown }) => void;
++  /** Replaces the time that one leg of a message takes. `sender` is null for a router. */
++  travel?: (m: { sender: string | null; from: string; to: string; method: string; reply: boolean; ms: number }) => number;
++  /** Replaces the time that a storage commit takes. */
++  commitTime?: (m: { node: string; ms: number }) => number;
++  /** Replaces the seeded random numbers. */
++  rand?: Rand;
+   /** Clock error of a node, in ms. Routers have none. */
+   clockErrorMs?: (name: string) => number;
+   /** Every message between nodes, and from routers, must carry it. */
+@@ -181,7 +205,7 @@ export class SimWorld {
+   ) {
+     this.secret = opts.secret;
+     this.clockErrorMs = opts.clockErrorMs ?? (() => 0);
+-    this.rand = seeded(opts.seed ?? 1);
++    this.rand = opts.rand ?? seeded(opts.seed ?? 1);
+     this.latency = new Latency(opts.latency);
+     this.config = withConfig(opts.config);
+     this.storageMs = opts.storageMs ?? 2;
+@@ -193,13 +217,19 @@ export class SimWorld {
+     this.net = {
+       call: async (from, to, method, args) => {
+         this.messages++;
++        const { sender } = this;
+         const toRegion = names.regionOf(to);
++        const travel = (reply: boolean) => {
++          const ms = reply ? delay(toRegion, from) : delay(from, toRegion);
++          return this.clock.sleep(opts.travel?.({ sender, from, to, method, reply, ms }) ?? ms);
++        };
+         const lost = opts.fault?.({ from, to, method, args });
+         const msg = clone(sendable(args)); // now: the sender may change its state while the message travels
+-        await this.clock.sleep(delay(from, toRegion));
++        await travel(false);
++        if (lost === "overloaded") throw new ElasticError("overloaded", `sim: ${to} has too many requests in its queue`);
+         if (lost === "request") throw new Error(`sim: lost request ${method} → ${to}`);
+         const res = clone(sendable(await this.deliver(to, method, msg)));
+-        await this.clock.sleep(delay(toRegion, from));
++        await travel(true);
+         if (lost === "reply") throw new Error(`sim: lost reply ${method} ← ${to}`);
+         return res as any;
+       },
+@@ -223,18 +253,21 @@ export class SimWorld {
+     if (this.down.has(name)) return Promise.reject(new Error(`sim: ${name} is down`));
+     const node = this.node(name);
+     const { kill } = this.lives.get(name)!;
+-    return new Promise((resolve, reject) => {
++    return new Promise((resolve, fail) => {
++      const reject = (e: unknown) => fail(crossing(e));
+       kill.add(reject);
+-      node.handle(method, args).then(resolve, reject).finally(() => kill.delete(reject));
++      const run = () => node.handle(method, args);
++      (this.opts.around ? this.opts.around({ node: name, method, args }, run) : run()).then(resolve, reject).finally(() => kill.delete(reject));
+     });
+   }
+ 
+   /**
+    * Crash a node now. Its memory is gone; its storage stays. It is down until
+    * `restart(name)`, or for `downMs` if given (0 restarts it at once, like an
+-   * eviction). Calls to it fail meanwhile.
++   * eviction). Calls to it fail meanwhile. The calls it was handling fail with
++   * `why`: a host passes on the text that it was given (`ctx.abort(text)`).
+    */
+-  crash(name: string, downMs?: number): void {
++  crash(name: string, downMs?: number, why = `sim: ${name} crashed`): void {
+     const life = this.lives.get(name);
+     if (!life) throw new Error(`sim: ${name} is not running`);
+     this.crashes++;
+@@ -242,7 +275,7 @@ export class SimWorld {
+     this.lives.delete(name);
+     this.nodes.delete(name);
+     this.down.add(name);
+-    for (const reject of life.kill) reject(new Error(`sim: ${name} crashed`));
++    for (const reject of life.kill) reject(new Error(why));
+     if (downMs === undefined) return;
+     if (downMs === 0) this.restart(name);
+     else void this.clock.sleep(downMs).then(() => this.restart(name));
+@@ -300,7 +333,7 @@ export class SimWorld {
+             // Like the DO host: a failed tick is retried next time.
+             if (ticking === null) break;
+             this.ticks++;
+-            await life.node.tick?.().catch(() => {});
++            await life.node.tick?.().catch((error) => life.alive && this.opts.hostError?.({ node: name, where: "tick", error }));
+           }
+           loop = false;
+         })();
+@@ -313,20 +346,24 @@ export class SimWorld {
+     /** Atomic. A crash during the write leaves all of it or none, at random. */
+     const write = async (rows: Record<string, unknown>) => {
+       const copy = clone(rows);
+-      const landsAt = this.rand() * this.storageMs;
++      const total = this.opts.commitTime?.({ node: name, ms: this.storageMs }) ?? this.storageMs;
++      const landsAt = this.rand() * total;
+       const fails = this.opts.storageFault?.({ node: name, op: "write" }) ?? false;
+       await clock.sleep(landsAt);
+-      if (fails && this.rand() < 0.5) throw new Error("sim: the write failed");
++      const text = typeof fails === "string" ? fails : "sim: the write failed";
++      if (fails && this.rand() < 0.5) throw new Error(text);
+       for (const [k, v] of Object.entries(copy)) v === undefined ? kv.delete(k) : kv.set(k, v);
+       this.storage.commits++;
+       this.storage.rows += Object.keys(copy).length;
+       for (const v of Object.values(copy) as any[]) this.storage.chars += v?.data?.length ?? 0;
+-      await clock.sleep(this.storageMs - landsAt);
+-      if (fails) throw new Error("sim: the write failed, but landed");
++      this.opts.landed?.({ node: name, rows: copy });
++      await clock.sleep(total - landsAt);
++      if (fails) throw new Error(`${text}, but landed`);
+     };
+     const get = async (k: string) => {
+       if (this.opts.readMs) await clock.sleep(this.opts.readMs);
+-      if (this.opts.storageFault?.({ node: name, op: "read" })) throw new Error("sim: the read failed");
++      const fails = this.opts.storageFault?.({ node: name, op: "read" });
++      if (fails) throw new Error(typeof fails === "string" ? fails : "sim: the read failed");
+       return clone(kv.get(k));
+     };
+     const send: Net["call"] = (from, to, method, args) => {
+@@ -349,7 +386,11 @@ export class SimWorld {
+       latency: this.latency,
+       config: this.config,
+       setTick,
+-      fatal: () => life.alive && this.crash(name, 0),
++      fatal: (e) => {
++        if (!life.alive) return;
++        this.opts.hostError?.({ node: name, where: "fatal", error: e });
++        this.crash(name, 0, e.message); // as do.ts: ctx.abort(e.message)
++      },
+     });
+     this.lives.set(name, life);
+     this.nodes.set(name, life.node);
+diff --git a/runtime/test/stress/cli.ts b/runtime/test/stress/cli.ts
+index 0e8eedf..c58ee77 100644
+--- a/runtime/test/stress/cli.ts
++++ b/runtime/test/stress/cli.ts
+@@ -1,28 +1,65 @@
+-/** The stress harness without a test runner: what `mutants/run.mjs` starts. `SEEDS`, `FROM` and `KEEP_GOING` as for the test. */
++/**
++ * The stress harness without a test runner: what `mutants/run.mjs` starts.
++ * `SEEDS`, `FROM`, `KEEP_GOING` and `SCHED` as for the test. `REPLAY` runs the
++ * one run that a failure of another scheduler names. The last line of a
++ * campaign that stops early says how many runs it took.
++ */
++import { createHash } from "node:crypto";
+ import { NOTHING, stress } from "./harness.js";
++import { Campaign, type Mix, Moments, type Spec } from "./schedule.js";
++
++/** The same as the built-in one for plain data, and a third of a run cheaper. Anything else goes to the built-in one. */
++const native = globalThis.structuredClone;
++const quick = (x: any): any => {
++  if (typeof x !== "object" || x === null) return typeof x === "function" || typeof x === "symbol" ? native(x) : x;
++  if (Array.isArray(x)) return x.map(quick);
++  const proto = Object.getPrototypeOf(x);
++  if (proto === Map.prototype) return new Map([...x].map(([k, v]: [unknown, unknown]) => [quick(k), quick(v)]));
++  if (proto === Set.prototype) return new Set([...x].map(quick));
++  if ((proto !== Object.prototype && proto !== null) || Object.hasOwn(x, "__proto__")) return native(x);
++  const out: any = {};
++  for (const k of Object.keys(x)) out[k] = quick(x[k]);
++  return out;
++};
++if (!process.env.NATIVE_CLONE) globalThis.structuredClone = quick as typeof structuredClone;
+ 
+ const from = Number(process.env.FROM ?? 1);
++const seeds = Number(process.env.SEEDS ?? 25);
++const kind = (process.env.SCHED ?? "mixed") as Mix;
+ const total: Record<string, number> = { ...NOTHING };
+ let failed = 0;
+ process.on("unhandledRejection", (e) => {
+   console.log(`unhandled: ${(e as Error)?.stack ?? e}`);
+   process.exit(1);
+ });
+-for (let seed = from; seed < from + Number(process.env.SEEDS ?? 25); seed++) {
++if (process.env.REPLAY) {
++  const { seed, ...o } = JSON.parse(process.env.REPLAY) as Spec;
++  await stress(seed, o);
++  console.log("this run passes");
++  process.exit(0);
++}
++const digests: string[] = [];
++const campaign = new Campaign(kind, from);
++for (let run = 0; run < seeds; run++) {
++  const spec = campaign.next();
++  const moments = kind === "fork" ? new Moments() : undefined;
+   try {
+-    const { digest, ...s } = await stress(seed);
++    const { digest, ...s } = await stress(spec.seed, { ...spec, moments });
++    if (process.env.DIGEST) digests.push(createHash("md5").update(digest).digest("hex").slice(0, 8));
+     for (const [k, n] of Object.entries(s)) total[k]! += n;
+     // Some seeds twice: the same run, or something in it is not deterministic.
+-    if ((seed - from) % 12 === 2 && (await stress(seed)).digest !== digest) throw new Error(`seed ${seed}: two runs differ`);
++    if (run % 12 === 2 && (await stress(spec.seed, spec)).digest !== digest) throw new Error(`seed ${spec.seed}: two runs differ`);
+   } catch (e) {
+     failed++;
++    if (!process.env.KEEP_GOING) console.log(`run ${run + 1}: ${String((e as Error).message).slice(0, 700)}`), process.exit(1);
+     console.log(String((e as Error).message).slice(0, 700));
+-    if (!process.env.KEEP_GOING) process.exit(1);
+   }
++  if (moments) campaign.learn(spec, moments);
+ }
++if (process.env.DIGEST) console.log(digests.join(" "));
+ console.log(JSON.stringify(total));
+ // A run that never met something says nothing about it.
+-if (Number(process.env.SEEDS) >= 40) {
++if (seeds >= 40) {
+   for (const [k, n] of Object.entries(total)) if (n === 0) failed++, console.log(`nothing was counted as ${k}`);
+ }
+ process.exit(failed ? 1 : 0);
+diff --git a/runtime/test/stress/harness.ts b/runtime/test/stress/harness.ts
+index ad0577c..6cf3976 100644
+--- a/runtime/test/stress/harness.ts
++++ b/runtime/test/stress/harness.ts
+@@ -12,15 +12,23 @@
+  *    every acknowledged call, the order of exclusive calls against real time,
+  *    the copies against the leader, keys that must still be known, that every
+  *    kind of call works again, and that exactly what is left can be sold.
++ *
++ * The simulator tells a caller what a real host would: the text of an error,
++ * and nothing else. `ran: "no"` is checked twice: against what had run when a
++ * node said so, and, for a caller who then gives up, against what runs later.
++ *
++ * `STRICT=1` also reports what fails on the runtime as it is, see `strict`.
+  */
+ import type { CallOptions, ElasticClient } from "../../src/core/client.js";
+ import { seeded } from "../../src/core/clock.js";
++import { ElasticError } from "../../src/core/errors.js";
+ import { limits as disk } from "../../src/core/journal.js";
+ import { Leader, limits } from "../../src/core/leader.js";
+ import { type Outcome, keepKeysMs, names, withConfig } from "../../src/core/node.js";
+ import { SimWorld } from "../../src/core/sim.js";
+ import { type Call, check } from "./model.js";
+-import { type Args, type Family, type Look, TAKES, handFamily, lastRun, restartRuns, typedFamily } from "./object.js";
++import { type Args, type Family, type Look, TAKES, badJoin, handFamily, lastRun, restartRuns, typedFamily } from "./object.js";
++import { Aim, type Kind, Moments, Priorities, type Spec, dice } from "./schedule.js";
+ 
+ const REGIONS = ["us-east", "us-west", "eu", "asia", "sa"];
+ const INTERNAL = new Set(["stop", "gossip", "borrow", "release", "seek", "report", "retire", "init", "prepare", "activate", "setTopology", "create"]);
+@@ -28,9 +36,22 @@ const ONCE = new Set(["init", "create", "destroy", "prepare", "activate", "stop"
+ /** Where a crash hurts: how likely a node dies around such a message, if the seed has that. */
+ const PIVOTS: Record<string, number> = { activate: 0.3, prepare: 0.15, init: 0.05, retire: 0.1, setTopology: 0.03, report: 0.04, release: 0.04, seek: 0.03, borrow: 0.03, gossip: 0.015, op: 0.004 };
+ 
+-export const NOTHING = { acked: 0, lives: 0, soldOut: 0, unknown: 0, replayed: 0, full: 0, refusedKeys: 0, silent: 0, compacted: 0, idle: 0, looks: 0, exact: 0, audits: 0, moves: 0, crashes: 0, spawned: 0, soldTheRest: 0, careful: 0, youngKeys: 0, laws: 0, ambushes: 0, versions: 0, diskFaults: 0 };
++export const NOTHING = { acked: 0, lives: 0, soldOut: 0, unknown: 0, replayed: 0, full: 0, refusedKeys: 0, silent: 0, compacted: 0, idle: 0, looks: 0, exact: 0, audits: 0, moves: 0, crashes: 0, spawned: 0, soldTheRest: 0, careful: 0, youngKeys: 0, laws: 0, ambushes: 0, versions: 0, diskFaults: 0, failedWrites: 0, refused: 0, gaveUp: 0, sequences: 0, sure: 0 };
+ export type Stats = typeof NOTHING;
+ 
++/**
++ * Findings that are open, or that CONTRACT.md excuses. A run with one of these
++ * fails on the runtime as it is, so they are off unless asked for by name:
++ * `STRICT=code,join,gone,sequence,twice`, or `STRICT=1` for all. Delete a name here
++ * when its defect is fixed, so that its check is always on.
++ *  - code: a failed write whose error text holds a code (as a store that is shared by several leaders would throw)
++ *  - join: the author's `join` throws half way
++ *  - gone: a repeated call with a key, after `destroy`
++ *  - sequence: a repeated step with a key in `sequence`
++ *  - twice: a message with `first: true` arrives twice, the first one runs and the second one is refused
++ */
++const strict = (what: "code" | "join" | "gone" | "sequence" | "twice") => process.env.STRICT === "1" || (process.env.STRICT ?? "").split(",").includes(what);
++
+ /** The mix of one seed. */
+ function plan(seed: number) {
+   const r = seeded(seed * 7919 + 13);
+@@ -66,7 +87,9 @@ function plan(seed: number) {
+     crashEvery: one(0, 300, 800),
+     downMs: one(200, 1000, 7000),
+     pivots: r() < 0.5,
+-    disk: some(0.35, 0.004),
++    /** Reads fail often, because a node that recovers reads a lot. Writes have their own rate, or hardly one would fail. */
++    disk: some(0.35, 0.04),
++    failWrite: some(0.4, 0.02),
+     /** Work of the virtual CPU per merge: calls wait, and things change meanwhile. */
+     cpuMs: one(1, 1, 12),
+     /** A caller's first attempt gets no answer, and its copy is cut off at the same moment. */
+@@ -87,6 +110,12 @@ function plan(seed: number) {
+     checkpointChars: one(0, 4000, 65536),
+     partChars: one(2000, 500_000),
+     skew: r() < 0.7,
++    /** The host refuses a message before the node sees it. */
++    refuse: some(0.4, 0.01),
++    /** A caller who is told "did not run" leaves it at that. */
++    giveUp: one(0.2, 0.7),
++    sequences: some(0.5, 0.2),
++    badJoins: some(0.7, 0.005),
+   };
+ }
+ 
+@@ -95,21 +124,31 @@ const canonical = (x: unknown): string => (typeof x !== "object" || x === null ?
+ 
+ interface Acked { id: string; op: string; args: Args; value: any; key?: string; began: number; ended: number; first: boolean }
+ 
+-export async function stress(seed: number): Promise<Stats & { digest: string }> {
++/** What a caller of `stress` may choose besides the seed. */
++export interface Options { kind?: Kind; forks?: Spec["forks"]; moments?: Moments }
++
++export async function stress(seed: number, o: Options = {}): Promise<Stats & { digest: string }> {
+   const was = [{ ...limits }, { ...disk }] as const;
+   restartRuns();
++  const spec: Spec = { seed, kind: o.kind ?? "random", forks: o.forks ?? [] };
+   const p = plan(seed);
+   Object.assign(limits, { log: p.logEntries, compactShare: 1e9 });
+   Object.assign(disk, { ring: p.ring, checkpointChars: p.checkpointChars, partChars: p.partChars });
+   try {
+-    return await go(seed, p);
++    return await go(spec, p, o.moments);
++  } catch (e) {
++    // The seed alone names a random run. Any other needs all of this, for `REPLAY`.
++    if (spec.kind !== "random") (e as Error).message += ` [REPLAY='${JSON.stringify(spec)}']`;
++    throw e;
+   } finally {
++    badJoin.odds = 0;
+     Object.assign(limits, was[0]);
+     Object.assign(disk, was[1]);
+   }
+ }
+ 
+-async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { digest: string }> {
++async function go(spec: Spec, p: ReturnType<typeof plan>, moments?: Moments): Promise<Stats & { digest: string }> {
++  const { seed, kind } = spec;
+   const { family, lives } = p;
+   const { versions } = family;
+   const stats = { ...NOTHING };
+@@ -126,6 +165,13 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+     if (problems.length) throw new Error(`seed ${seed}, ${where}, t=${Math.round(w.clock.now())}: ${[...new Set(problems)].sort((a, b) => Number(/times:/.test(b)) - Number(/times:/.test(a))).slice(0, process.env.TRACE ? 40 : 4).join(" | ")}`);
+   };
+   const rate = (x: number) => !calm && x > 0 && w.rand() < x;
++  const priorities = kind === "pct" ? new Priorities(seeded(seed ^ 0x5bd1e995)) : null;
++  // The faults that `aimed` places by itself are not thrown at random as well.
++  const aim = kind === "aimed" ? new Aim(seeded(seed ^ 0x5bd1e995), () => w.clock.now(), p.crashEvery || 1500) : null;
++  if (priorities) p = { ...p, slow: 0, slowReports: 0 };
++  if (aim) p = { ...p, crashEvery: 0, pivots: false, lost: p.lost / 3, slow: p.slow / 3 };
++  /** After a fork: messages are lost until then. */
++  let burst = 0;
+   const skewOf = (n: string) => (p.skew ? ((n.length * 7919 + seed) % 5) * 1000 : 0);
+ 
+   const w: SimWorld = new SimWorld(versions[deployed]!, {
+@@ -148,11 +194,77 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+     storageMs: p.storageMs,
+     readMs: p.readMs,
+     clockErrorMs: skewOf,
+-    fault: () => (rate(p.lost) ? (w.rand() < 0.5 ? "request" : "reply") : null),
++    rand: dice(spec, () => w?.clock.now() ?? 0),
++    fault: () => {
++      if (rate(w.clock.now() < burst ? 0.5 : p.lost)) return w.rand() < 0.5 ? "request" : "reply";
++      if (!rate(p.refuse)) return null;
++      stats.refused++;
++      return "overloaded";
++    },
+     // Reads fail in a row: a node may have to try its recovery several times.
+-    storageFault: ({ op }) => rate(op === "read" ? 10 * p.disk : p.disk) && !!++stats.diskFaults,
++    storageFault: ({ op }) => {
++      if (!rate(op === "read" ? p.disk : p.failWrite)) return false;
++      stats[op === "read" ? "diskFaults" : "failedWrites"]++;
++      return op === "write" && strict("code") && w.rand() < 0.5 ? "[elastic:retired:no] sim: somebody else writes here now" : true;
++    },
++    around: (m, run) => watched(m, run),
++    hostError: ({ node, where, error }) => {
++      const text = String((error as any)?.message ?? error);
++      if (where === "fatal" ? !/sim: |bad join/.test(text) : !expected(error)) problem(`${node} (${where}): ${text}`);
++    },
++    landed: ({ node, rows }) => {
++      const kind = `${names.parse(node).role} wrote ${Object.keys(rows).some((k) => /check|ck/i.test(k)) ? "a checkpoint" : "a row"}`;
++      if (!calm && aim?.hit(kind) && w.nodes.has(node)) w.crash(node, w.rand() < 0.5 ? 0 : w.rand() * p.downMs);
++    },
++    travel: ({ sender, from, to, reply, ms }) => {
++      if (!priorities || calm) return ms;
++      const ends = [sender ?? `router ${from}`, to];
++      return priorities.delay((reply ? ends.reverse() : ends).join(" > "), ms, 2500);
++    },
++    commitTime: ({ node, ms }) => (!priorities || calm ? ms : priorities.delay(`the disk of ${node}`, ms, 400)),
+   });
+ 
++  /** Errors that a node may throw. Anything else is a mistake in the code of the node, however well its peers cope with it. */
++  const expected = (e: unknown) => !["TypeError", "RangeError", "ReferenceError", "SyntaxError"].includes((e as any)?.name) && (ElasticError.from(e) !== null || /sim: |bad join|is not active|no longer the leader/.test(String((e as any)?.message)));
++  /** "Did not run" from a leader that has looked: nothing with this key had run anywhere when the message came in. */
++  const sureNo: { id: string; run: number; epoch: number; why: string }[] = [];
++  /** Calls that a node has run itself, by node. */
++  const ranHere = new Map<string, Set<string>>();
++  /** Around every message that a node handles: what it says, also if nobody hears it. */
++  const watched = async ({ node, method, args }: { node: string; method: string; args: unknown }, run: () => Promise<unknown>): Promise<unknown> => {
++    const before = lastRun();
++    const { role, epoch } = names.parse(node);
++    const x = w.nodes.get(node) as any;
++    const [life, moved] = [x.topo?.epoch, x.movedTo ?? x.handoffTo];
++    let out: any;
++    try {
++      out = await run();
++    } catch (e) {
++      if (!expected(e)) problem(`${node} threw at ${method}: ${(e as any)?.name}: ${(e as any)?.message}`);
++      if (ElasticError.from(e)?.ran === "no") {
++        if (method === "moveTo" && !moved && (x.movedTo ?? x.handoffTo)) problem(`${node} moves, and says that it does not: ${(e as Error).message}`);
++        if (role === "directory" && ["create", "destroy", "reset"].includes(method) && x.topo?.epoch !== life) problem(`${method} says that it did nothing, and epoch ${life} became ${x.topo?.epoch}: ${(e as Error).message}`);
++      }
++      throw e;
++    }
++    if (method === "op") {
++      const { args: a, key, op } = args as any;
++      if (a?.id !== undefined && out.ok && out.served === node && !out.replayed && out.value?.at) ranHere.set(node, (ranHere.get(node) ?? new Set()).add(a.id));
++      if (a?.id !== undefined && !out.ok && out.ran === "no" && out.code !== "bad_argument") {
++        if (key !== undefined && out.sure && role === "leader") stats.sure++, sureNo.push({ id: a.id, run: before, epoch, why: `${node}: ${out.code} ${out.detail}` });
++        // Without `first` or `sure` the router takes this "no" to be about one message only. With `first`, the caller gets it.
++        if (strict("twice") && (args as any).first && ranHere.get(node)?.has(a.id) && out.code !== "retired") problem(`${node} ran ${op} ${a.id}, and then says that it did not: ${out.code} ${out.detail}`);
++      }
++    }
++    if (!calm && aim?.hit(`${role} answers ${method}`) && w.nodes.get(node) === x) {
++      const what = w.rand();
++      if (what < 0.5) w.crash(node, w.rand() < 0.5 ? 0 : w.rand() * p.downMs);
++      else if (what < 0.8) throw new Error("sim: the answer is lost");
++      else await w.clock.sleep(300 + w.rand() * 2200);
++    }
++    return out;
++  };
++
+   const restart = w.restart.bind(w);
+   w.restart = (n: string) => (restarted.set(n, w.clock.now()), restart(n));
+ 
+@@ -176,6 +288,7 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+   (w.net as any).call = (from: string, to: string, method: string, args: any) => {
+     const { sender } = w;
+     const sent = w.clock.now();
++    if (moments && !calm) moments.note(sent, method, [sender, to].flatMap((n) => (n !== null && w.nodes.has(n) ? [[n, w.nodes.get(n), names.parse(n).role]] : [])));
+     const gone = () => w.clock.sleep(w.rand() * 200).then(() => Promise.reject(new Error("sim: gave up")));
+     // Some nodes that are cut off from the others can still be reached by their users.
+     if (isCut(sender) || (isCut(to) && !(sender === null && open.has(to)))) return gone();
+@@ -261,14 +374,20 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+   /** Send one attempt and check everything that its answer says by itself. */
+   const send = async (c: ElasticClient, op: string, args: Args, o: CallOptions): Promise<Outcome & { sent: number }> => {
+     const sent = w.clock.now();
+-    const v = versions.indexOf((c as any).deps.def);
+-    const before = op === "exact" ? sent : 0;
++    const run = lastRun();
+     if (o.key !== undefined) active.set(args.id, sent);
+     const out = await c.call(near(), op, args, o);
+     active.delete(args.id);
+     const t = w.clock.now();
+     if (process.env.TRACE === args.id) console.log(t, "CALL", op, args, JSON.stringify(out));
+     if (t - sent > (o.timeoutMs ?? opTimeoutMs) + 10) problem(`${op} ${args.id} took ${Math.round(t - sent)} ms of ${o.timeoutMs}`);
++    return judge(c, op, args, o, out, sent, run);
++  };
++  /** `run`: the last run when the call was sent. */
++  const judge = (c: ElasticClient, op: string, args: Args, o: CallOptions, out: Outcome, sent: number, run: number): Outcome & { sent: number } => {
++    const v = versions.indexOf((c as any).deps.def);
++    const before = op === "exact" ? sent : 0;
++    const t = w.clock.now();
+     if (!out.ok) {
+       if (out.retryable && out.ran !== "no" && o.key === undefined && versions[v]!.classOf(op) !== "read") problem(`${op} ${args.id} is retryable, but may have run and has no key`);
+       if (out.ran === "no" && out.code !== "bad_argument") {
+@@ -277,9 +396,11 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+         const present = presentEpoch();
+         if (executed.get(args.id)?.some((x) => x.epoch === present) && !gone) problem(`${op} ${args.id} ran, and is said not to have run: ${out.code} ${out.detail}`);
+         if (gone && !doubled.has(args.id) && executed.get(args.id)?.some((x) => x.at >= sent)) problem(`${op} ${args.id} ran just now, and is said not to have run: ${out.detail}`);
+-        if (!doubled.has(args.id) && !gone) denied.push({ id: args.id, run: lastRun(), why: `${out.code} ${out.detail}` });
++        // If another message of the call is on its way, it may have run while this one was refused, but not before.
++        if (!gone) denied.push({ id: args.id, run: doubled.has(args.id) ? run : lastRun(), why: `${out.code} ${out.detail}` });
++        if (gone && strict("gone") && o.key !== undefined && !o.first && executed.has(args.id)) problem(`${op} ${args.id} ran, and after the object was destroyed a repeat is told that it did not: ${out.code} ${out.detail}`);
+       }
+-      if (out.code === "threw" && !/bad order|no units|no cents/.test(out.detail ?? "")) problem(`${op} ${args.id} threw: ${out.detail}`);
++      if (out.code === "threw" && !/bad order|no units|no cents|bad join/.test(out.detail ?? "")) problem(`${op} ${args.id} threw: ${out.detail}`);
+       if (out.code === "unknown_op" && !(p.deploys.length > 1)) problem(`${op}: ${out.detail}`);
+       return { ...out, sent };
+     }
+@@ -432,6 +553,11 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+         if (o.ran === "unknown") (ran = true), unclear.add(id), stats.unknown++;
+         if (o.code === "overloaded" && o.detail?.includes("idempotency key")) stats.full++;
+         if (!key || !o.retryable) break;
++        // "Did not run" is a promise about the future as well: whoever is told so may forget about the call.
++        if (o.ran === "no" && rate(p.giveUp)) {
++          stats.gaveUp++;
++          break;
++        }
+       }
+       // A caller may repeat only as long as the key is kept.
+       if (w.clock.now() - began > keepMs - 3500 - opTimeoutMs / 4) break;
+@@ -466,12 +592,45 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+       if (JSON.stringify(o.value) !== JSON.stringify(a.value)) problem(`the answer to ${a.op} ${a.id} is now ${JSON.stringify(o.value).slice(0, 100)}`);
+     }
+   };
++  /** Some steps in one message to the leader. The caller repeats those with a key. */
++  const sequence = async () => {
++    const some = p.ops.filter((x) => versions.every((v) => v.classOf(x) === "exclusive"));
++    if (!some.length) return;
++    const keyed = w.rand() < p.keyed;
++    const steps = Array.from({ length: 2 + Math.floor(w.rand() * 2) }, () => {
++      const op = some[Math.floor(w.rand() * some.length)]!;
++      const args = make(op);
++      return { op, args, ...(keyed && { key: `k${args.id}` }) };
++    });
++    const began = w.clock.now();
++    const told = new Set<string>();
++    stats.sequences++;
++    for (let tries = keyed ? 4 : 1; tries > 0; tries--) {
++      const c = router();
++      const [sent, run] = [w.clock.now(), lastRun()];
++      const outs = await c.sequence(near(), structuredClone(steps));
++      let again = false;
++      outs.forEach((out, i) => {
++        const { op, args, key } = steps[i]!;
++        // A step that has a key may have been sent before. (Open: `sequence` does not turn such a "no" into "unknown".)
++        if (!out.ok && out.ran === "no" && key && !(out as any).sure && !strict("sequence")) out = { ...out, ran: "unknown", retryable: true };
++        const o = judge(c, op, args, { key }, out, sent, run);
++        if (o.ok && !told.has(args.id)) told.add(args.id), accept(o, { id: args.id, op, args, key, began });
++        if (!o.ok && o.ran === "unknown") unclear.add(args.id);
++        if (!o.ok && o.retryable) again = true;
++        if (!o.ok && o.ran === "no" && !unclear.has(args.id) && (!key || tries === 1)) notRun.push(args.id);
++      });
++      if (!again || w.clock.now() - began > keepMs / 3) break;
++      await w.clock.sleep(w.rand() * 300);
++    }
++  };
+   const user = async (me: number) => {
+     let used = -Infinity;
+     const own = `mine${me} ${ids}`;
+     while (!stop && !problems.length) {
+       if (w.rand() < 0.04) await looks();
+       if (w.rand() < 0.15) await glance();
++      if (rate(p.sequences)) await sequence();
+       const op = p.ops[Math.floor(w.rand() ** 1.2 * p.ops.length)]!;
+       let key: string | undefined;
+       // The answer of `exact` is the whole state, and is kept with its key.
+@@ -502,6 +661,19 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+     const all = [...w.nodes.keys()];
+     if (all.length) f(all[Math.floor(w.rand() * all.length)]!);
+   };
++  // Back at an unusual moment, with other dice from here on: now something goes wrong as well.
++  for (const { at, nodes } of spec.forks) void (async () => {
++    await w.clock.sleep(at);
++    if (calm || over) return;
++    const what = w.rand();
++    const one = nodes[Math.floor(w.rand() * nodes.length)]!;
++    if (what < 0.3) burst = w.clock.now() + w.rand() * 300;
++    else if (what < 0.45) cutOff(one, w.rand() * 3000);
++    if (what > 0.2 && what < 0.8) {
++      await w.clock.sleep(w.rand() ** 2 * 60);
++      if (!calm && w.nodes.has(one)) w.crash(one, w.rand() < 0.5 ? 0 : w.rand() * p.downMs);
++    }
++  })();
+   const trouble = [
+     every(p.crashEvery, () => anyNode((n) => w.crash(n, w.rand() < 0.5 ? 0 : w.rand() * p.downMs))),
+     every(p.moveEvery, () => void routers[deployed]!.moveLeader(REGIONS[Math.floor(w.rand() * 5)]!).then(() => stats.moves++, () => {})),
+@@ -545,6 +717,8 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+     }),
+     // The join does not mind order or repeats, keeps nothing of its arguments, and the state holds every delta in the log.
+     every(1500, () => {
++      const { odds } = badJoin;
++      badJoin.odds = 0; // these joins are ours
+       for (const l of leaders() as any[]) {
+         const deltas: any[] = l.log.map((e: any) => e.delta).filter((d: any) => d !== undefined).slice(-8);
+         if (!deltas.length) continue;
+@@ -558,6 +732,7 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+         if (deltas.some((d, i) => canonical(d) !== before[i])) problem("a join changed its argument");
+         stats.laws++;
+       }
++      badJoin.odds = odds;
+     }),
+     /** At most one live leader per epoch, whenever we look. */
+     (async () => {
+@@ -708,6 +883,7 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+       const r = results.get(a.id);
+       if (r && a.value) for (const f of ["n", "owner"] as const) if (a.value[f] !== undefined && r[f] !== a.value[f]) problem(`${a.op} ${a.id} answered ${f} ${a.value[f]}, and the model says ${r[f]}`);
+     }
++    for (const { id, run, epoch: e, why } of sureNo) if (e === epoch && seen.runs[id]?.some((m) => parseInt(m) <= run)) problem(`${calls.get(id)!.op} ${id} had run, and a leader that had looked said that it had not: ${why}`);
+     for (const id of notRun) if (id in seen.runs && !doubled.has(id)) problem(`${calls.get(id)!.op} ${id} was said not to have run`);
+     for (const { id, run, why } of denied) if (seen.runs[id]?.some((m) => Number(m.split(":")[0]) <= run)) problem(`${calls.get(id)!.op} ${id} had run when somebody said that it had not: ${why}`);
+     const there = new Set(Object.values(seen.runs).flat().map((m) => parseInt(m)));
+@@ -875,6 +1051,7 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+ 
+   // ---- the run -----------------------------------------------------------------------
+   let digest = "";
++  if (family === handFamily && strict("join")) badJoin.odds = p.badJoins, (badJoin.rand = () => (calm ? 1 : w.rand()));
+   await w.run(async () => {
+     for (let life = 0; life < lives; life++) {
+       stats.lives++;
+diff --git a/runtime/test/stress/object.ts b/runtime/test/stress/object.ts
+index 87fd03a..6df8432 100644
+--- a/runtime/test/stress/object.ts
++++ b/runtime/test/stress/object.ts
+@@ -183,6 +183,9 @@ function look(s: any, o: { moved: boolean; notes: boolean }): Look {
+ 
+ // ---- the same with hand-written joins ----------------------------------------
+ 
++/** A mistake of the author: `join` throws after it has changed a part of the state. The runtime promises to throw that state away. */
++export const badJoin = { odds: 0, rand: () => 1 as number };
++
+ type Runs = Record<string, Record<string, true>>;
+ const joinRuns = (a: Runs, b: Runs) => {
+   for (const k of Object.keys(b)) lattice.union(lattice.child(a, k), b[k]!);
+@@ -201,6 +204,7 @@ const byHand = (o: { version: number; runs: string; tickets: string; notes: bool
+     join(a, b) {
+       a.n = Math.max(a.n, b.n);
+       joinRuns(a[o.runs], b[o.runs]);
++      if (badJoin.odds && badJoin.rand() < badJoin.odds) throw new Error("bad join");
+       joinRuns(a[o.tickets], b[o.tickets]);
+       if (o.notes) lattice.union(a.notes, b.notes);
+       return a;
+diff --git b/runtime/test/stress/schedule.ts b/runtime/test/stress/schedule.ts
+new file mode 100644
+index 0000000..e06a2d3
+--- /dev/null
++++ b/runtime/test/stress/schedule.ts
+@@ -0,0 +1,169 @@
++/**
++ * Who decides what happens when. The harness has always drawn every delay and
++ * every fault by itself, at random; that is `random` below. The others are
++ * options (`SCHED=pct npm run stress`). The default, `mixed`, takes turns
++ * between `random` and `aimed`: plan/see-more.md says why.
++ *
++ *  - `pct`: random priorities, after "A randomized scheduler with probabilistic
++ *    guarantees of finding bugs" (PCT, 2010) and its version for messages
++ *    (PCTCP, 2018). Each link and each disk has its own speed for the whole run,
++ *    and at a few random moments one of them becomes the slowest of all.
++ *  - `aimed`: the same number of faults, but each at a moment that hurts: when a
++ *    write is on the disk and nobody knows it yet, or when a node has handled a
++ *    message and is about to answer. A rare kind of moment is as likely to be
++ *    hit as a common one.
++ *  - `fork`: guided by coverage. It remembers in which runs a node was in an
++ *    unusual state when a message left. Then it runs such a seed again, exactly
++ *    as before up to that moment, and from there with other dice and a fault.
++ *
++ * None of them knows the object, the protocol or a defect: they see names of
++ * nodes and messages, and which fields of a node are set.
++ */
++import { type Rand, seeded } from "../../src/core/clock.js";
++
++export type Kind = "random" | "pct" | "aimed" | "fork";
++export const KINDS: Kind[] = ["random", "pct", "aimed", "fork"];
++
++/** What a campaign can be made of: one of them, or `random` and `aimed` in turn, each on the same seeds. */
++export type Mix = Kind | "mixed";
++
++/** From `at` on, other dice. `nodes`: whom the unusual moment was about. */
++export interface Fork { at: number; dice: number; nodes: string[] }
++/** Everything that decides a run. */
++export interface Spec { seed: number; kind: Kind; forks: Fork[] }
++
++/** The dice of a run: those of the seed, and after each fork those of the fork. */
++export function dice(spec: Spec, now: () => number): Rand {
++  let r = seeded(spec.seed);
++  let next = 0;
++  return () => {
++    while (next < spec.forks.length && now() >= spec.forks[next]!.at) r = seeded(spec.forks[next++]!.dice);
++    return r();
++  };
++}
++
++/** PCT for a simulator with a clock: a low priority is a long delay, or every timeout in the runtime would expire. */
++export class Priorities {
++  private readonly speed = new Map<string, number>();
++  private events = 0;
++  private change: number;
++  private last = { chain: "", ms: 0 };
++  /** Messages and commits between two change points, on average. */
++  private readonly gap: number;
++
++  constructor(private readonly rand: Rand) {
++    this.gap = [150, 400, 1200][Math.floor(rand() * 3)]!;
++    this.change = rand() * 2 * this.gap;
++  }
++
++  /** How long this step of the chain takes, if it takes `ms` by itself. */
++  delay(chain: string, ms: number, most: number): number {
++    if (++this.events >= this.change) {
++      this.change = this.events + this.rand() * 2 * this.gap;
++      this.last = { chain, ms: most * (0.1 + 0.9 * this.rand()) };
++    }
++    if (this.last.chain === chain) return ms + this.last.ms;
++    let s = this.speed.get(chain);
++    if (s === undefined) this.speed.set(chain, (s = this.rand() ** 4 / 8));
++    return ms + s * most;
++  }
++}
++
++/** Picks the moments for faults, one kind of moment as often as another. */
++export class Aim {
++  private readonly kinds = new Set<string>();
++  private armed: { kind: string; until: number } | null = null;
++  private next = 0;
++
++  constructor(private readonly rand: Rand, private readonly now: () => number, private readonly every: number) {}
++
++  /** A moment of this kind is here: is it the one? */
++  hit(kind: string): boolean {
++    const now = this.now();
++    const fresh = !this.kinds.has(kind);
++    this.kinds.add(kind);
++    if (now < this.next) return false;
++    if (!this.armed || now > this.armed.until) this.armed = { kind: [...this.kinds][Math.floor(this.rand() * this.kinds.size)]!, until: now + 1000 };
++    if (this.armed.kind !== kind && !(fresh && this.rand() < 0.3)) return false;
++    this.armed = null;
++    this.next = now + this.every * (0.3 + 1.4 * this.rand());
++    return true;
++  }
++}
++
++// ---- coverage ------------------------------------------------------------------
++
++const BITS = 18;
++const fieldIds = new Map<string, number>();
++const idOf = (name: string) => {
++  let i = fieldIds.get(name);
++  if (i === undefined) fieldIds.set(name, (i = fieldIds.size + 1));
++  return i;
++};
++/** The fields of a node that are "set": true, not null, not empty. Numbers say nothing by themselves. */
++function set(node: any, role: string): number[] {
++  const out: number[] = [];
++  for (const k in node) {
++    const v = node[k];
++    if (v === null || v === undefined || v === false || v === "" || typeof v === "number" || typeof v === "function") continue;
++    if (typeof v === "object" && ((v instanceof Map || v instanceof Set) ? v.size === 0 : Array.isArray(v) && v.length === 0)) continue;
++    out.push(idOf(role + k));
++  }
++  return out;
++}
++
++/** What one run met: for each message, which two fields of its sender or receiver were set together. */
++export class Moments {
++  readonly seen = new Map<number, { at: number; nodes: string[] }>();
++
++  note(at: number, method: string, ends: [name: string, node: unknown, role: string][]): void {
++    const m = idOf(`message ${method}`);
++    const nodes = ends.map(([n]) => n);
++    let i = 0;
++    for (const [, node, role] of ends) {
++      const f = set(node, `${i++}${role}.`);
++      for (let a = 0; a < f.length; a++) {
++        for (let b = a; b < f.length; b++) {
++          const h = (Math.imul(Math.imul(m, 0x9e3779b1) ^ f[a]!, 0x85ebca6b) ^ Math.imul(f[b]!, 0xc2b2ae35)) >>> (32 - BITS);
++          if (!this.seen.has(h)) this.seen.set(h, { at, nodes });
++        }
++      }
++    }
++  }
++}
++
++/** Hands out runs. Only `fork` learns from one for the next, so a campaign is as repeatable as a run. */
++export class Campaign {
++  private readonly rand: Rand;
++  /** In how many runs each pair was met, the last run that met it, and how often we went back to it. */
++  private readonly met = new Map<number, { runs: number; spec: Spec; at: number; nodes: string[]; tried: number }>();
++  private runs = 0;
++
++  constructor(readonly kind: Mix, private seed: number) {
++    this.rand = seeded(seed * 31 + 7);
++  }
++
++  next(): Spec {
++    if (this.kind === "mixed") return this.runs++ % 2 === 0 ? { seed: this.seed, kind: "random", forks: [] } : { seed: this.seed++, kind: "aimed", forks: [] };
++    const { kind } = this;
++    const fresh = (): Spec => ({ seed: this.seed++, kind, forks: [] });
++    if (this.kind !== "fork" || this.runs++ < 6 || this.rand() < 0.4) return fresh();
++    const rare = [...this.met.values()].filter((x) => x.runs <= 3 && x.spec.forks.length < 3).map((x) => ({ x, w: 1 / (x.runs * (1 + x.tried) ** 2) }));
++    let pick = this.rand() * rare.reduce((a, b) => a + b.w, 0);
++    for (const { x, w } of rare) {
++      if ((pick -= w) > 0) continue;
++      x.tried++;
++      const at = Math.max(1, x.at + (this.rand() < 0.5 ? -1 : 1) * this.rand() * 20);
++      return { ...x.spec, forks: [...x.spec.forks.filter((f) => f.at < at), { at, dice: Math.floor(this.rand() * 2 ** 31), nodes: x.nodes }] };
++    }
++    return fresh();
++  }
++
++  learn(spec: Spec, moments: Moments): void {
++    for (const [h, { at, nodes }] of moments.seen) {
++      const x = this.met.get(h);
++      if (!x) this.met.set(h, { runs: 1, spec, at, nodes, tried: 0 });
++      else if (++x.runs <= 3) Object.assign(x, { spec, at, nodes });
++    }
++  }
++}
+diff --git a/runtime/test/stress.sim.test.ts b/runtime/test/stress.sim.test.ts
+index c7c4a39..8870175 100644
+--- a/runtime/test/stress.sim.test.ts
++++ b/runtime/test/stress.sim.test.ts
+@@ -2,10 +2,12 @@
+  * Random runs of one object with every feature, against every fault that the
+  * simulator has. `SEEDS=200 FROM=1 npx vitest run --project sim test/stress`
+  * runs more; a failure names its seed, and the same seed fails again.
+- * See stress/harness.ts for what is checked.
++ * `SCHED=random|pct|aimed|fork` chooses who decides what happens when, see
++ * stress/schedule.ts. See stress/harness.ts for what is checked.
+  */
+ import { describe, expect, it } from "vitest";
+ import { NOTHING, type Stats, stress } from "./stress/harness.js";
++import { Campaign, KINDS, type Mix, Moments } from "./stress/schedule.js";
+ 
+ describe("stress", () => {
+   it("every feature at once keeps every promise", async () => {
+@@ -13,14 +15,19 @@ describe("stress", () => {
+     const seeds = Number(process.env.SEEDS ?? 25);
+     const total: Stats = { ...NOTHING };
+     const failed: string[] = [];
+-    for (let seed = from; seed < from + seeds; seed++) {
++    const kind = (process.env.SCHED ?? "mixed") as Mix;
++    const campaign = new Campaign(kind, from);
++    for (let run = 0; run < seeds; run++) {
++      const spec = campaign.next();
++      const moments = kind === "fork" ? new Moments() : undefined;
+       try {
+-        const s = await stress(seed);
++        const s = await stress(spec.seed, { ...spec, moments });
+         for (const k of Object.keys(total) as (keyof Stats)[]) total[k] += s[k];
+       } catch (e) {
+         failed.push(String((e as Error).message).slice(0, 700));
+         if (!process.env.KEEP_GOING) throw e;
+       }
++      if (moments) campaign.learn(spec, moments);
+     }
+     if (process.env.KEEP_GOING) console.log(JSON.stringify(total), failed);
+     expect(failed).toEqual([]);
+@@ -32,4 +39,14 @@ describe("stress", () => {
+     const [a, b] = [await stress(3), await stress(3)];
+     expect(a).toEqual(b);
+   });
++
++  it("every scheduler repeats its run, and a fork changes nothing before its moment", async () => {
++    for (const kind of KINDS) expect(await stress(3, { kind }), kind).toEqual(await stress(3, { kind }));
++    const never = [{ at: 1e9, dice: 1, nodes: [] }];
++    expect((await stress(3, { kind: "fork", forks: never })).digest).toBe((await stress(3)).digest);
++    const fork = [{ at: 900, dice: 1, nodes: ["Stress/dir/us-east"] }];
++    const forked = await stress(3, { kind: "fork", forks: fork });
++    expect(forked).toEqual(await stress(3, { kind: "fork", forks: fork }));
++    expect(forked.digest).not.toBe((await stress(3)).digest);
++  });
+ });
+diff --git a/runtime/test/workers.test.ts b/runtime/test/workers.test.ts
+index 95fcdd9..b8a5be1 100644
+--- a/runtime/test/workers.test.ts
++++ b/runtime/test/workers.test.ts
+@@ -175,6 +175,17 @@ describe("elastic objects on Durable Objects", () => {
+     expect(await buy()).toMatchObject({ code: "not_found" });
+   });
+ 
++  it("whoever waits for a node that aborts is told the text it aborts with, as in the simulator", async () => {
++    const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts);
++    await c.reset({ tickets: 5 });
++    const { name } = (await c.topology(true))!.leader;
++    const stub = env.TICKETS.get(env.TICKETS.idFromName(name)) as any;
++    const pending = stub.handle(name, "stats", null, 2000, 0).then(() => "answered", (e: any) => ({ text: String(e.message), ran: e.ran }));
++    await sleep(200);
++    await runInDurableObject(stub, (_o, state) => state.abort("[elastic:retired:no] test crash")).catch(() => {});
++    expect(await pending).toEqual({ text: expect.stringContaining("[elastic:retired:no] test crash"), ran: undefined });
++  });
++
+   it("errors that cross real RPC still say whether the op ran", async () => {
+     const c = elasticRouter({ core: TicketSale }, env.TICKETS, opts).get("strict");
+     await expect(c.create({ tickets: -1 })).rejects.toMatchObject({ code: "bad_argument", ran: "no" });

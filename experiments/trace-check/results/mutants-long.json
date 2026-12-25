@@ -1,0 +1,42 @@
+{
+ "auto-quorum-361-221": {
+  "group": "generated",
+  "what": "quorum.ts:361 without `p.lost = true;`",
+  "harness": ""
+ },
+ "auto-vault-181-310": {
+  "group": "generated",
+  "what": "vault.ts:181 a `!` is gone",
+  "harness": ""
+ },
+ "auto-vault-309-431": {
+  "group": "generated",
+  "what": "vault.ts:309 without `await this.writing;`",
+  "harness": "seed 6: [elastic:retired:no] Budget/1/leader/us-east/13 does not lead"
+ },
+ "auto-vault-170-301": {
+  "group": "generated",
+  "what": "vault.ts:170 without `this.save(m.log);`",
+  "harness": "seed 3: [elastic:unreachable:no] Budget/1/leader/us-east/3 cannot get a majority of the vaults"
+ },
+ "auto-vault-308-430": {
+  "group": "generated",
+  "what": "vault.ts:308 without `this.next ??= (async () => {`",
+  "harness": ""
+ },
+ "auto-vault-38-255": {
+  "group": "generated",
+  "what": "vault.ts:38 === becomes !==",
+  "harness": ""
+ },
+ "auto-vault-316-436": {
+  "group": "generated",
+  "what": "vault.ts:316 without `await this.writing;`",
+  "harness": ""
+ },
+ "auto-quorum-325-179": {
+  "group": "generated",
+  "what": "quorum.ts:325 without `p.beat = p.release = false;`",
+  "harness": ""
+ }
+}

@@ -1,0 +1,3 @@
+# The port with ballot numbers that are used again
+reuse: holds; 105215 states, 481036 edges, depth 30; {"Ask":2252,"CallArrives":26846,"Learns":20128,"WriteArrives":200939,"PromiseArrives":169712,"LateWriteArrives":5745,"Answer":14268,"Elected":41146}
+reuse2: holds; 36014 states, 172183 edges, depth 24; {"CallArrives":9235,"Ask":1483,"WriteArrives":48033,"PromiseArrives":39382,"DeadPromise":29643,"Learns":6051,"Answer":6786,"Elected":5930,"LateWriteArrives":20110,"LatePromiseArrives":5530}

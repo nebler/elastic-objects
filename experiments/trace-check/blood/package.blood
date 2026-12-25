@@ -1,0 +1,9 @@
+/// Counts the steps of the failover model, to compare with the TypeScript port.
+Package {
+    name: "elastic-trace-parity"
+    src: "src"
+    entry: "elastic.parity.main"
+    toolchain: "0.0.22"
+    caps: [.Stdio, .Clock, .Env]
+    deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -1,0 +1,89 @@
+58 generated; 10 of 15 known survivors apply here; 20 of the other hand-written ones
+generated: auto-quorum-241-103: quorum.ts:241 || becomes &&
+generated: auto-quorum-307-162: quorum.ts:307 || becomes &&
+generated: auto-quorum-361-221: quorum.ts:361 without `p.lost = true;`
+generated: auto-vault-181-309: vault.ts:181 a `!` is gone
+generated: auto-quorum-105-22: quorum.ts:105 without `this.entries.push({ i, rows });`
+generated: auto-vault-203-340: vault.ts:203 false becomes true
+generated: auto-vault-35-244: vault.ts:35 === becomes !==
+generated: auto-quorum-81-7: quorum.ts:81 + becomes -
+generated: auto-vault-157-280: vault.ts:157 && becomes ||
+generated: auto-quorum-241-109: quorum.ts:241 without `best = { acc: r.acc, kv: r.kv! };`
+generated: auto-quorum-327-185: quorum.ts:327 && becomes ||
+generated: auto-vault-98-259: vault.ts:98 without `super(name, deps);`
+generated: auto-vault-230-367: vault.ts:230 without `(l.topo = topo), this.save(log);`
+generated: auto-vault-308-430: vault.ts:308 without `this.next ??= (async () => {`
+generated: auto-vault-233-377: vault.ts:233 without `l.leaseUntil = this.deps.clock.now() + this.deps.config.failover.lease`
+generated: auto-quorum-288-143: quorum.ts:288 || becomes &&
+generated: auto-vault-167-299: vault.ts:167 true becomes false
+generated: auto-quorum-234-94: quorum.ts:234 > becomes >=
+generated: auto-quorum-161-45: quorum.ts:161 || becomes &&
+generated: auto-quorum-126-30: quorum.ts:126 < becomes <=
+generated: auto-quorum-283-139: quorum.ts:283 without `if (yes.length >= this.majority) return yes.slice();`
+generated: auto-quorum-168-56: quorum.ts:168 without `await clock.sleep(heartbeatMs / 2);`
+generated: auto-vault-181-310: vault.ts:181 a `!` is gone
+generated: auto-vault-38-255: vault.ts:38 === becomes !==
+generated: auto-quorum-308-166: quorum.ts:308 true becomes false
+generated: auto-quorum-246-115: quorum.ts:246 !== becomes ===
+generated: auto-vault-195-329: vault.ts:195 true becomes false
+generated: auto-vault-268-408: vault.ts:268 without `this.notBefore = this.deps.clock.now() + this.deps.rand() * 2 * STAGGE`
+generated: auto-quorum-201-77: quorum.ts:201 === becomes !==
+generated: auto-quorum-288-146: quorum.ts:288 === becomes !==
+generated: auto-vault-309-431: vault.ts:309 without `await this.writing;`
+generated: auto-quorum-312-170: quorum.ts:312 !== becomes ===
+generated: auto-vault-35-240: vault.ts:35 && becomes ||
+generated: auto-vault-316-436: vault.ts:316 without `await this.writing;`
+generated: auto-vault-243-384: vault.ts:243 === becomes !==
+generated: auto-vault-182-312: vault.ts:182 a `!` is gone
+generated: auto-vault-277-420: vault.ts:277 without `this.electing ??= (async () => {`
+generated: auto-vault-307-428: vault.ts:307 without `if (!Object.keys(this.dirty).length) return this.next ?? this.writing `
+generated: auto-quorum-183-68: quorum.ts:183 without `this.kick(p);`
+generated: auto-quorum-307-163: quorum.ts:307 || becomes &&
+generated: auto-vault-170-301: vault.ts:170 without `this.save(m.log);`
+generated: auto-quorum-190-71: quorum.ts:190 < becomes <=
+generated: auto-quorum-355-216: quorum.ts:355 without `this.waiters.shift()!.ok();`
+generated: auto-quorum-201-76: quorum.ts:201 >= becomes >
+generated: auto-vault-242-382: vault.ts:242 === becomes !==
+generated: auto-quorum-288-145: quorum.ts:288 && becomes ||
+generated: auto-quorum-82-8: quorum.ts:82 without `this.b = { epoch: o.epoch, gen: o.gen, inc: 0, name: o.name };`
+generated: auto-vault-276-417: vault.ts:276 !== becomes ===
+generated: auto-quorum-240-101: quorum.ts:240 < becomes <=
+generated: auto-vault-230-365: vault.ts:230 && becomes ||
+generated: auto-quorum-83-11: quorum.ts:83 false becomes true
+generated: auto-quorum-311-168: quorum.ts:311 without `p.busy = false;`
+generated: auto-quorum-104-20: quorum.ts:104 without `v === undefined ? this.kv.delete(k) : this.kv.set(k, v);`
+generated: auto-quorum-290-151: quorum.ts:290 && becomes ||
+generated: auto-quorum-170-57: quorum.ts:170 without `this.beating = false;`
+generated: auto-vault-217-355: vault.ts:217 without `l.leaseUntil = 0;`
+generated: auto-quorum-325-179: quorum.ts:325 without `p.beat = p.release = false;`
+generated: auto-quorum-181-64: quorum.ts:181 without `p.release = true;`
+known survivor: old-grant-repeated: a late borrow with an old number gets the latest grant
+known survivor: handoff-ignores-reset: an object destroyed during a handoff gets a new leader all the same
+known survivor: successor-not-retired: the successor of a destroyed leader is not stopped
+known survivor: leader-key-ignored-after-gather: a key that arrives while the leader collects units is not seen
+known survivor: held-lost: held writes that are being offered are missing from the section on disk
+known survivor: nothing-held-back: a copy sends an older leader fields that it does not know
+known survivor: reused-key-dropped-first: a key that was forgotten and used again keeps its old place in the table
+known survivor: second-answer-wins: a later record replaces the answer of a key
+known survivor: compact-own-slots: a compaction folds away the leader's own slots
+known survivor: merge-after-final: a copy runs a merge after its final message
+hand-written: seal-not-durable: a sealed leader does not write down that it is sealed
+hand-written: table-last-wins: table: what arrives last wins
+hand-written: args-shared-by-runs: a method that changes its arguments changes them for the next run and the key
+hand-written: no-room-says-no: a leader without room says that a repeated call did not run
+hand-written: grant-taken-back-twice: the last grant of a finished copy goes back to the pool although the copy returned it
+hand-written: table-delete-forgets: table: a deleted row leaves no marker
+hand-written: compact-keeps-log: a compaction keeps the log, so copies join the old state with the new
+hand-written: version-lost-in-crash: a restarted leader counts versions from its checkpoint
+hand-written: return-below-floor: a late return below the floor is added again
+hand-written: unknown-field-accepted: a node acknowledges a field that it cannot store
+hand-written: rejection-ignored: a leader that the directory rejects goes on
+hand-written: quantity-increment: quantity: a delta carries the increment
+hand-written: gate-ignores-commit-under-way: an answer does not wait for the commit that is under way
+hand-written: exact-skips-pull: `sees: "acknowledged"` does not collect the copies' writes
+hand-written: handoff-reopens: a leader whose `activate` got no answer goes on as leader
+hand-written: staleness-from-reply: a copy dates its state from the answer, not from the question
+hand-written: false-sold-out: `none left` although a holder did not answer
+hand-written: move-loses-tail-keys: a new leader does not get the keys of the tail
+hand-written: removed-pool-kept: the pool of a removed quantity stays when new code loads it
+hand-written: load-goes-on-counting: a second attempt to load the journal stops early

@@ -1,0 +1,67 @@
+{
+ "files": 10,
+ "runs": 100,
+ "events": 1361669,
+ "acked": 128140,
+ "stopped": 0,
+ "harness": 0,
+ "steps": {
+  "Ask": 3006,
+  "PromiseArrives": 2525,
+  "Elected": 837,
+  "WriteArrives": 67504,
+  "InitArrives": 100,
+  "LeaseCounts": 304291,
+  "Read": 98797,
+  "CallArrives": 16598,
+  "Answer": 14612,
+  "StopsCounting": 1862,
+  "LeaseEnds": 1834,
+  "ReadThenAsk": 9157,
+  "Refused": 262,
+  "LateWriteArrives": 81,
+  "ReadAnswered": 2259,
+  "LatePromiseArrives": 4
+ },
+ "notes": {
+  "a successor starts from its predecessor's table": 685,
+  "a successor answers a call that its predecessor ran": 214,
+  "a leader that misses an acknowledged call asks for confirmation": 1721,
+  "a vault crashes with changes that are not on disk": 3
+ },
+ "findings": {
+  "reused ballot": {
+   "runs": 100,
+   "times": 727,
+   "first": {
+    "kind": "reused ballot",
+    "detail": "Budget/1/leader/us-east/0 asks as incarnation 1, and has used 1 before",
+    "event": 561,
+    "at": 1927.3276709184875,
+    "seed": 167
+   }
+  },
+  "a caller was told that its call did not run, and it did": {
+   "runs": 30,
+   "times": 47,
+   "first": {
+    "kind": "a caller was told that its call did not run, and it did",
+    "detail": "bump204",
+    "event": 2193,
+    "at": 70562.00438076982,
+    "seed": 134
+   }
+  },
+  "late promise of a ballot that lost": {
+   "runs": 1,
+   "times": 4,
+   "first": {
+    "kind": "late promise of a ballot that lost",
+    "detail": "incarnation 3 of Budget/1/leader/eu/3 was never elected, and is promised after 1 has asked",
+    "event": 8711,
+    "at": 26701.779326474796,
+    "seed": 135
+   }
+  }
+ }
+}

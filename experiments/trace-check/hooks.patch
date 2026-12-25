@@ -1,0 +1,222 @@
+--- a/src/core/durable.ts
++++ b/src/core/durable.ts
+@@ -55,7 +55,9 @@
+       if (method !== "op") throw e;
+       return ElasticError.from(e) ? failureOf(e) : failure("storage", "no", String(e));
+     }
+-    return this.journal.release(await this.dispatch(method, msg, meta));
++    const out = await this.journal.release(await this.dispatch(method, msg, meta));
++    this.deps.trace?.({ t: "reply", node: this.name, method, msg, out });
++    return out;
+   }
+ 
+   /**
+--- a/src/core/leader.ts
++++ b/src/core/leader.ts
+@@ -546,6 +546,7 @@
+    */
+   private async confirm(): Promise<void> {
+     const { quorum, clock, config } = this.deps;
++    if (quorum?.valid()) this.deps.trace?.({ t: "lease", node: this.name, ...quorum.standing() });
+     if (quorum && !quorum.valid()) await within(clock, config.rpcTimeoutMs, quorum.renew(), "lease");
+   }
+ 
+--- a/src/core/node.ts
++++ b/src/core/node.ts
+@@ -229,6 +229,8 @@
+    * drop this node and build it again. Until it does, every call throws.
+    */
+   fatal?(e: Error): void;
++  /** Told what happens, for checking a run against the model. Must not change anything. */
++  trace?(e: { t: string; [k: string]: unknown }): void;
+ }
+ 
+ /** Result of any client-visible op. */
+--- a/src/core/quorum.ts
++++ b/src/core/quorum.ts
+@@ -62,7 +62,17 @@
+   private session = 0;
+   private topo: Topology | undefined;
+   private readonly majority: number;
++  private renewed = 0;
+ 
++  private tell(t: string, more?: Record<string, unknown>) {
++    this.deps.trace?.({ t, node: this.o.name, log: this.o.log, b: this.b, ...more });
++  }
++  /** Who we are, and the vaults whose lease we count on. For the trace. */
++  standing() {
++    const now = this.deps.clock.now();
++    return { b: this.b, vaults: this.peers.filter((p) => now < p.sentOk + this.leaseMs).map((p) => p.name) };
++  }
++
+   constructor(
+     private deps: Deps,
+     private o: { obj: string; log: string; name: string; region: string; epoch: number; gen: number; lease: boolean },
+@@ -93,6 +103,7 @@
+     const i = ++this.index;
+     for (const [k, v] of Object.entries(rows)) v === undefined ? this.kv.delete(k) : this.kv.set(k, v);
+     this.entries.push({ i, rows });
++    this.tell("wrote", { i, rows, kv: this.kv });
+     if (this.entries.length > KEEP_ENTRIES) this.entries.shift();
+     const done = new Promise<void>((ok, no) => this.waiters.push({ i, ok, no }));
+     for (const p of this.peers) this.kick(p);
+@@ -130,7 +141,9 @@
+     await this.open();
+     if (this.closed) throw this.closed;
+     const since = this.deps.clock.now();
+-    const done = new Promise<void>((ok, no) => this.renewals.push({ since, ok, no }));
++    const id = ++this.renewed;
++    this.tell("renew", { id });
++    const done = new Promise<void>((ok, no) => this.renewals.push({ since, ok: () => (this.tell("renewed", { id }), ok()), no }));
+     this.beat();
+     return done;
+   }
+@@ -162,6 +175,7 @@
+   release(): Promise<void> {
+     this.beating = false;
+     this.session++;
++    this.tell("gaveBack");
+     return this.each((p) => {
+       p.sentOk = -Infinity;
+       p.release = true;
+@@ -216,6 +230,7 @@
+     const until = clock.now() + config.failover.leaseMs;
+     for (let n = 0; ; n++) {
+       this.b = { ...this.b, inc: this.b.inc + 1 };
++      this.tell("ask");
+       if (n > 0 && clock.now() > until) throw new ElasticError("unreachable", `${this.o.name} cannot get a majority of the vaults`);
+       if (!(await this.round({ dry: true }))) continue;
+       const got = await this.round({});
+@@ -230,6 +245,7 @@
+       const owner = this.kv.get(OWNER) as string | undefined;
+       this.previous = owner !== undefined && owner !== this.o.name ? owner : null;
+       this.entries = [];
++      this.tell("elected", { i: this.index, kv: this.kv });
+       for (const p of this.peers) Object.assign(p, { current: false, acked: -1, sentOk: -Infinity, lost: false });
+       const since = clock.now();
+       const done = new Promise<void>((ok, no) => this.renewals.push({ since, ok, no }));
+@@ -254,7 +270,10 @@
+       let left = this.peers.length;
+       for (const p of this.peers) {
+         void this.call(p, "promise", { log: this.o.log, b: this.b, ...o })
+-          .then((r) => void (r.ok ? yes.push(r) : no.push(r)), () => {})
++          .then((r) => {
++            if (r.ok && !o.dry) this.tell("promised", { vault: p.name });
++            void (r.ok ? yes.push(r) : no.push(r));
++          }, () => {})
+           .then(() => {
+             left--;
+             if (yes.length >= this.majority || yes.length + left < this.majority) done();
+@@ -323,6 +342,7 @@
+         fails = 0;
+         p.current = true;
+         p.acked = Math.max(p.acked, r.i);
++        this.tell("acked", { vault: p.name, i: r.i });
+         if (!release && session === this.session) p.sentOk = Math.max(p.sentOk, sentAt);
+         this.settle();
+       } else if (r.need) p.current = false;
+@@ -344,6 +364,7 @@
+     const gone = theirs && order(theirs, this.b) > 0 ? theirs : r.by && r.by.epoch > this.b.epoch ? r.by : null;
+     // One vault's promise to somebody else does not depose us: that one may have failed.
+     if (!gone && this.peers.length - this.peers.filter((x) => x.lost).length >= this.majority) return;
++    this.tell("refused");
+     // A write that waits fails now, and its node starts again and finds out who leads.
+     this.close(new Superseded(gone ?? r.by!));
+   }
+--- a/src/core/sim.ts
++++ b/src/core/sim.ts
+@@ -125,6 +125,8 @@
+   secret?: Secret;
+   /** How long a storage commit takes, in virtual ms (default 2: an assumption, not a measurement). */
+   storageMs?: number;
++  /** See `Deps.trace`. */
++  trace?: (e: { t: string; [k: string]: unknown }) => void;
+ }
+ 
+ /** One life of a node, from start to crash. */
+@@ -161,6 +163,7 @@
+   /** Nodes that run other code than `def`: see `upgrade`. */
+   private readonly code = new Map<string, ElasticDef>();
+   private readonly secret?: Secret;
++  private readonly trace?: SimOptions["trace"];
+   private readonly clockErrorMs: (name: string) => number;
+   private readonly clockRate: (name: string) => number;
+ 
+@@ -170,6 +173,7 @@
+     opts: SimOptions = {},
+   ) {
+     this.secret = opts.secret;
++    this.trace = opts.trace;
+     this.clockErrorMs = opts.clockErrorMs ?? (() => 0);
+     this.clockRate = opts.clockRate ?? (() => 1);
+     this.rand = seeded(opts.seed ?? 1);
+@@ -229,6 +233,7 @@
+     const life = this.lives.get(name);
+     if (!life) throw new Error(`sim: ${name} is not running`);
+     this.crashes++;
++    this.trace?.({ t: "crash", node: name });
+     life.alive = false;
+     this.lives.delete(name);
+     this.nodes.delete(name);
+@@ -299,6 +304,7 @@
+       const landsAt = this.rand() * this.storageMs;
+       await clock.sleep(landsAt);
+       for (const [k, v] of Object.entries(copy)) v === undefined ? kv.delete(k) : kv.set(k, v);
++      this.trace?.({ t: "landed", node: name });
+       this.storage.commits++;
+       this.storage.rows += Object.keys(copy).length;
+       for (const v of Object.values(copy) as any[]) this.storage.chars += v?.data?.length ?? 0;
+@@ -314,6 +320,7 @@
+       rand: this.rand,
+       latency: this.latency,
+       config: this.config,
++      trace: this.trace,
+       setTick,
+       fatal: () => life.alive && this.crash(name, 0),
+     });
+--- a/src/core/vault.ts
++++ b/src/core/vault.ts
+@@ -168,6 +168,7 @@
+     }
+     l.promised = m.b;
+     this.save(m.log);
++    this.tell("v.promise", m);
+     const answer: VaultReply = { ok: true, i: l.acc?.i ?? 0, acc: l.acc, kv: Object.fromEntries(l.kv) };
+     await this.flush();
+     return answer;
+@@ -188,6 +189,7 @@
+       this.save(m.log);
+     }
+     this.grant(m.log, l, m);
++    this.tell("v.write", m);
+     const i = l.acc!.i;
+     await this.flush();
+     return { ok: true, i };
+@@ -218,6 +220,7 @@
+         this.save(m.log);
+       }
+     } else this.grant(m.log, l, m);
++    this.tell(m.release ? "v.release" : "v.write", m);
+     const i = l.acc!.i;
+     await this.flush();
+     return { ok: true, i };
+@@ -280,6 +283,11 @@
+     return this.electing;
+   }
+ 
++  private tell(t: string, m: { log: string; b?: Ballot }) {
++    const l = this.logs.get(m.log);
++    this.deps.trace?.({ t, node: this.name, log: m.log, b: m.b, i: l?.acc?.i ?? 0, promised: l?.promised, acc: l?.acc, leased: l?.leased, kv: l?.kv, dirty: Object.keys(this.dirty).length > 0 });
++  }
++
+   // ---- disk --------------------------------------------------------------------
+ 
+   private dirty: Rows = {};
+@@ -301,6 +309,7 @@
+       await this.writing;
+       this.next = null;
+       const rows = this.dirty;
++      this.tell("v.saves", { log: LEADER_LOG });
+       this.dirty = {};
+       this.writing = this.deps.storage.write!(rows);
+       try {

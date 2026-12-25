@@ -1,0 +1,624 @@
+{
+ "(none)": {
+  "group": "unchanged",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-241-103": {
+  "group": "generated",
+  "what": "quorum.ts:241 || becomes &&",
+  "model": "small, path 1: the elected leader writes to 0 vaults",
+  "harness": "seed 1: [elastic:unreachable:no] Budget/1/leader/us-west/1 cannot get a majority of the vaults",
+  "checker": ""
+ },
+ "auto-quorum-361-221": {
+  "group": "generated",
+  "what": "quorum.ts:361 without `p.lost = true;`",
+  "model": "chain, path 476: call 1 is confirmed, and its caller has no answer",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-105-22": {
+  "group": "generated",
+  "what": "quorum.ts:105 without `this.entries.push({ i, rows });`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-35-244": {
+  "group": "generated",
+  "what": "vault.ts:35 === becomes !==",
+  "model": "no result: out of memory",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": "seed 1: a leader gives up although nobody has taken over: [\"Refused\",0]: nobody has taken over"
+ },
+ "auto-vault-157-280": {
+  "group": "generated",
+  "what": "vault.ts:157 && becomes ||",
+  "model": "small, path 1: ElasticError: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-quorum-327-185": {
+  "group": "generated",
+  "what": "quorum.ts:327 && becomes ||",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-230-367": {
+  "group": "generated",
+  "what": "vault.ts:230 without `(l.topo = topo), this.save(log);`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-233-377": {
+  "group": "generated",
+  "what": "vault.ts:233 without `l.leaseUntil = this.deps.clock.now() + this.deps.config.failover.lease`",
+  "model": "",
+  "harness": "seed 1: Budget/1/leader/us-east/0 and Budget/1/leader/us-east/1 both hold a lease at 529",
+  "checker": "seed 1: a leader counts on a lease that is over: [\"LeaseCounts\",0,0]: this vault does not have its ballot"
+ },
+ "auto-vault-167-299": {
+  "group": "generated",
+  "what": "vault.ts:167 true becomes false",
+  "model": "small, path 1: ElasticError: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-quorum-161-45": {
+  "group": "generated",
+  "what": "quorum.ts:161 || becomes &&",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-283-139": {
+  "group": "generated",
+  "what": "quorum.ts:283 without `if (yes.length >= this.majority) return yes.slice();`",
+  "model": "small, path 1: ElasticError: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-vault-181-310": {
+  "group": "generated",
+  "what": "vault.ts:181 a `!` is gone",
+  "model": "small, path 2: [\"WriteArrives\",1,1,2]: the vault says no, the model yes",
+  "harness": "",
+  "checker": "seed 2: a vault takes a write that the model refuses: [\"LateWriteArrives\",0,1,16,0]: the vault has promised a higher ballot"
+ },
+ "auto-quorum-308-166": {
+  "group": "generated",
+  "what": "quorum.ts:308 true becomes false",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-195-329": {
+  "group": "generated",
+  "what": "vault.ts:195 true becomes false",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": "seed 1: a leader gives up although nobody has taken over: [\"Refused\",0]: nobody has taken over"
+ },
+ "auto-quorum-201-77": {
+  "group": "generated",
+  "what": "quorum.ts:201 === becomes !==",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-309-431": {
+  "group": "generated",
+  "what": "vault.ts:309 without `await this.writing;`",
+  "model": "small, path 1: after the vaults have restarted: vault 0 has promised Budget/1/leader/us-east/0#1, in the model Budget/1/leader/us-west/1#1",
+  "harness": "",
+  "checker": "seed 1: a leader counts a confirmation that is not on disk: Budget/vault/us-east has confirmed 0, the leader counts 1"
+ },
+ "auto-vault-35-240": {
+  "group": "generated",
+  "what": "vault.ts:35 && becomes ||",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-vault-243-384": {
+  "group": "generated",
+  "what": "vault.ts:243 === becomes !==",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-277-420": {
+  "group": "generated",
+  "what": "vault.ts:277 without `this.electing ??= (async () => {`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-183-68": {
+  "group": "generated",
+  "what": "quorum.ts:183 without `this.kick(p);`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-170-301": {
+  "group": "generated",
+  "what": "vault.ts:170 without `this.save(m.log);`",
+  "model": "small, path 1: after the vaults have restarted: vault 0 has promised Budget/1/leader/us-east/0#1, in the model Budget/1/leader/us-west/1#1",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-355-216": {
+  "group": "generated",
+  "what": "quorum.ts:355 without `this.waiters.shift()!.ok();`",
+  "model": "no result: stopped at the CPU limit",
+  "harness": "no result: stopped at the CPU limit",
+  "checker": "no result: stopped at the CPU limit"
+ },
+ "auto-vault-242-382": {
+  "group": "generated",
+  "what": "vault.ts:242 === becomes !==",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-82-8": {
+  "group": "generated",
+  "what": "quorum.ts:82 without `this.b = { epoch: o.epoch, gen: o.gen, inc: 0, name: o.name };`",
+  "model": "small, path 1: ElasticError: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-quorum-240-101": {
+  "group": "generated",
+  "what": "quorum.ts:240 < becomes <=",
+  "model": "small, path 1: the new leader's first table: 0 rows with calls ; the model has 2 with 1",
+  "harness": "seed 1: [elastic:retired:no] Budget/1/leader/us-east/14 does not lead",
+  "checker": "seed 1: the new leader starts from another table: 0 rows in the code, 34 in the model"
+ },
+ "auto-quorum-83-11": {
+  "group": "generated",
+  "what": "quorum.ts:83 false becomes true",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-quorum-104-20": {
+  "group": "generated",
+  "what": "quorum.ts:104 without `v === undefined ? this.kv.delete(k) : this.kv.set(k, v);`",
+  "model": "small, path 16: after step 12, [\"WriteArrives\",1,2,2]: vault 2: 2 rows with calls ; the model has 2 with 1",
+  "harness": "seed 1: bump answered 84 twice",
+  "checker": "seed 1: a vault holds another table than the model: 1 rows in the code, 1 in the model"
+ },
+ "auto-quorum-170-57": {
+  "group": "generated",
+  "what": "quorum.ts:170 without `this.beating = false;`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-325-179": {
+  "group": "generated",
+  "what": "quorum.ts:325 without `p.beat = p.release = false;`",
+  "model": "no result: stopped at the CPU limit",
+  "harness": "",
+  "checker": "seed 2: a caller was told that its call did not run, and it did: bump881"
+ },
+ "auto-quorum-307-162": {
+  "group": "generated",
+  "what": "quorum.ts:307 || becomes &&",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-181-309": {
+  "group": "generated",
+  "what": "vault.ts:181 a `!` is gone",
+  "model": "no result: out of memory",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": "seed 1: a leader gives up although nobody has taken over: [\"Refused\",0]: nobody has taken over"
+ },
+ "auto-vault-203-340": {
+  "group": "generated",
+  "what": "vault.ts:203 false becomes true",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-81-7": {
+  "group": "generated",
+  "what": "quorum.ts:81 + becomes -",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": "seed 1: an election that the model refuses: [\"Elected\",0,[0]]: no majority has promised"
+ },
+ "auto-quorum-241-109": {
+  "group": "generated",
+  "what": "quorum.ts:241 without `best = { acc: r.acc, kv: r.kv! };`",
+  "model": "small, path 1: the new leader's first table: 0 rows with calls ; the model has 2 with 1",
+  "harness": "seed 1: [elastic:retired:no] Budget/1/leader/us-east/14 does not lead",
+  "checker": "seed 1: the new leader starts from another table: 0 rows in the code, 34 in the model"
+ },
+ "auto-vault-98-259": {
+  "group": "generated",
+  "what": "vault.ts:98 without `super(name, deps);`",
+  "model": "small, path 1: ElasticError: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-vault-308-430": {
+  "group": "generated",
+  "what": "vault.ts:308 without `this.next ??= (async () => {`",
+  "model": "small, path 1: TypeError: Cannot read properties of undefined (reading 'promised')",
+  "harness": "",
+  "checker": "seed 1: an election that the model refuses: [\"Elected\",0,[0,1]]: it counts a promise that no vault gave"
+ },
+ "auto-quorum-288-143": {
+  "group": "generated",
+  "what": "quorum.ts:288 || becomes &&",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-234-94": {
+  "group": "generated",
+  "what": "quorum.ts:234 > becomes >=",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-126-30": {
+  "group": "generated",
+  "what": "quorum.ts:126 < becomes <=",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-168-56": {
+  "group": "generated",
+  "what": "quorum.ts:168 without `await clock.sleep(heartbeatMs / 2);`",
+  "model": "no result: stopped at the CPU limit",
+  "harness": "no result: stopped at the CPU limit",
+  "checker": "no result: stopped at the CPU limit"
+ },
+ "auto-vault-38-255": {
+  "group": "generated",
+  "what": "vault.ts:38 === becomes !==",
+  "model": "restart, path 101: [\"PromiseArrives\",0,0]: the vault says no, the model yes",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-246-115": {
+  "group": "generated",
+  "what": "quorum.ts:246 !== becomes ===",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-268-408": {
+  "group": "generated",
+  "what": "vault.ts:268 without `this.notBefore = this.deps.clock.now() + this.deps.rand() * 2 * STAGGE`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-288-146": {
+  "group": "generated",
+  "what": "quorum.ts:288 === becomes !==",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-312-170": {
+  "group": "generated",
+  "what": "quorum.ts:312 !== becomes ===",
+  "model": "no result: stopped at the CPU limit",
+  "harness": "no result: stopped at the CPU limit",
+  "checker": "no result: stopped at the CPU limit"
+ },
+ "auto-vault-316-436": {
+  "group": "generated",
+  "what": "vault.ts:316 without `await this.writing;`",
+  "model": "",
+  "harness": "",
+  "checker": "seed 1: a leader counts a confirmation that is not on disk: Budget/vault/us-east has confirmed 0, the leader counts 1"
+ },
+ "auto-vault-182-312": {
+  "group": "generated",
+  "what": "vault.ts:182 a `!` is gone",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-vault-307-428": {
+  "group": "generated",
+  "what": "vault.ts:307 without `if (!Object.keys(this.dirty).length) return this.next ?? this.writing `",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-307-163": {
+  "group": "generated",
+  "what": "quorum.ts:307 || becomes &&",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-190-71": {
+  "group": "generated",
+  "what": "quorum.ts:190 < becomes <=",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-201-76": {
+  "group": "generated",
+  "what": "quorum.ts:201 >= becomes >",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-288-145": {
+  "group": "generated",
+  "what": "quorum.ts:288 && becomes ||",
+  "model": "",
+  "harness": "no result: stopped at the CPU limit",
+  "checker": "no result: stopped at the CPU limit"
+ },
+ "auto-vault-276-417": {
+  "group": "generated",
+  "what": "vault.ts:276 !== becomes ===",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-230-365": {
+  "group": "generated",
+  "what": "vault.ts:230 && becomes ||",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-quorum-311-168": {
+  "group": "generated",
+  "what": "quorum.ts:311 without `p.busy = false;`",
+  "model": "small, path 1: Error: simulation did not finish within 600000 virtual ms",
+  "harness": "seed 1: [elastic:unreachable:unknown] epoch 1 is recorded, but its leader has not answered yet; still retrying",
+  "checker": ""
+ },
+ "auto-quorum-290-151": {
+  "group": "generated",
+  "what": "quorum.ts:290 && becomes ||",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-vault-217-355": {
+  "group": "generated",
+  "what": "vault.ts:217 without `l.leaseUntil = 0;`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "auto-quorum-181-64": {
+  "group": "generated",
+  "what": "quorum.ts:181 without `p.release = true;`",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "old-grant-repeated": {
+  "group": "known survivor",
+  "what": "a late borrow with an old number gets the latest grant",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "handoff-ignores-reset": {
+  "group": "known survivor",
+  "what": "an object destroyed during a handoff gets a new leader all the same",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "successor-not-retired": {
+  "group": "known survivor",
+  "what": "the successor of a destroyed leader is not stopped",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "leader-key-ignored-after-gather": {
+  "group": "known survivor",
+  "what": "a key that arrives while the leader collects units is not seen",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "held-lost": {
+  "group": "known survivor",
+  "what": "held writes that are being offered are missing from the section on disk",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "nothing-held-back": {
+  "group": "known survivor",
+  "what": "a copy sends an older leader fields that it does not know",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "reused-key-dropped-first": {
+  "group": "known survivor",
+  "what": "a key that was forgotten and used again keeps its old place in the table",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "second-answer-wins": {
+  "group": "known survivor",
+  "what": "a later record replaces the answer of a key",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "compact-own-slots": {
+  "group": "known survivor",
+  "what": "a compaction folds away the leader's own slots",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "merge-after-final": {
+  "group": "known survivor",
+  "what": "a copy runs a merge after its final message",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "seal-not-durable": {
+  "group": "hand-written",
+  "what": "a sealed leader does not write down that it is sealed",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "table-last-wins": {
+  "group": "hand-written",
+  "what": "table: what arrives last wins",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "args-shared-by-runs": {
+  "group": "hand-written",
+  "what": "a method that changes its arguments changes them for the next run and the key",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "no-room-says-no": {
+  "group": "hand-written",
+  "what": "a leader without room says that a repeated call did not run",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "grant-taken-back-twice": {
+  "group": "hand-written",
+  "what": "the last grant of a finished copy goes back to the pool although the copy returned it",
+  "model": "",
+  "harness": "seed 1: unit 2900 was sold to spend562 and spend675",
+  "checker": ""
+ },
+ "table-delete-forgets": {
+  "group": "hand-written",
+  "what": "table: a deleted row leaves no marker",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "compact-keeps-log": {
+  "group": "hand-written",
+  "what": "a compaction keeps the log, so copies join the old state with the new",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "version-lost-in-crash": {
+  "group": "hand-written",
+  "what": "a restarted leader counts versions from its checkpoint",
+  "model": "",
+  "harness": "seed 3: read at 5428 says at most 270.48861629395105 ms old and n=9, but 10 was acknowledged before that",
+  "checker": ""
+ },
+ "return-below-floor": {
+  "group": "hand-written",
+  "what": "a late return below the floor is added again",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "unknown-field-accepted": {
+  "group": "hand-written",
+  "what": "a node acknowledges a field that it cannot store",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "rejection-ignored": {
+  "group": "hand-written",
+  "what": "a leader that the directory rejects goes on",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "quantity-increment": {
+  "group": "hand-written",
+  "what": "quantity: a delta carries the increment",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "gate-ignores-commit-under-way": {
+  "group": "hand-written",
+  "what": "an answer does not wait for the commit that is under way",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "exact-skips-pull": {
+  "group": "hand-written",
+  "what": "`sees: \"acknowledged\"` does not collect the copies' writes",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "handoff-reopens": {
+  "group": "hand-written",
+  "what": "a leader whose `activate` got no answer goes on as leader",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "staleness-from-reply": {
+  "group": "hand-written",
+  "what": "a copy dates its state from the answer, not from the question",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "false-sold-out": {
+  "group": "hand-written",
+  "what": "`none left` although a holder did not answer",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "move-loses-tail-keys": {
+  "group": "hand-written",
+  "what": "a new leader does not get the keys of the tail",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "removed-pool-kept": {
+  "group": "hand-written",
+  "what": "the pool of a removed quantity stays when new code loads it",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ },
+ "load-goes-on-counting": {
+  "group": "hand-written",
+  "what": "a second attempt to load the journal stops early",
+  "model": "",
+  "harness": "",
+  "checker": ""
+ }
+}

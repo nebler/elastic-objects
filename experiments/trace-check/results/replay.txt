@@ -1,0 +1,40 @@
+# Replayed paths. Simulated runs of the real patched core, one row in flight. 'DIFFERENT' is always the known defect.
+
+## 1,000 sampled paths of each world
+small: 168 states, 2587 edges, 2420 paths; run 1000, same 853
+  DIFFERENT 147: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), PromiseArrives(1 0), PromiseArrives(1 1), PromiseArrives(1 2), Elected(1 0,1,2) [changes]
+restart: 2832 states, 58521 edges, 55690 paths; run 1000, same 921
+  DIFFERENT 79: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), PromiseArrives(1 0), PromiseArrives(1 1), Elected(1 0,1), WriteArrives(1 1 2), WriteArrives(1 1 2) [nothing]
+calls: 1863 states, 34983 edges, 33121 paths; run 1000, same 804
+  the code cannot do it 2: no such message was sent: WriteArrives, nothing
+  DIFFERENT 194: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), PromiseArrives(1 0), PromiseArrives(1 1), Elected(1 0,1), PromiseArrives(1 2), WriteArrives(1 1 2) [changes]
+rivals: 769 states, 13587 edges, 12819 paths; run 1000, same 855
+  DIFFERENT 145: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), PromiseArrives(1 0), PromiseArrives(1 1), PromiseArrives(1 2), Elected(1 0,1) [changes]
+chain: 4325 states, 94016 edges, 89692 paths; run 1000, same 770
+  DIFFERENT 230: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), PromiseArrives(1 0), PromiseArrives(1 1), PromiseArrives(1 2), Ask(2), Elected(1 0,1,2) [changes]
+reads: 2944 states, 57201 edges, 54258 paths; run 1000, same 774
+  the code cannot do it 76: no such message was sent: WriteArrives, changes
+  the code cannot do it 9: no such message was sent: WriteArrives, refused
+  DIFFERENT 141: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), LeaseEnds(0), PromiseArrives(1 0), LeaseEnds(1), PromiseArrives(1 1), Elected(1 0,1), WriteArrives(1 1 2), PromiseArrives(0 1) [refused]
+
+## Every path of small
+small: 168 states, 2587 edges, 2420 paths; run 2420, same 2059
+  DIFFERENT 361: a caller is told that its call did not run, and the next leader has it
+    shortest: CallArrives(0 1), WriteArrives(0 0 2), Ask(1), PromiseArrives(1 0), PromiseArrives(1 1), PromiseArrives(1 2), Elected(1 0,2) [changes]
+
+## With Superseded saying 'unknown': 300 sampled paths of each world
+small: 168 states, 2587 edges, 2420 paths; run 300, same 300
+restart: 2832 states, 58521 edges, 55690 paths; run 300, same 300
+calls: 1863 states, 34983 edges, 33121 paths; run 300, same 300
+rivals: 769 states, 13587 edges, 12819 paths; run 300, same 300
+chain: 4325 states, 94016 edges, 89692 paths; run 300, same 299
+  the code cannot do it 1: a successor must write a row before it answers a repeated call
+reads: 2944 states, 57201 edges, 54258 paths; run 300, same 280
+  the code cannot do it 19: no such message was sent: WriteArrives, changes
+  the code cannot do it 1: no such message was sent: WriteArrives, refused

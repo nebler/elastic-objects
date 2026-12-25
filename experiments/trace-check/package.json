@@ -1,0 +1,24 @@
+{
+  "name": "@elastic-objects/trace-check",
+  "private": true,
+  "type": "module",
+  "description": "Recorded runs of the failover core checked against its model, and tests of the core made from the model.",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "parity": "tsx src/explore.ts",
+    "check": "tsx src/runs.ts",
+    "replay": "tsx src/replay.ts",
+    "mutants": "node src/mutants.mjs",
+    "test": "vitest run --project model --maxWorkers=2",
+    "coverage": "node src/coverage.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "4.1.12",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

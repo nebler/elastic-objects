@@ -1,0 +1,44 @@
+{
+ "files": 10,
+ "runs": 100,
+ "events": 1405209,
+ "acked": 133775,
+ "stopped": 0,
+ "harness": 0,
+ "steps": {
+  "Ask": 3100,
+  "PromiseArrives": 2502,
+  "Elected": 828,
+  "WriteArrives": 69511,
+  "InitArrives": 100,
+  "LeaseCounts": 325940,
+  "Read": 104348,
+  "CallArrives": 17363,
+  "Answer": 15428,
+  "StopsCounting": 1889,
+  "LeaseEnds": 1883,
+  "ReadThenAsk": 8759,
+  "ReadAnswered": 2285,
+  "Refused": 237,
+  "LateWriteArrives": 69
+ },
+ "notes": {
+  "a successor starts from its predecessor's table": 688,
+  "a successor answers a call that its predecessor ran": 209,
+  "a leader that misses an acknowledged call asks for confirmation": 1044,
+  "a vault crashes with changes that are not on disk": 2
+ },
+ "findings": {
+  "reused ballot": {
+   "runs": 100,
+   "times": 722,
+   "first": {
+    "kind": "reused ballot",
+    "detail": "Budget/1/leader/us-east/0 asks as incarnation 1, and has used 1 before",
+    "event": 563,
+    "at": 1937.222641131574,
+    "seed": 18
+   }
+  }
+ }
+}

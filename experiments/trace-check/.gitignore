@@ -1,0 +1,10 @@
+node_modules/
+build/
+.blood/
+target/
+coverage/
+tmp/
+*.log
+# taken from ../blood-failover by blood/build.sh
+blood/src/vault.blood
+blood/src/failover_model.blood

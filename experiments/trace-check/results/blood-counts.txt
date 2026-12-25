@@ -1,0 +1,70 @@
+writes2 proved states=54405 edges=280737 depth=23
+  Act.Ask 4194
+  Act.CallArrives 22481
+  Act.PromiseArrives 45616
+  Act.WriteArrives 162676
+  Act.LateWriteArrives 7303
+  Act.Elected 22350
+  Act.Answer 16117
+writes2stale proved states=58569 edges=307425 depth=23
+  Act.Ask 4342
+  Act.CallArrives 24089
+  Act.PromiseArrives 49838
+  Act.WriteArrives 180176
+  Act.LateWriteArrives 8653
+  Act.Elected 22902
+  Act.Answer 17425
+writes3 proved states=5624 edges=25022 depth=20
+  Act.CallArrives 2656
+  Act.Ask 376
+  Act.WriteArrives 13680
+  Act.PromiseArrives 4610
+  Act.Answer 1690
+  Act.Elected 2010
+writes3x2 proved states=105926 edges=539177 depth=24
+  Act.CallArrives 67553
+  Act.Ask 5092
+  Act.WriteArrives 303037
+  Act.PromiseArrives 75594
+  Act.Answer 59705
+  Act.Elected 28196
+rivals proved states=867 edges=3324 depth=13
+  Act.CallArrives 257
+  Act.Ask 376
+  Act.WriteArrives 1631
+  Act.PromiseArrives 620
+  Act.Answer 268
+  Act.Elected 172
+rivals2 proved states=11817 edges=54764 depth=17
+  Act.CallArrives 5156
+  Act.Ask 5092
+  Act.WriteArrives 28574
+  Act.PromiseArrives 7380
+  Act.Answer 7012
+  Act.Elected 1550
+reads proved states=3046 edges=19751 depth=20
+  Act.CallArrives 894
+  Act.LeaseCounts 2846
+  Act.Ask 94
+  Act.LeaseEnds 2377
+  Act.WriteArrives 8171
+  Act.StopsCounting 3784
+  Act.PromiseArrives 415
+  Act.Answer 940
+  Act.Elected 58
+  Act.ReadThenAsk 100
+  Act.ConfirmedAfter 72
+reads2 proved states=45105 edges=318576 depth=27
+  Act.Ask 4511
+  Act.CallArrives 14603
+  Act.LeaseCounts 35515
+  Act.LeaseEnds 39086
+  Act.PromiseArrives 16807
+  Act.WriteArrives 134870
+  Act.StopsCounting 43671
+  Act.LateWriteArrives 7337
+  Act.Elected 9401
+  Act.Answer 10072
+  Act.ReadThenAsk 1431
+  Act.ConfirmedAfter 1272
+says-no violated steps=9 seen=2219

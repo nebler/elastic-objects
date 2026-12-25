@@ -1,0 +1,60 @@
+/// Explores one scenario of the failover model and counts, for every kind of step,
+/// in how many (state, step) pairs it is allowed. The TypeScript port must give the same numbers.
+/// The model itself is not copied into git: `build.sh` takes it from `experiments/blood-failover/src`.
+namespace elastic.parity
+
+fn say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(line) ?? ()
+    std.sys.Stdio.write_out("\n") ?? ()
+}
+
+fn scenario(name: str) -> Option<elastic.failover_model.Model> {
+    match name {
+        "writes2" => .Some(.{}),
+        "writes2stale" => .Some(.{ bug: .StaleSync }),
+        "writes3" => .Some(.{ nodes: 3, gens: [1, 2, 3, 3], calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "writes3x2" => .Some(.{ nodes: 3, gens: [1, 2, 3, 3], calls: 2, rows: 4, runs: [1, 1, 1, 1] }),
+        "rivals" => .Some(.{ nodes: 3, calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "rivals2" => .Some(.{ nodes: 3, calls: 2, rows: 3, runs: [1, 1, 1, 1] }),
+        "reads" => .Some(.{ reads: true, calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "reads2" => .Some(.{ reads: true, calls: 1, rows: 3 }),
+        "says-no" => .Some(.{ bug: .SaysNo, runs: [1, 1, 1, 1] }),
+        _ => .None,
+    }
+}
+
+/// "Act.WriteArrives { 0: 1, ..." -> "WriteArrives"
+fn kind(a: elastic.failover_model.Act) -> str {
+    let s = "$a"
+    let out = ""
+    for w in s.split(" ") { out = w.clone(); break }
+    out
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } {
+    let name = std.sys.Env.var("RUN") ?? ""
+    let .Some(m) = scenario(name) else { say("no scenario $name"); return }
+    if (std.sys.Env.var("FOLD") ?? "1") == "0" { m.fold = false }
+    let r = verify.spec<elastic.failover_model.Model, elastic.failover_model.World, elastic.failover_model.Act>(m).try_explore(.{ name: "failover", max_states: .Some(1500000) })
+    match r.verdict {
+        .Proved { stats: .Graph { states, edges, depth, .. } } => say("$name proved states=$states edges=$edges depth=$depth"),
+        .Violated { witness, .. } => { if witness is .Trace { steps, .. } { let n = steps.len(); let seen = r.space.states_len(); say("$name violated steps=$n seen=$seen") } ; return },
+        _ => { say("$name not finished"); return },
+    }
+    let names: Vec<str> = []
+    let count: Vec<u64> = []
+    for i in 0..r.space.states_len() {
+        if r.space.get_cloned(i) is .Some(w) {
+            let acts: Vec<elastic.failover_model.Act> = []
+            m.actions(w, mut acts)
+            for a in acts {
+                let k = kind(a)
+                let at = names.len()
+                for j in 0..names.len() { if names[j] == k { at = j } }
+                if at == names.len() { names.push(k); count.push(0) }
+                count[at] += 1
+            }
+        }
+    }
+    for j in 0..names.len() { let k = names[j]; let n = count[j]; say("  $k $n") }
+}

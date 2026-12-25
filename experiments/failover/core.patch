@@ -1,0 +1,692 @@
+--- a/src/core/client.ts
++++ b/src/core/client.ts
+@@ -17,7 +17,7 @@
+  * `call` never throws: a failure says whether the op ran. The lifecycle and
+  * admin calls throw an `ElasticError`, which says the same.
+  */
+-import { type Clock, type Rand, within } from "./clock.js";
++import { type Clock, type Rand, after, within } from "./clock.js";
+ import type { ElasticDef, OpClass } from "./define.js";
+ import { PROTOCOL, type Secret, seal, tokenOf } from "./envelope.js";
+ import { ElasticError, type Failure, failure, failureOf } from "./errors.js";
+@@ -26,6 +26,7 @@
+ import { Window } from "./events.js";
+ import { type Config, type Net, type OpRequest, type Outcome, type Reply, type Topology, names, newer } from "./node.js";
+ import type { Latency, Region } from "./regions.js";
++import type { Who } from "./vault.js";
+ 
+ export interface ClientDeps {
+   def: ElasticDef;
+@@ -119,12 +120,88 @@
+ 
+   private async fetchTopology(from: Region, ms = this.deps.config.rpcTimeoutMs): Promise<Topology | null> {
+     this.fetchedAt = this.deps.clock.now();
++    if (this.deps.config.failover.vaults.length) return this.askVaults(from, ms);
+     const t = await this.send<Topology | null>(from, this.dir, "topology", null, Math.min(ms, this.deps.config.rpcTimeoutMs));
+     if (!t) this.topo = null;
+     else this.adopt(t);
+     return t;
+   }
+ 
++  /**
++   * With failover the vaults know who leads, also while the directory's region is
++   * away. A majority of them names the current leader, and the others may
++   * name an old one, so the newest answer counts. If fewer answer, it is still a hint, and safe:
++   * a leader that was replaced never answers as one. Only the directory knows that there is
++   * no object, or that it was destroyed.
++   */
++  private async askVaults(from: Region, ms: number): Promise<Topology | null> {
++    const { config } = this.deps;
++    const { vaults, ackMs } = config.failover;
++    const limit = Math.min(ms, config.rpcTimeoutMs);
++    let best: Topology | null = null;
++    let known = false;
++    const see = (t: Topology | null) => {
++      known = true;
++      if (t && newer(t, best)) best = t;
++    };
++    const dir = this.send<Topology | null>(from, this.dir, "topology", null, limit).then(see);
++    dir.catch(() => {});
++    let heard = 0;
++    await new Promise<void>((done) => {
++      let left = vaults.length;
++      for (const r of vaults) {
++        void this.send<Who>(from, names.vault(this.obj, r), "who", {}, Math.min(limit, ackMs))
++          .then((w) => (heard++, w.topo && newer(w.topo, best) && (best = w.topo)), () => {})
++          .then(() => (--left === 0 || (heard > vaults.length / 2 && best)) && done());
++      }
++    });
++    if (!best) await dir;
++    else dir.then(() => best && this.adopt(best), () => {}); // e.g. that it was destroyed
++    const t = best as Topology | null;
++    if (!t && known) this.topo = null;
++    else if (t) this.adopt(t);
++    return t;
++  }
++
++  /**
++   * The leader does not answer. If a vault names another one, we have learned it.
++   * A leader that holds a lease is replaced by the vaults themselves. One that sleeps has
++   * none, and nobody but a caller notices that it is gone: ask for a new one.
++   */
++  private async rescue(from: Region, leader: string): Promise<void> {
++    const { config, latency } = this.deps;
++    const t = await this.fetchTopology(from).catch(() => null);
++    if (!t || t.leader.name !== leader) return;
++    const near = [...config.failover.vaults].sort((a, b) => latency.rttMs(from, a) - latency.rttMs(from, b));
++    for (const r of near) {
++      if (r === names.regionOf(leader)) continue;
++      const got = await this.send<{ ok: boolean; leader?: string }>(from, names.vault(this.obj, r), "elect", { instead: leader }, config.opTimeoutMs).catch(() => null);
++      if (got) break;
++    }
++    await this.fetchTopology(from).catch(() => null);
++  }
++
++  /** `p`, and a look for another leader if it takes too long. */
++  private watched<T>(from: Region, leader: string, p: Promise<T>): Promise<T> {
++    const { clock, config } = this.deps;
++    if (!config.failover.vaults.length) return p;
++    const cancel = after(clock, config.failover.detectMs, () => {
++      this.suspect(leader);
++      this.rescued(from, leader);
++    });
++    const done = () => cancel();
++    p.then(() => (cancel(), this.suspects.delete(leader)), done);
++    return p;
++  }
++
++  private rescuing = false;
++  private rescued(from: Region, leader: string): void {
++    if (this.rescuing) return;
++    this.rescuing = true;
++    const p = this.rescue(from, leader).finally(() => (this.rescuing = false));
++    this.deps.background?.(p);
++  }
++
+   private adopt(t: Topology) {
+     if (newer(t, this.topo)) this.topo = t;
+   }
+@@ -190,6 +267,16 @@
+     const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(read && { read }), ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
+     const pick = (avoid?: string) => (cls === "exclusive" || (req.key !== undefined && !req.first) ? t!.leader.name : this.route(origin, t!, avoid));
+     let target = pick();
++    if (target === t.leader.name && config.failover.vaults.length && (this.suspects.get(target) ?? 0) > clock.now()) {
++      // It did not answer the last caller. Do not send it what we could not take back.
++      const now = this.fetchedAt + config.failover.detectMs / 4 < clock.now() ? await this.fetchTopology(origin, until - clock.now()).catch(() => null) : this.topo;
++      if (now?.leader.name) t = this.topo ?? now;
++      target = pick();
++      if ((this.suspects.get(target) ?? 0) > clock.now()) {
++        this.rescued(origin, target);
++        return failure("unreachable", "no", "the leader does not answer, and is being replaced");
++      }
++    }
+     /** Some attempt may have run, so a later "no" is only about the later one. */
+     let doubt = false;
+     const verdict = (f: Failure): Failure => (doubt && f.ran === "no" ? { ...f, ran: "unknown", retryable: true } : f);
+@@ -200,7 +287,8 @@
+       try {
+         // A node that hangs must leave a keyed call time to ask again.
+         const share = Math.max(0, repeatUntil - clock.now());
+-        out = await this.send<Reply>(origin, target, "op", req, req.key !== undefined && attempt < KEYED_ATTEMPTS && share > 0 ? Math.max(share / 2, Math.min(share, 500)) : left);
++        const sent = this.send<Reply>(origin, target, "op", req, req.key !== undefined && attempt < KEYED_ATTEMPTS && share > 0 ? Math.max(share / 2, Math.min(share, 500)) : left);
++        out = await (target === t.leader.name ? this.watched(origin, target, sent) : sent);
+       } catch (e) {
+         // A thrown RPC may have run on the far side (only the reply was lost).
+         out = failureOf(e);
+--- a/src/core/copy.ts
++++ b/src/core/copy.ts
+@@ -20,14 +20,16 @@
+  */
+ import { within } from "./clock.js";
+ import type { Meta } from "./envelope.js";
+-import { failure, failureOf } from "./errors.js";
++import { ElasticError, failure, failureOf } from "./errors.js";
+ import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize } from "./escrow.js";
+ import type { KeyEntry } from "./keys.js";
+ import type { Loan, TokenReturn } from "./leader.js";
++import { Superseded } from "./quorum.js";
+ import { RateMeter } from "./events.js";
+-import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone } from "./node.js";
++import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone, names } from "./node.js";
+ import { Replica, isShort } from "./replica.js";
+ import type { Sig } from "./schema.js";
++import type { Who } from "./vault.js";
+ 
+ export interface GossipReply {
+   ver: number;
+@@ -99,6 +101,8 @@
+   private retired = false;
+   /** Retired, and the leader has acknowledged every delta and token. */
+   private drained = false;
++  /** The leader has taken our journal from the vaults (`failover.witnessCopies`). */
++  private taken = false;
+   private draining: Promise<void> | null = null;
+   /** The final message has been put together: whatever ran here now would never be collected. */
+   private sealed = false;
+@@ -193,7 +197,13 @@
+   }
+ 
+   protected async recover() {
+-    const rec = await this.journal.load();
++    const rec = await this.journal.load().catch((e) => {
++      if (!(e instanceof Superseded)) throw e;
++      // The leader has taken our journal from the vaults and finished our work. Nothing here is ours any more.
++      this.retired = this.drained = this.taken = true;
++      this.deps.quorum?.close();
++      return null;
++    });
+     if (!rec) return;
+     const { life, purse, returns, acked } = rec.sections;
+     ({ leader: this.leader, ready: this.ready, retired: this.retired, drained: this.drained } = life);
+@@ -237,6 +247,8 @@
+   // ---- messages ------------------------------------------------------------
+ 
+   protected async dispatch(method: string, args: any, meta: Meta): Promise<unknown> {
++    // Somebody else has our writes and tokens. "I have nothing" would be a wrong answer about them.
++    if (this.taken && method !== "op" && method !== "stop") throw new ElasticError("unreachable", `${this.name} was replaced`);
+     switch (method) {
+       case "init": return this.init(args, meta);
+       case "op": return this.op(args);
+@@ -518,9 +530,10 @@
+         load: this.load.drain(),
+         util: this.cpu.takeUtilization(),
+         echo: this.heard && { leader: this.heard.leader, at: this.heard.at, held: sentAt - this.heard.got },
+-      });
++      }, this.patience());
+     } catch {
+       /* unreachable, or only the reply was lost */
++      await this.seekLeader();
+     }
+     const over = (reply as any)?.reason === "retired";
+     if (over) {
+@@ -607,6 +620,25 @@
+     if (busy || now - this.syncedAt >= this.deps.config.idleGossipMs) await this.gossip();
+   }
+ 
++  /** With failover a leader that does not answer may have been replaced: do not wait long for it. */
++  private patience() {
++    const { failover, rpcTimeoutMs } = this.deps.config;
++    return { ms: failover.vaults.length ? Math.min(rpcTimeoutMs, failover.detectMs) : rpcTimeoutMs };
++  }
++
++  /** Our leader did not answer. Ask the vaults whether there is a newer one. */
++  private async seekLeader(): Promise<void> {
++    const { vaults, ackMs } = this.deps.config.failover;
++    const me = names.parse(this.name);
++    await Promise.all(
++      vaults.map(async (r) => {
++        const w = await this.send<Who>(names.vault(me.obj, r), "who", {}, { ms: ackMs }).catch(() => null);
++        const b = w?.acc?.b;
++        if (b && b.epoch === me.epoch && b.gen > names.parse(this.leader).gen) this.leader = b.name;
++      }),
++    );
++  }
++
+   // ---- idempotency keys ----------------------------------------------------
+ 
+   /**
+@@ -693,8 +725,9 @@
+     let res: Loan | undefined;
+     for (let attempt = 0; !res && attempt < 3; attempt++) {
+       try {
+-        res = await this.send<Loan>(this.leader, "borrow", { seq, from: this.name, region: this.region, want, need });
++        res = await this.send<Loan>(this.leader, "borrow", { seq, from: this.name, region: this.region, want, need }, this.patience());
+       } catch {
++        await this.seekLeader();
+         await this.deps.clock.sleep(this.deps.config.gossipMs);
+       }
+     }
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -3,6 +3,8 @@
+ import { Directory } from "./directory.js";
+ import { Leader } from "./leader.js";
+ import { type Deps, names } from "./node.js";
++import { QuorumStorage } from "./quorum.js";
++import { LEADER_LOG, Vault } from "./vault.js";
+ 
+ export interface ElasticNode {
+   /**
+@@ -16,9 +18,16 @@
+ }
+ 
+ export function createNode(name: string, deps: Deps): ElasticNode {
+-  switch (names.parse(name).role) {
++  const { role, obj, region, epoch, gen } = names.parse(name);
++  const { vaults, witnessCopies } = deps.config.failover;
++  const held = (log: string, gen: number, lease: boolean): Deps => {
++    const quorum = new QuorumStorage(deps, { obj, log, name, region, epoch, gen, lease });
++    return { ...deps, storage: quorum, quorum };
++  };
++  switch (role) {
+     case "directory": return new Directory(name, deps);
+-    case "leader": return new Leader(name, deps);
+-    case "copy": return new Copy(name, deps);
++    case "leader": return new Leader(name, vaults.length ? held(LEADER_LOG, gen, true) : deps);
++    case "copy": return new Copy(name, vaults.length && witnessCopies ? held(name, 0, false) : deps);
++    case "vault": return new Vault(name, deps);
+   }
+ }
+--- a/src/core/leader.ts
++++ b/src/core/leader.ts
+@@ -25,6 +25,7 @@
+  * timers soon after the last op and lets its host evict it.
+  */
+ import { within } from "./clock.js";
++import { Copy } from "./copy.js";
+ import { UNITS } from "./define.js";
+ import { ElasticError, failure, failureOf } from "./errors.js";
+ import { type Amounts, type Bundle, type Purse, type Range, type Till, Tokens, bundleSize, quantity, size } from "./escrow.js";
+@@ -35,6 +36,7 @@
+ import type { KeyEntry } from "./keys.js";
+ import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone, names } from "./node.js";
+ import { decide } from "./policy.js";
++import { QuorumStorage, Superseded } from "./quorum.js";
+ import { Replica, isShort } from "./replica.js";
+ import type { Sig } from "./schema.js";
+ 
+@@ -291,7 +293,14 @@
+   }
+ 
+   protected async recover() {
+-    const rec = await this.journal.load();
++    const { quorum } = this.deps;
++    const rec = await this.journal.load().catch((e) => {
++      if (!(e instanceof Superseded)) throw e;
++      // Another node leads now, and what the vaults hold is its state. We only point there.
++      if (e.by.epoch > this.epoch) this.retired = true;
++      else this.movedTo = e.by.name;
++      return null;
++    });
+     if (!rec) return;
+     const { role, bank, grants, returns, copies, history } = rec.sections;
+     ({ active: this.active, retired: this.retired, movedTo: this.movedTo, handoffTo: this.handoffTo } = role);
+@@ -301,6 +310,12 @@
+     const { clock } = this.deps;
+     const entries = rec.entries as LogEntry[];
+     this.schema.mustRead([rec.base.state, ...entries.map((e) => e.delta)], rec.sig);
++    if (quorum?.previous) {
++      // Another node's clock dated the keys. Take the youngest for new: then none looks older than it is.
++      const all = [rec.base.keys, ...entries.map((e) => e.k ?? [])].flat() as KeyEntry[];
++      const shift = clock.now() - all.reduce((t, [, r]) => Math.max(t, r.at), -Infinity);
++      for (const [, r] of all) r.at += shift;
++    }
+     this.state = this.schema.adopt(rec.base.state, rec.sig);
+     this.ver = this.logFloor = rec.base.ver;
+     this.keys.load(rec.base.keys);
+@@ -329,6 +344,18 @@
+     this.stayUp();
+     for (const name of this.unlisted) void this.abandon(name);
+ 
++    if (quorum) {
++      // A majority of the vaults has made us leader: that is the fence, and `tick` tells the directory.
++      if (quorum.previous) {
++        this.topoVersion++;
++        this.lastMoveAt = clock.now();
++        this.journal.checkpoint(); // so that a restart finds the keys dated by our clock
++        this.event("leader_move", this.region, `took over from ${quorum.previous.split("/").slice(-2).join("/")}`);
++      }
++      quorum.publish(this.topology());
++      return;
++    }
++
+     // Re-fence before serving anything, in the background so that a `retire`
+     // can still get in while the directory is unreachable.
+     const open = this.closeGate();
+@@ -367,6 +394,7 @@
+       case "prepare": return this.prepare(args, meta);
+       case "activate": return this.activate(args, meta);
+       case "retire": return this.retire();
++      case "campaign": return { ok: this.active, leader: this.name }; // waking up was the election
+       case "logEvent": this.event(args.kind, args.region, args.detail); return { ok: true };
+       default: throw new Error(`leader: unknown method ${method}`);
+     }
+@@ -394,6 +422,7 @@
+   /** Run timers: there is work, or there soon may be. */
+   private stayUp() {
+     this.lastOpAt = this.deps.clock.now();
++    this.deps.quorum?.keep();
+     if (this.ticking) return;
+     this.ticking = true;
+     this.lastControl = this.lastTickAt = this.lastOpAt;
+@@ -421,6 +450,7 @@
+     this.tokenDemand.load({});
+     this.lowSince = {};
+     this.deps.setTick(null);
++    void this.deps.quorum?.release();
+     return true;
+   }
+ 
+@@ -455,6 +485,8 @@
+       this.stopping = new Set([...this.copies.keys(), ...this.unlisted]);
+       this.copies.clear();
+       this.journal.tombstone(); // outlives everything the epoch wrote
++      const { quorum } = this.deps;
++      if (quorum) void this.journal.settled()?.then(() => quorum.release(), () => {});
+       if (!this.handoffTo) this.deps.setTick(null);
+     }
+     await Promise.all(
+@@ -483,10 +515,40 @@
+       }
+     }
+     if (this.movedTo || this.retired || !this.active) return false;
++    if (this.deps.quorum && !this.deps.quorum.valid()) {
++      try {
++        await this.confirm();
++      } catch {
++        if (!this.replaced()) throw new ElasticError("unreachable", "the leader cannot reach a majority of the vaults");
++      }
++      return this.enter(); // look again: this took a round trip
++    }
+     this.inflight++;
+     return true;
+   }
+ 
++  /** With failover: has another node taken our place? Then we only point there from now on. */
++  private replaced(): boolean {
++    const by = this.deps.quorum?.replacedBy;
++    if (!by || this.movedTo || this.retired) return !!by;
++    if (by.epoch > this.epoch) this.retired = true;
++    else this.movedTo = by.name;
++    this.active = this.ticking = false;
++    this.deps.setTick(null);
++    return true;
++  }
++
++  /**
++   * With failover: true of every answer that leaves here is that nobody had
++   * replaced us when it was made. A write proves that by itself, because it waits for
++   * a majority. A read, a refusal or "none left" writes nothing, so it needs the lease, or
++   * a round trip made after it.
++   */
++  private async confirm(): Promise<void> {
++    const { quorum, clock, config } = this.deps;
++    if (quorum && !quorum.valid()) await within(clock, config.rpcTimeoutMs, quorum.renew(), "lease");
++  }
++
+   private leave() {
+     this.inflight--;
+   }
+@@ -500,7 +562,9 @@
+       return failure("retired", "no") as T;
+     }
+     try {
+-      return await fn();
++      const out = await fn();
++      await this.confirm();
++      return out;
+     } finally {
+       this.leave();
+     }
+@@ -1014,7 +1078,7 @@
+   async tick(): Promise<void> {
+     const { clock, config } = this.deps;
+     const now = clock.now();
+-    if (!this.active || this.movedTo || this.retired) return;
++    if (!this.active || this.movedTo || this.retired || this.replaced()) return;
+     // Resend a topology the directory has not acknowledged (REVIEW.md #9).
+     if (this.topoAcked < this.topoVersion && !this.publishing && !this.gate) void this.pushTopology().catch(() => {});
+     if (this.maybeSleep(now)) return;
+@@ -1069,6 +1133,9 @@
+     // A move strands copies that are just being started, so let those finish, but not for ever.
+     const starting = [...this.spawning.values()].some((t) => now - t < config.rpcTimeoutMs);
+     if (this.ver - this.compactedAt >= COMPACT_EVERY) this.compact();
++    if (this.deps.quorum && config.failover.witnessCopies) {
++      for (const name of this.unlisted) if (!this.starting.has(name) && now - (this.contacts.get(name)?.seen ?? now) > deadline) void this.reap(name);
++    }
+     if (d.moveLeaderTo && !starting) await this.handoff(d.moveLeaderTo);
+   }
+ 
+@@ -1160,6 +1227,46 @@
+     }
+   }
+ 
++  private reaping = new Set<string>();
++  /**
++   * A copy that kept its journal in the vaults is lost: finish its work here.
++   * Opening its log fences it, so it can acknowledge nothing more, and shows
++   * every sale it did acknowledge. Then it drains like any retired copy, only that its
++   * final message does not travel. No clock is involved.
++   */
++  private async reap(name: string): Promise<void> {
++    if (this.reaping.has(name)) return;
++    this.reaping.add(name);
++    const { clock, config, net } = this.deps;
++    let failed = false;
++    const deps: Deps = {
++      ...this.deps,
++      setTick: () => {},
++      fatal: () => void (failed = true),
++      net: { call: async (from, to, method, args) => (names.parse(to).role === "vault" ? net.call(from, to, method, args) : (clone(await this.handle(method, clone(args))) as any)) },
++    };
++    const quorum = new QuorumStorage(deps, { obj: this.obj, log: name, name: `${name}#reaper`, region: this.region, epoch: this.epoch, gen: 1, lease: false });
++    try {
++      const stand = new Copy(name, { ...deps, storage: quorum, quorum });
++      const r = (await stand.handle("retire", null)) as { blank?: boolean };
++      if (r.blank && this.unlisted.has(name)) this.forget(name, 0);
++      const until = clock.now() + config.opTimeoutMs;
++      while (this.knows(name) && !failed && this.active && clock.now() < until) {
++        await clock.sleep(config.gossipMs);
++        await stand.tick(); // its journal may say that it was draining already
++      }
++      if (!this.knows(name)) {
++        this.event("reclaim", names.regionOf(name), `recovered ${name.split("/").slice(-2).join("/")} from the vaults`);
++        await clock.sleep(config.gossipMs); // for its tombstone
++      }
++    } catch {
++      await clock.sleep(1000); // `control` tries again
++    } finally {
++      quorum.close();
++      this.reaping.delete(name);
++    }
++  }
++
+   /** Send an idempotent message up to 3 times. */
+   private async retrying(to: string, method: string, args?: unknown): Promise<void> {
+     const once = clone(args); // later attempts must say the same as the first
+@@ -1210,6 +1317,7 @@
+   private async pushTopology() {
+     const t = this.topology();
+     const dir = names.directory(this.obj, this.deps.config.home);
++    this.deps.quorum?.publish(t);
+     this.publishing = true;
+     try {
+       const r = await this.send<{ ok: boolean; current?: Topology }>(dir, "setTopology", t);
+@@ -1268,6 +1376,7 @@
+     if (!this.active || this.retired || this.movedTo || region === this.region) return;
+     const { clock } = this.deps;
+     const next = names.leader(this.obj, this.epoch, region, this.gen + 1);
++    if (this.deps.quorum) return this.stepAside(next);
+ 
+     const pre = clone(this.image());
+     const r = await this.send<{ ok: boolean; refused?: string; at?: number }>(next, "prepare", pre);
+@@ -1292,6 +1401,36 @@
+     // whole state instead.
+     const tail = this.logFloor > pre.ver ? null : { log: this.log.filter((e) => e.ver > pre.ver), base: pre.ver };
+     await this.finishHandoff(next, tail, open, pausedAt);
++  }
++
++  /**
++   * A planned move with failover: give the lease back and let `next` run for
++   * election. Unlike `finishHandoff` this can be called off at any point: if
++   * `next` did win and we have not heard, the vaults refuse our next write.
++   */
++  private async stepAside(next: string): Promise<void> {
++    const { clock, quorum, config } = this.deps;
++    const open = this.closeGate();
++    const pausedAt = clock.now();
++    try {
++      while (this.inflight > 0) await clock.sleep(1);
++      if (this.retired) return;
++      await this.journal.settled();
++      await quorum!.release();
++      this.lastMoveAt = clock.now();
++      const r = await this.send<{ ok: boolean; leader: string }>(next, "campaign", {}, { ms: config.rpcTimeoutMs });
++      if (!r.ok) return;
++      this.movedTo = r.leader;
++      this.active = this.ticking = false;
++      quorum!.close();
++      this.deps.setTick(null);
++      void this.send(next, "logEvent", { kind: "leader_move", region: names.regionOf(next), detail: `${this.region} → ${names.regionOf(next)}, paused ${(clock.now() - pausedAt).toFixed(0)} ms` }).catch(() => {});
++    } catch {
++      this.event("warn", this.region, `could not hand over to ${next.split("/").slice(-2).join("/")}`);
++    } finally {
++      if (this.active) quorum!.keep();
++      open();
++    }
+   }
+ 
+   /** Hold new ops at the gate. Returns the function that opens it again. */
+--- a/src/core/node.ts
++++ b/src/core/node.ts
+@@ -3,6 +3,7 @@
+ import type { ElasticDef } from "./define.js";
+ import type { Secret } from "./envelope.js";
+ import { ElasticError, type Failure } from "./errors.js";
++import type { QuorumStorage } from "./quorum.js";
+ import type { Latency, Region } from "./regions.js";
+ 
+ /** Messages between nodes. In a DO this is an RPC call plus injected latency. */
+@@ -102,6 +103,30 @@
+   commitMs: number;
+   /** Use DO location hints (production only). */
+   locationHints: boolean;
++  /** Surviving the loss of a region. Off while `vaults` is empty. The same on every node and router. */
++  failover: {
++    /**
++     * Regions that each keep a copy of the leader's log: an odd number, at least 3.
++     * An exclusive call waits until a majority has it. Put the leader's usual region
++     * first, then the one nearest to it.
++     */
++    vaults: Region[];
++    /** A leader that no majority has heard from for this long can be replaced. */
++    leaseMs: number;
++    /** How fast or slow any node's clock may run, as a fraction. Two clocks may show different times. */
++    clockDrift: number;
++    /** An active leader without writes renews its lease this often. */
++    heartbeatMs: number;
++    /** Deadline of one message to a vault. */
++    ackMs: number;
++    /** Copies and routers look for another leader when theirs has not answered for this long. */
++    detectMs: number;
++    /**
++     * Copies keep their journals in the vaults too, so the units and writes of a copy
++     * that is lost can be recovered exactly. Every merge then waits for a majority.
++     */
++    witnessCopies: boolean;
++  };
+ }
+ 
+ export const DEFAULT_CONFIG: Config = {
+@@ -133,6 +158,7 @@
+   durable: true,
+   commitMs: 0,
+   locationHints: false,
++  failover: { vaults: [], leaseMs: 3000, clockDrift: 0.05, heartbeatMs: 1000, ackMs: 1000, detectMs: 1000, witnessCopies: false },
+ };
+ 
+ export function withConfig(over: DeepPartial<Config> = {}): Config {
+@@ -142,7 +168,11 @@
+     cpuMs: { ...DEFAULT_CONFIG.cpuMs, ...over.cpuMs },
+     escrow: { ...DEFAULT_CONFIG.escrow, ...over.escrow },
+     keys: { ...DEFAULT_CONFIG.keys, ...over.keys },
++    failover: { ...DEFAULT_CONFIG.failover, ...over.failover },
+   } as Config;
++  const n = config.failover.vaults.length;
++  if (n && (n < 3 || n % 2 === 0 || new Set(config.failover.vaults).size !== n)) throw new Error("failover.vaults must name an odd number of regions, at least 3");
++  if (n && !config.durable) throw new Error("failover needs durable: true");
+   const lease = config.escrow.leaseMs;
+   if (lease !== 0 && !(lease >= 2 * config.idleGossipMs)) throw new Error("escrow.leaseMs must be 0 or at least twice idleGossipMs");
+   if (config.keys.ttlMs < keepKeysMs(config)) throw new Error("keys.ttlMs must be at least twice opTimeoutMs: the router may repeat a call for that long");
+@@ -167,6 +197,8 @@
+    * this runs its nodes in memory: a restarted node has lost its state.
+    */
+   write?(rows: Record<string, unknown>): Promise<void>;
++  /** Every row whose key starts with `prefix`. Only vaults need it. */
++  list?(prefix: string): Promise<[string, unknown][]>;
+ }
+ 
+ /** What a node needs from its host (a Durable Object, or the simulator). */
+@@ -185,6 +217,8 @@
+    */
+   setTick(ms: number | null, keepAlive?: boolean): void;
+   storage: NodeStorage;
++  /** `storage`, if it is held by the vaults (`config.failover`). */
++  quorum?: QuorumStorage;
+   /**
+    * Shared by the nodes and routers of an object. If set, every message must
+    * carry it. A host whose nodes can be reached from outside must set it.
+@@ -264,17 +298,20 @@
+   directory: (obj: string, home: Region) => `${obj}/dir/${home}`,
+   leader: (obj: string, epoch: number, region: Region, gen: number) => `${obj}/${epoch}/leader/${region}/${gen}`,
+   copy: (obj: string, epoch: number, region: Region, n: number) => `${obj}/${epoch}/copy/${region}/${n}`,
++  /** One per region, for every life of the object: whoever knows the object's name can ask it who leads. */
++  vault: (obj: string, region: Region) => `${obj}/vault/${region}`,
+   /** `obj` is the object's full name; `cls` and `id` are its decoded parts. `gen` counts leaders, or copies. */
+-  parse(name: string): { obj: string; cls: string; id: string; role: "directory" | "leader" | "copy"; region: Region; epoch: number; gen: number } {
++  parse(name: string): { obj: string; cls: string; id: string; role: "directory" | "leader" | "copy" | "vault"; region: Region; epoch: number; gen: number } {
+     const p = name.split("/");
+     const [cls, id = ""] = p[0]!.split(":").map(decodeURIComponent) as [string, string?];
+     const who = { obj: p[0]!, cls, id };
+     if (p[1] === "dir") return { ...who, role: "directory", region: p[2]!, epoch: 0, gen: 0 };
++    if (p[1] === "vault") return { ...who, role: "vault", region: p[2]!, epoch: 0, gen: 0 };
+     return { ...who, role: p[2] as "leader" | "copy", region: p[3]!, epoch: Number(p[1]), gen: Number(p[4]) };
+   },
+   regionOf(name: string): Region {
+     const p = name.split("/");
+-    return p[1] === "dir" ? p[2]! : p[3]!;
++    return p[1] === "dir" || p[1] === "vault" ? p[2]! : p[3]!;
+   },
+ };
+ 
+--- a/src/core/sim.ts
++++ b/src/core/sim.ts
+@@ -119,6 +119,8 @@
+   fault?: (m: { from: string; to: string; method: string; args: unknown }) => "request" | "reply" | null | undefined;
+   /** Clock error of a node, in ms. Routers have none. */
+   clockErrorMs?: (name: string) => number;
++  /** How fast a node's clock runs: 1.01 gains 1%. Routers have true clocks. */
++  clockRate?: (name: string) => number;
+   /** Every message between nodes, and from routers, must carry it. */
+   secret?: Secret;
+   /** How long a storage commit takes, in virtual ms (default 2: an assumption, not a measurement). */
+@@ -160,6 +162,7 @@
+   private readonly code = new Map<string, ElasticDef>();
+   private readonly secret?: Secret;
+   private readonly clockErrorMs: (name: string) => number;
++  private readonly clockRate: (name: string) => number;
+ 
+   constructor(
+     /** The code that nodes run when they start. Assign it to begin a deploy. */
+@@ -168,6 +171,7 @@
+   ) {
+     this.secret = opts.secret;
+     this.clockErrorMs = opts.clockErrorMs ?? (() => 0);
++    this.clockRate = opts.clockRate ?? (() => 1);
+     this.rand = seeded(opts.seed ?? 1);
+     this.latency = new Latency(opts.latency);
+     this.config = withConfig(opts.config);
+@@ -260,10 +264,11 @@
+         (e) => (life.alive ? Promise.reject(e) : never),
+       );
+     const skew = this.clockErrorMs(name);
++    const rate = this.clockRate(name);
+     const clock: Clock = {
+-      now: () => this.clock.now() + skew,
+-      sleep: (ms) => mine(this.clock.sleep(ms)),
+-      after: (ms, f) => this.clock.after(ms, () => life.alive && f()),
++      now: () => this.clock.now() * rate + skew,
++      sleep: (ms) => mine(this.clock.sleep(ms / rate)),
++      after: (ms, f) => this.clock.after(ms / rate, () => life.alive && f()),
+     };
+ 
+     let ticking: number | null = null;
+@@ -301,7 +306,7 @@
+     };
+ 
+     life.node = createNode(name, {
+-      storage: { get: async (k) => clone(kv.get(k)), put: (k, v) => write({ [k]: v }), write },
++      storage: { get: async (k) => clone(kv.get(k)), put: (k, v) => write({ [k]: v }), write, list: async (p) => clone([...kv].filter(([k]) => k.startsWith(p))) },
+       def: this.code.get(name) ?? this.def,
+       secret: this.secret,
+       net: { call: (from, to, method, args) => (life.alive ? mine(this.net.call(from, to, method, args)) : never) },

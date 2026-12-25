@@ -1,0 +1,21 @@
+{
+  "name": "@elastic-objects/failover",
+  "private": true,
+  "type": "module",
+  "description": "A spike: leader failover and recovery of dead copies, on the runtime's simulator.",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "patch": "node setup.mjs --save",
+    "test": "node setup.mjs && vitest run --project failover --maxWorkers=2",
+    "test:runtime": "node setup.mjs && vitest run --project runtime --maxWorkers=2",
+    "model": "node setup.mjs && tsx src/model.ts",
+    "measure": "node setup.mjs && tsx src/measure.ts",
+    "typecheck": "node setup.mjs && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

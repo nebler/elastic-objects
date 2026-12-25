@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { TicketSale } from "../examples/ticket-sale.js";
 import { Leader } from "../src/core/leader.js";
 import { SimWorld } from "../src/core/sim.js";
+import { settled } from "../src/core/elastic.js";
 import { typedClient } from "../src/core/typed.js";
 import { counter, defineElastic, quantity } from "../src/index.js";
 import { simulate } from "../src/testing.js";
@@ -134,6 +135,76 @@ describe("sentences", () => {
     expect(accepted).toBeGreaterThan(0);
     expect(counted).toBeGreaterThanOrEqual(5);
     expect(counted).toBeLessThan((await w.exact("t")).n.value());
+  });
+
+  it("with first: true the nearest copy runs a merge at once, without it the leader does after asking", () =>
+    pinned(async (w, sales) => {
+      const eu = [...w.nodes.keys()].find((n) => n.includes("/copy/eu/"))!;
+      const seeks: string[] = [];
+      const inner = w.net.call.bind(w.net) as any;
+      (w.net as any).call = (f: string, t: string, m: string, a: unknown) => (m === "seek" && seeks.push(t), inner(f, t, m, a));
+      const timed = async (o: object) => {
+        const t0 = w.clock.now();
+        const out = await w.client.get("s").call("eu", "join", { userId: "a" }, o);
+        return { served: (out as any).served as string, ms: w.clock.now() - t0 };
+      };
+      const fast = await timed({ key: "a", first: true });
+      expect(fast.served).toBe(eu);
+      expect(fast.ms).toBeLessThan(20);
+      expect(seeks).toEqual([]);
+      const slow = await timed({ key: "b" });
+      expect(slow.served).toContain("/leader/");
+      expect(slow.ms).toBeGreaterThan(200); // eu to us-east and back, and from there to asia and back
+      expect(seeks.length).toBe(2);
+      expect(await sales.admin("s").audit()).toMatchObject({ consistent: true });
+    }));
+
+  it("a full key table refuses calls with a new key, and nothing else", () =>
+    pinned(
+      async (w, sales) => {
+        const s = sales.get("s", { region: "eu" });
+        for (let i = 0; i < 10; i++) await sales.get("s", { region: "us-east" }).addTickets({ n: 1 }, { key: `k${i}` });
+        await w.clock.sleep(1500); // the copies hear of it with their next heartbeat
+        await expect(s.join({ userId: "a" }, { key: "new", first: true })).rejects.toMatchObject({ code: "overloaded", ran: "no", retryable: true });
+        await expect(s.addTickets({ n: 1 }, { key: "new" })).rejects.toMatchObject({ code: "overloaded", ran: "no", retryable: true });
+        // Nobody has asked the copies whether they ran it.
+        await expect(s.join({ userId: "a" }, { key: "new" })).rejects.toMatchObject({ code: "overloaded", ran: "unknown", retryable: true });
+        await sales.get("s", { region: "us-east" }).addTickets({ n: 1 }, { key: "k0" }); // known: answered
+        await s.join({ userId: "a" });
+        await s.buy({ userId: "a" });
+        await s.addTickets({ n: 1 });
+        await s.stock();
+        await sales.admin("s").moveLeader("asia");
+        expect(await sales.admin("s").audit()).toMatchObject({ consistent: true, quantities: { stock: { minted: 51, spent: 1 } } });
+        expect(await sales.destroy("s")).toEqual({ destroyed: true, silent: [] });
+        await sales.create("s", { tickets: 1 });
+        await s.buy({ userId: "a" }, { key: "new" });
+      },
+      { keys: { max: 10 } },
+    ));
+
+  it("a method can be added in a rolling deploy: until its node is upgraded a call to it says that it did not run", async () => {
+    const state = { n: counter() };
+    const Old = defineElastic({ name: "M", state, create() {}, methods: ({ merge }) => ({ add: merge((s) => s.n.add(1)) }) });
+    const New = defineElastic({ name: "M", state, create() {}, methods: ({ merge, exclusive }) => ({ add: merge((s) => s.n.add(1)), twice: merge((s) => s.n.add(2)), reset: exclusive((s) => s.n.add(100)) }) });
+    const w = new SimWorld(Old.core, { seed: 3, config: PIN });
+    await w.run(async () => {
+      await w.client.create({});
+      const l = [...w.nodes.values()].find((x) => x instanceof Leader) as Leader;
+      const eu = await l.spawnCopy("eu");
+      await w.client.topology(true);
+      const c = w.router({ def: New.core });
+      for (const op of ["twice", "reset"]) expect(await c.call("eu", op, {})).toMatchObject({ code: "unknown_op", ran: "no" });
+      w.upgrade(eu, New.core);
+      await w.clock.sleep(500);
+      expect(await c.call("eu", "twice", {})).toMatchObject({ ok: true, served: eu });
+      expect(await c.call("eu", "reset", {})).toMatchObject({ code: "unknown_op", ran: "no" });
+      await w.clock.sleep(500);
+      w.upgrade(l.name, New.core);
+      await w.clock.sleep(500);
+      expect(await c.call("eu", "reset", {})).toMatchObject({ ok: true });
+      expect(settled(New, (await w.client.audit())!.state).n.value()).toBe(102);
+    }, 1e9);
   });
 
   it("a key belongs to one life of an object", () =>

@@ -168,6 +168,8 @@ The tests were checked by breaking 13 safety mechanisms one at a time (output ga
 
 ## Round 2
 
+> **Last checked in [review round 3](reviews/round3.md).** It found that a late report could be counted twice after a compaction, that a copy could lose contact for ever after many leader moves, and that `destroy` left copies running if the leader was down.
+>
 > **And again in [review round 2](reviews/round2.md)**, after the typed API. It found that a restart could forget a recently used key, that a stale router could repeat a write, and that a deploy which skips a version dropped renamed fields.
 >
 > **Checked again in [review round 1](reviews/round1.md).** Some rows below claimed too much. That review found one way to lose acknowledged ops and several gaps in version skew, idempotency keys and the `secret`. The rows it corrects say so.

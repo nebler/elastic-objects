@@ -16,6 +16,14 @@ A new API. State is made of typed fields, and escrow is a kind of field instead 
 - `stats()` and `audit()` report each quantity (`pools`), and `stats().client` counts calls per method.
 - **Breaking, for hosts:** messages (protocol 3) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
 
+Fixes from review round 3 (`reviews/round3.md`).
+
+- **Wrong data:** a copy's report that reached the leader after the copy had finished and its slots were compacted was joined again. Counters counted twice, and dropped log records came back.
+- A copy that had missed many leader moves could stay out of contact for ever, because each message went through every former leader and timed out. Sealed leaders now learn a shorter way.
+- `destroy` stops the copies itself if the leader does not answer, and lists those it cannot reach. They used to go on, and `silent` named only the leader.
+- A leader without room for keys said `ran: "no"` for an exclusive call that a copy on older code may have run as a merge.
+- Units of a removed quantity that an old copy put, or never received, are written off instead of going back into the pool.
+
 Fixes from review round 2 (`reviews/round2.md`).
 
 - A key is never forgotten within twice `opTimeoutMs`. A node without room refuses new keyed calls (`overloaded`). **Breaking:** `keys.ttlMs` must be at least twice `opTimeoutMs`. Keys keep their age in a leader move.

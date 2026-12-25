@@ -18,7 +18,7 @@ npx vitest run --project sim examples/quick-start
 npx wrangler dev -c examples/quick-start/wrangler.jsonc    # then: curl localhost:8787/create ; curl localhost:8787/
 ```
 
-**In your own project.** The package is not on npm, and it ships TypeScript source. Install it from a clone, with the types that its source needs, and name them in `tsconfig.json` (`"types": ["node", "@cloudflare/workers-types"]`, `"moduleResolution": "bundler"`):
+**In your own project.** The package is not on npm, and it ships TypeScript source. Install it from a clone, with the types that its source needs, and name them in `tsconfig.json` (`"types": ["node", "@cloudflare/workers-types"]`, `"moduleResolution": "bundler"`, and `"skipLibCheck": true`, because the two type packages both declare `console`, `crypto` and `process`):
 
 ```sh
 npm i ../elastic-objects/runtime
@@ -219,7 +219,7 @@ It runs every pair of methods on two copies that do not see each other and compa
 |---|---|
 | `create(id, params)` | makes the object unless it exists, and returns `{ created }`. Repeat it, race it, retry it: nothing is erased. Bad parameters are refused before anything is made |
 | `get(id, { region })` | the object's methods. `region` is where the caller is |
-| `destroy(id)` | stops the leader and every copy, removes the object, and returns `{ destroyed, silent }`. After that no call to it is answered, whatever route the caller has. The exception is a node listed in `silent`: it could not be reached, and what it accepts until it is back is lost. Nodes keep only a tombstone, which fences late messages. It takes a round trip to the farthest copy, and up to about 15 s if nodes do not answer |
+| `destroy(id)` | stops the leader and every copy, removes the object, and returns `{ destroyed, silent }`. After that no call to it is answered, whatever route the caller has. The exception is a node listed in `silent`: it could not be reached, and what it accepts until it is back is lost. If the leader is in `silent`, a copy that it had just started may be missing from the list. Nodes keep only a tombstone, which fences late messages. It takes a round trip to the farthest copy, and up to about 15 s if nodes do not answer |
 | `admin(id)` | `audit()`, `stats()`, `topology()`, `moveLeader(region)` and `reset(params)`, which **erases** a live object. For operators, tests and dashboards; not part of the contract |
 
 An id is any non-empty string of up to 256 characters. `config.home` is part of an object's address: changing it makes existing objects unreachable.
@@ -450,7 +450,7 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
 
 ## Tests
 
-`npm test` runs two Vitest projects: 172 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
+`npm test` runs two Vitest projects: 180 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
 
 - **sim** (Node, deterministic, virtual time; `test/sim.test.ts`, `test/policy.test.ts`):
   - a ticket sale sells exactly the stock, from every region, with no duplicates, and conserves tokens;
@@ -467,10 +467,11 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
   - round 2 tests (`test/round2.sim.test.ts`, mapped to findings in `REVIEW.md`): bad quantities, throwing and mutating methods, hostile map keys, what `audit()` can detect, object lifecycle, deadlines with a region that hangs, sleep, routing without the directory, honest staleness at any clock error, forged messages. Two more randomized harnesses: a rolling deploy in random order with crashes, loss and leader moves, which checks that no acknowledged write is lost; and clients that retry eagerly with keys through 5% loss, crashes and moves, which checks that every op ran exactly once and its answer never changed.
   - round 3 tests (`test/round3.sim.test.ts`, see `reviews/round1.md`): renamed fields, three versions at once, recovery that fails and is tried again, `leaseMs`, late `destroy`, keys with other arguments;
   - round 4 tests (`test/round4.sim.test.ts`, see `reviews/round2.md`): keys under pressure, stale routers, skipped versions, refunds that could not be reported, `dropWhile`, and a randomized harness that compacts at random moments under loss, repeated gossip, crashes and leader moves;
+  - round 5 tests (`test/round5.sim.test.ts`, see `reviews/round3.md`): a late report after a compaction, a copy that missed many leader moves, `destroy` while the leader is down, a full key table after a class change, units of a removed quantity;
   - the quick start above, and that this file still shows it;
   - the typed API (`test/v2.sim.test.ts`): every field and handle, generated joins, two quantities under loss, crashes and leader moves, the router's own retries, a rolling deploy that adds, renames and removes fields, `simulate` and `explore`;
   - the contract (`test/contract.sim.test.ts`): every sentence of `CONTRACT.md` names a test that exists, and the ones nothing else covers are tested here;
-  - the stress harness (`test/stress.sim.test.ts`): keys, create / destroy / create again, a rolling deploy through three versions with short rollbacks, crashes, lost, late and repeated messages, leader moves, sell-outs and naps, all at once. Each op leaves a mark for every time it ran, so it checks that nothing acknowledged is missing, that nothing ran twice, and that nothing reported as `ran: "no"` ran at all.
+  - the stress harness (`test/stress.sim.test.ts`): keys, create / destroy / create again, a rolling deploy through three versions with short rollbacks, crashes, lost, late and repeated messages, late answers, leader moves, sell-outs, naps, compactions, dropped log records, removed fields, a full key table and `destroy` with nodes down, all at once. Each op leaves a mark for every time it ran, so it checks that nothing acknowledged is missing, that nothing ran twice, and that nothing reported as `ran: "no"` ran at all. It also checks that nobody outside `silent` answers after `destroy`, and that an idle object runs no timer and writes nothing.
 - **workers** (`@cloudflare/vitest-plugin`: real workerd, real DOs, RPC and alarms; `test/workers.test.ts`):
   - copies spawn, merges converge and nothing is oversold under 25 concurrent clients;
   - exclusive ops stay linearizable among themselves through 3 leader migrations;
@@ -520,7 +521,10 @@ await w.run(async () => {
 - **Idempotence.** Merges are idempotent by construction (cumulative components). Borrows and token returns carry ids and are applied once. The router repeats a call when it knows that it did not run (`retired`, `overloaded`), when it is a read, or when it has a key; after an ambiguous failure an unkeyed write is reported as an error, not re-run. Keys work within the retention limits.
 - **Control-plane messages** are idempotent and retried: `retire` and `init` of a reset from the directory's durable outbox, `setTopology` by the leader's tick, `activate` until answered. A copy whose `retire` was lost learns it from its next gossip. If `prepare` is lost the handoff is abandoned, and the policy or the caller tries again. `create` and `reset` throw after 10 s without an answer from the new leader and go on trying in the background.
 - **Some state only grows.** Logs shrink by `dropWhile`. The leader drops markers of deleted rows and merges the slots of finished copies by itself (every 2,000 changes, if at least 64 entries and a tenth of the state go; each copy then fetches the whole state once). Sets, and keys of `each`, are never removed.
-- **Compaction is per object and whole.** It looks at the full state in one step, which blocks the leader while it runs.
+- **Compaction is per object and whole.** It looks at the full state in one step, which blocks the leader while it runs: 82 ms for 300,000 entries and 229 ms for 900,000 (one run in Node on a laptop, without the checkpoint that follows).
+- **Every leader move leaves a sealed leader behind.** It forwards for ever and keeps one row. A copy that was away for many moves goes through all of them until they have learned a shorter way.
+- **`reset` does not wait for the old copies.** Until they hear of it they may still answer routers with an old route. `destroy` does wait.
+- **`audit()` does not compare the state with the books.** It checks where every unit is, but not that a `quantity` in the state shows the same number.
 - **Serials are finite.** A quantity can issue 2^53 units in its life. Units put on a copy beyond that are dropped, with a `warn` event.
 - **Two copies may add the floats of a counter in different orders**, and so differ in the last bit. Use whole numbers for money.
 - **Gossip** is a star through the leader. That is fine for a handful of copies and becomes a bottleneck with many.

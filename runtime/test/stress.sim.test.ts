@@ -2,14 +2,15 @@
  * Everything at once: keys, create / destroy / create again, a rolling deploy
  * through three versions with short rollbacks (half of the seeds on typed
  * fields, half on hand-written joins), crashes, lost, late and repeated
- * messages, leader moves, sell-outs and naps. `SEEDS=200 FROM=1 npx vitest run
+ * messages, late answers, leader moves, sell-outs, naps, compactions at any
+ * moment, dropped log records, removed fields and a full key table. `SEEDS=200 FROM=1 npx vitest run
  * --project sim test/stress` runs more; a failure names its seed.
  */
 import { describe, expect, it } from "vitest";
 import type { ElasticClient } from "../src/core/client.js";
 import { type ElasticDef, defineCore, lattice } from "../src/core/define.js";
 import { settled, defineElastic } from "../src/core/elastic.js";
-import { counter, each, quantity, register, set } from "../src/core/fields.js";
+import { counter, each, log, quantity, register, set } from "../src/core/fields.js";
 import { Leader } from "../src/core/leader.js";
 import { type Outcome, names } from "../src/core/node.js";
 import { SimWorld } from "../src/core/sim.js";
@@ -71,22 +72,45 @@ const V3 = define({
   migrate: ({ runs, tickets, ...rest }) => ({ ...rest, ...(runs && { log: runs }), ...(tickets && { sold: tickets }) }),
 });
 
-/** The same three versions made of typed fields, so with generated joins and migration, and a second quantity in every order. */
+/**
+ * The same three versions made of typed fields, so with generated joins and migration, and a second quantity in every order.
+ * Every run also adds one to `hits` and one record to `feed`; `trim` drops records and adds their number to `trimmed`.
+ * The third version removes a counter and a quantity.
+ */
+/** Numbers every run of a typed method, in whatever version. */
+let run = 0;
 const typed = <M extends boolean, N extends boolean>(o: { version: number; moved: M; notes: N }) => {
   const [runs, tickets] = o.moved ? ["log", "sold"] : ["runs", "tickets"];
-  let run = 0;
   return defineElastic({
     name: "Stress",
     version: o.version,
     renamed: o.moved ? { log: "runs", sold: "tickets" } : {},
-    state: { n: register(0), units: quantity(), cents: quantity({ typicalTake: 3 }), hits: counter(), [runs!]: each(set<string>()), [tickets!]: each(set<string>()), ...(o.notes && { notes: set<string>() }) } as any,
-    create: (s: any, p: { tickets: number }) => (s.units.put(p.tickets), s.cents.put(3 * p.tickets)),
+    removed: o.moved ? ["legacy", "scrap"] : [],
+    state: { n: register(0), units: quantity(), cents: quantity({ typicalTake: 3 }), hits: counter(), feed: log<number>(), trimmed: counter(), ...(!o.moved && { legacy: counter(), scrap: quantity() }), [runs!]: each(set<string>()), [tickets!]: each(set<string>()), ...(o.notes && { notes: set<string>() }) } as any,
+    create: (s: any, p: { tickets: number }) => (s.units.put(p.tickets), s.cents.put(3 * p.tickets), o.moved || s.scrap.put(40)),
     methods: ({ read, merge, exclusive }) => {
-      const mark = (s: any, id: string) => (s[runs!].at(id).add(`run ${++run}`), s.hits.add(1));
+      const mark = (s: any, id: string) => {
+        s[runs!].at(id).add(`run ${++run}`);
+        s.hits.add(1);
+        s.feed.append(run);
+        if (o.moved) return;
+        s.legacy.add(1);
+        if (run % 3 === 0) s.scrap.put(2);
+        if (run % 5 === 0) s.scrap.take(1);
+      };
       return {
         size: read((s: any) => [...s[runs!].peekEntries()].length),
         note: merge((s: any, a: any) => (mark(s, a.id), o.notes && s.notes.add(a.id), null)),
         count: exclusive((s: any, a: any) => (mark(s, a.id), s.n.set(s.n.value() + 1), { result: s.n.value() })),
+        // Another version forgets other records.
+        trim: exclusive((s: any, a: any) => {
+          const n = s.feed.dropWhile((x: number) => x % (o.moved ? 7 : 11) !== 0);
+          return mark(s, a.id), s.trimmed.add(n), { n };
+        }),
+        exact: exclusive({ sees: "acknowledged" }, (s: any, a: any) => {
+          const seen = { runs: s.hits.value(), records: s.feed.value().length + s.trimmed.value() };
+          return mark(s, a.id), seen;
+        }),
         mint: exclusive((s: any, a: any) => (mark(s, a.id), s.units.put(a.n), s.cents.put(3 * a.n), { result: a.n })),
         buy: merge((s: any, a: any) => {
           const got = s.units.take(a.qty);
@@ -103,25 +127,32 @@ const typed = <M extends boolean, N extends boolean>(o: { version: number; moved
 };
 const TYPED = [typed({ version: 1, moved: false, notes: false }), typed({ version: 1, moved: false, notes: true }), typed({ version: 2, moved: true, notes: true })];
 const FAMILIES = [
-  { versions: [V1, V2, V3], pool: "units", look: (state: any, v: number) => ({ n: state.n, runs: (v === 2 ? state.log : state.runs) as Runs, sold: (v === 2 ? state.sold : state.tickets) as Runs }) },
+  { versions: [V1, V2, V3], pool: "units", ops: ["note", "buy", "buy", "count", "mint", "size"], look: (state: any, v: number) => ({ n: state.n, runs: (v === 2 ? state.log : state.runs) as Runs, sold: (v === 2 ? state.sold : state.tickets) as Runs }) },
   {
     versions: TYPED.map((t) => t.core),
     pool: "units",
+    ops: ["note", "buy", "buy", "count", "mint", "size", "trim", "exact"],
     look(state: any, v: number) {
       const s: any = settled(TYPED[v]!, state);
       const runs = (f: any): Runs => Object.fromEntries([...f.entries()].map(([k, x]: any) => [k, Object.fromEntries([...x.value()].map((m) => [m, true]))]));
       const out = { n: s.n.value(), runs: runs(v === 2 ? s.log : s.runs), sold: runs(v === 2 ? s.sold : s.tickets) };
-      expect(s.hits.value()).toBe(Object.keys(out.runs).length);
-      expect(s.cents.value()).toBe(3 * s.units.value());
+      expect(s.hits.value(), "runs counted").toBe(Object.keys(out.runs).length);
+      expect(s.feed.value().length + s.trimmed.value(), "records kept and dropped").toBe(s.hits.value());
+      expect(new Set(s.feed.value()).size, "records kept twice").toBe(s.feed.value().length);
+      expect(s.cents.value(), "cents left").toBe(3 * s.units.value());
       return out;
     },
   },
 ];
 
+const NOTHING = { acked: 0, lives: 0, soldOut: 0, unknown: 0, replayed: 0, full: 0, silent: 0, compacted: 0, idle: 0 };
 interface Acked { id: string; op: string; value: any; keyed: boolean }
 
 async function stress(seed: number) {
-  const { versions: VERSIONS, look, pool } = FAMILIES[(seed >> 1) & 1]!;
+  run = 0; // so that a seed does the same alone and after others
+  const { versions: VERSIONS, look, pool, ops } = FAMILIES[(seed >> 1) & 1]!;
+  /** Room for few keys, so that the table is full most of the time. Then a caller may repeat a key for a short time only. */
+  const tight = seed % 5 < 2;
   let calm = false;
   const rate = (p: number) => !calm && w.rand() < p;
   const w: SimWorld = new SimWorld(VERSIONS[0]!, {
@@ -134,12 +165,13 @@ async function stress(seed: number) {
       spawnOpsPerSec: 5,
       sleepAfterMs: 500,
       escrow: { minChunk: 1 + (seed % 5), leaseMs: seed % 2 ? 0 : 3000 },
+      ...(tight && { opTimeoutMs: 6000, keys: { max: 60 } }),
     },
     clockErrorMs: (n) => ((n.length * 7919 + seed) % 5) * 1000,
     fault: () => (rate(0.02) ? (w.rand() < 0.5 ? "request" : "reply") : null),
   });
   const inner = w.net.call.bind(w.net) as any;
-  const internal = new Set(["gossip", "borrow", "release", "seek", "report", "retire", "init", "prepare", "activate", "setTopology", "create"]);
+  const internal = new Set(["stop", "gossip", "borrow", "release", "seek", "report", "retire", "init", "prepare", "activate", "setTopology", "create"]);
   (w.net as any).call = (from: string, to: string, method: string, args: any) => {
     // Late: the caller has given up, but the message is still on its way.
     if (rate(0.01)) {
@@ -151,37 +183,72 @@ async function stress(seed: number) {
       const msg = structuredClone(args);
       void w.clock.sleep(w.rand() * 3000).then(() => inner(from, to, method, msg)).catch(() => {});
     }
-    return inner(from, to, method, args);
+    const answer = inner(from, to, method, args);
+    // A slow answer: what it says may be out of date when it arrives.
+    return internal.has(method) && rate(method === "report" ? 0.2 : 0.02) ? answer.then((r: unknown) => w.clock.sleep(w.rand() * 2500).then(() => r)) : answer;
   };
 
   const label = `seed ${seed}`;
   const acked = new Map<number, Acked[]>(); // by epoch
   const notRun: string[] = [];
   let deployed = 0;
+  let ids = 0;
   let stop = false;
   let over = false;
-  const stats = { acked: 0, lives: 0, afterDestroy: 0, soldOut: 0, unknown: 0, replayed: 0 };
+  /** Destroyed epochs: when `destroy` returned, and the nodes that it could not reach. */
+  const sealed = new Map<number, { at: number; silent: string[]; known: string[] }>();
+  const broken: string[] = []; // looked at later, because `until` repeats what throws
+  /** Silent nodes may go on; so may a copy that a silent leader started unseen. */
+  const mayAnswer = (node: string, sent: number) => {
+    const s = sealed.get(names.parse(node).epoch);
+    if (!s || sent <= s.at || s.silent.includes(node) || (!s.known.includes(node) && s.silent.some((n) => n.includes("/leader/")))) return;
+    broken.push(`${node} answered after destroy (silent: ${s.silent})`);
+  };
+  const destroy = async () => {
+    const old = w.router({ def: VERSIONS[deployed]! }); // it keeps the route it has now
+    await old.topology(true);
+    const t = await router().topology(true);
+    const epoch = t?.epoch;
+    // Sometimes nodes are down just now, and for longer than `destroy` waits.
+    if (w.rand() < 0.4) for (const n of [...w.nodes.keys()]) if (!n.includes("/dir/") && names.parse(n).epoch === epoch && w.rand() < 0.4) w.crash(n, w.rand() * 40_000);
+    const { destroyed, silent } = await router().destroy();
+    if (destroyed && epoch !== undefined) sealed.set(epoch, { at: w.clock.now(), silent, known: t!.copies.map((c) => c.name) });
+    if (silent.length) stats.silent++;
+    for (const region of REGIONS) {
+      const sent = w.clock.now();
+      const o = await old.call(region, "note", { id: `late${ids++}` }, { timeoutMs: 1000 });
+      if (o.ok) mayAnswer(o.served, sent);
+    }
+  };
+  const stats = { ...NOTHING };
   const routers: ElasticClient[] = VERSIONS.map((def) => w.router({ def }));
   const router = () => (w.rand() < 0.05 ? w.router({ def: VERSIONS[deployed]! }) : routers[Math.floor(w.rand() * (deployed + 1))]!);
-  let ids = 0;
-
   const user = async () => {
     while (!stop) {
       const id = `i${ids++}`;
-      const op = ["note", "buy", "buy", "count", "mint", "size"][Math.floor(w.rand() ** 1.3 * 6)]!;
+      const op = ops[Math.floor(w.rand() ** 1.3 * ops.length)]!;
+      const began = w.clock.now();
       const args = { id, qty: 1 + Math.floor(w.rand() ** 4 * 6), n: 2, bad: w.rand() < 0.03 };
       const key = w.rand() < 0.5 ? `k${id}` : undefined;
       let first = w.rand() < 0.6;
       let answer: string | undefined;
       let ran = false;
       for (let tries = key ? 6 : 1, again = w.rand() < 0.3; tries > 0; tries--) {
+        const sent = w.clock.now();
+        const before = op === "exact" ? new Map([...acked].map(([e, a]) => [e, a.filter((x) => !x.value?.soldOut).length])) : undefined;
         const o: Outcome = await router().call(REGIONS[Math.floor(w.rand() * w.rand() * 5)]!, op, args, { key, first, timeoutMs: w.rand() < 0.1 ? 100 : 3000 });
         first = false;
         if (o.ok) {
           if (op === "size") break;
           ran = true;
           const epoch = names.parse(o.served).epoch;
+          mayAnswer(o.served, sent);
           const now = JSON.stringify([epoch, o.value]);
+          if (before && !o.replayed) {
+            const { runs, records } = o.value as { runs: number; records: number };
+            expect(records, `${label}: records and runs that ${id} saw`).toBe(runs);
+            expect(runs, `${label}: ${id} missed a run acknowledged before`).toBeGreaterThanOrEqual(before.get(epoch) ?? 0);
+          }
           // A key means something within one life of the object only.
           if (answer && JSON.parse(answer)[0] === epoch) expect(now, `${label}: the answer to ${id} changed`).toBe(answer);
           if (!answer) {
@@ -196,8 +263,10 @@ async function stress(seed: number) {
           again = false;
         } else {
           if (o.ran === "unknown") (ran = true), stats.unknown++;
+          if (o.code === "overloaded" && o.detail?.includes("idempotency key")) stats.full++;
           if (!key || !o.retryable) break;
         }
+        if (tight && w.clock.now() - began > 3000) break;
         await w.clock.sleep(w.rand() * 300);
       }
       if (!ran && op !== "size") notRun.push(id);
@@ -213,6 +282,16 @@ async function stress(seed: number) {
       const name = all[Math.floor(w.rand() * all.length)]!;
       w.crash(name, w.rand() < 0.5 ? 0 : w.rand() * 400);
       if (w.rand() < 0.3) void routers[deployed]!.moveLeader(REGIONS[Math.floor(w.rand() * 5)]!).catch(() => {});
+    }
+  };
+  /** The leader may compact at any moment, with the lock that its own control loop takes. */
+  const compactions = async () => {
+    while (!over) {
+      await w.clock.sleep(w.rand() * 500);
+      for (const n of w.nodes.values()) {
+        const l = n as any;
+        if (n instanceof Leader && l.booted && l.active && !calm) stats.compacted += await Promise.race([l.locked(async () => (l.active && !l.movedTo && !l.retired && !l.gate ? l.compact(1) : 0)), w.clock.sleep(300).then(() => 0)]);
+      }
     }
   };
   /** At most one live leader per epoch, whenever we look. */
@@ -256,7 +335,7 @@ async function stress(seed: number) {
   };
 
   await w.run(async () => {
-    const background = [crashes(), watch()];
+    const background = [crashes(), watch(), compactions()];
     for (let life = 0; life < 5; life++) {
       stats.lives++;
       stop = false;
@@ -274,7 +353,7 @@ async function stress(seed: number) {
       await w.clock.sleep(2000);
       if (w.rand() < 0.4) {
         // Destroyed under load, and made again at once by somebody else.
-        const d = until(() => router().destroy());
+        const d = until(destroy);
         await w.clock.sleep(w.rand() * 300);
         await Promise.all([d, until(() => router().create({ tickets }))]);
         await w.clock.sleep(1500);
@@ -292,13 +371,28 @@ async function stress(seed: number) {
       calm = true;
       await deploy(true);
       await w.clock.sleep(9000);
+      if (w.rand() < 0.3) {
+        // Nobody calls: no node may run a timer or write.
+        await w.clock.sleep(45_000); // longer than any node is down
+        const before = [w.ticks, w.storage.rows];
+        await w.clock.sleep(10_000);
+        expect([w.ticks, w.storage.rows], `${label}: an idle object works`).toEqual(before);
+        stats.idle++;
+      }
 
       const c = routers[deployed]!;
       await until(() => c.create({ tickets })); // a late `destroy` may have hit
       let audit = (await until(() => c.audit())) as any;
       expect(audit.problems, `${label}, life ${life}`).toEqual([]);
       expect(audit.missing, `${label}, life ${life}`).toEqual([]);
-      const { n, runs, sold } = look(audit.state, deployed);
+      if (deployed === 2 && audit.pools.scrap) expect([audit.pools.scrap.pool, Object.values(audit.pools.scrap.shares).filter(Boolean)], `${label}: units of a removed quantity`).toEqual([0, []]);
+      let seen;
+      try {
+        seen = look(audit.state, deployed);
+      } catch (e) {
+        throw new Error(`${label}, life ${life}: ${(e as Error).message}`);
+      }
+      const { n, runs, sold } = seen;
       const epoch = (await c.topology(true))!.epoch;
       const mine = acked.get(epoch) ?? [];
       for (const [id, r] of Object.entries(runs)) expect(Object.keys(r).length, `${label}: ${id} ran ${Object.keys(r)}`).toBe(1);
@@ -329,9 +423,11 @@ async function stress(seed: number) {
         const x = node as any;
         if (names.parse(name).role !== "copy" || names.parse(name).epoch !== epoch || !x.ready || x.retired) continue;
         expect(Object.keys(x.state[deployed === 2 ? "log" : "runs"]).length, `${label}: ${name} converged`).toBe(Object.keys(runs).length);
+        if (x.state.hits) expect((settled(TYPED[deployed]!, x.state) as any).hits.value(), `${label}: ${name} counts the same`).toBe(Object.keys(runs).length);
       }
-      if (life < 4) await until(() => c.destroy());
+      if (life < 4) await until(destroy);
     }
+    expect(broken, label).toEqual([]);
     over = true;
     await Promise.all(background);
   }, 1e9);
@@ -341,7 +437,7 @@ async function stress(seed: number) {
 describe("stress", () => {
   it("every feature at once keeps every promise", async () => {
     const from = Number(process.env.FROM ?? 1);
-    const total = { acked: 0, lives: 0, afterDestroy: 0, soldOut: 0, unknown: 0, replayed: 0 };
+    const total = { ...NOTHING };
     const failed: string[] = [];
     for (let seed = from; seed < from + Number(process.env.SEEDS ?? 6); seed++) {
       try {
@@ -356,6 +452,6 @@ describe("stress", () => {
     expect(failed).toEqual([]);
     // The run must have met what it is about.
     expect(total.acked).toBeGreaterThan(1000);
-    for (const k of ["soldOut", "unknown", "replayed"] as const) expect(total[k], k).toBeGreaterThan(0);
+    for (const k of ["soldOut", "unknown", "replayed", "full", "compacted", "idle"] as const) expect(total[k], k).toBeGreaterThan(0);
   });
 });

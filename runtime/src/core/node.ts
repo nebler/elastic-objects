@@ -63,7 +63,7 @@ export interface Config {
    * Idempotency keys are remembered for `ttlMs`, or until an object has more
    * than `max` of them, but never for less than twice `opTimeoutMs`. If all of
    * `max` are younger than that, new calls with a key are refused as
-   * "overloaded", `ran: "no"`. So one object takes at most
+   * "overloaded". So one object takes at most
    * `max / (2 * opTimeoutMs)` new keys a second: 1,000 with the defaults.
    */
   keys: { ttlMs: number; max: number };

@@ -56,7 +56,7 @@ Paths are relative to the repository root. If you are going to change code, read
 ## Evidence and review
 
 - [REVIEW.md](REVIEW.md): bugs found by fault injection, fixed and open
-- [reviews/round1.md](reviews/round1.md), [reviews/round2.md](reviews/round2.md): two reviews of the runtime, the second of the typed API
+- [reviews/round1.md](reviews/round1.md), [reviews/round2.md](reviews/round2.md), [reviews/round3.md](reviews/round3.md): three reviews of the runtime. The last says what can be claimed today
 - [runtime/V2-NOTES.md](runtime/V2-NOTES.md): how the API differs from the reviewers' sketch
 - [experiments/simulation/RESULTS.md](experiments/simulation/RESULTS.md): five-region simulation
 - [experiments/elastic-prototype/RESULTS.md](experiments/elastic-prototype/RESULTS.md): Rust prototype

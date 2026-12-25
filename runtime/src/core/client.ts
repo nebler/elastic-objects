@@ -293,12 +293,13 @@ export class ElasticClient {
 
   /**
    * Remove the object and its data. Calls fail with `not_found` until it is
-   * created again. It removes the object that exists now: if somebody makes a
-   * new one before this message arrives, that one stays.
+   * created again. It first looks up which object exists, and removes that one: if
+   * somebody makes a new one after the lookup, that one stays.
    *
    * When it returns, no node acknowledges calls any more. `silent` lists the
    * nodes that did not confirm this: they were unreachable, and until they are
    * back a router with an old route may get answers from them, which are lost.
+   * If the leader is in the list, a copy that it had just started may be missing.
    */
   async destroy(): Promise<{ destroyed: boolean; silent: string[] }> {
     const t = await this.admin<Topology | null>(this.dir, "topology", null);

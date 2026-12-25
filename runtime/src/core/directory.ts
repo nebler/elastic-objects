@@ -103,12 +103,17 @@ export class Directory extends DurableNode {
    * First nobody new finds the object, then its leader and copies stop, and
    * then we answer. So no call is acknowledged after that, except by the nodes
    * in `silent`: they could not be reached, and may go on until they can.
+   *
+   * It is the leader that stops the copies. If it does not answer, we ask the
+   * copies we know of ourselves; one that it started just now is not among them.
    */
   private async destroy(epoch?: number) {
     if (!this.topo || this.topo.destroyed) return { destroyed: false, silent: [...this.retiring] };
     if (epoch !== undefined && epoch !== this.topo.epoch) return { destroyed: false, silent: [] };
     const owed = new Set([...(this.topo.leader.name ? [this.topo.leader.name] : []), ...(this.starting ? [this.starting.leader] : [])]);
     this.retiring.push(...owed);
+    const running = new Set(this.topo.copies.map((c) => c.name));
+    const stop = (name: string) => this.send(name, "stop").then(() => running.delete(name), () => {});
     this.starting = null;
     this.topo = { epoch: this.topo.epoch + 1, version: 0, leader: { name: "", region: this.region }, copies: [], destroyed: true };
     this.journal.tombstone();
@@ -116,8 +121,9 @@ export class Directory extends DurableNode {
     let silent: string[] = [];
     for (let n = 0; n < STOP_ROUNDS; n++) {
       if (n > 0) await this.backoff(n);
-      await this.deliver();
-      silent = [...owed].flatMap((l) => (this.retiring.includes(l) ? [l] : (this.silent.get(l) ?? [])));
+      const leaderless = n > 0 && [...owed].some((l) => this.retiring.includes(l));
+      await Promise.all([this.deliver(), ...(leaderless ? [...running].map(stop) : [])]);
+      silent = [...new Set([...owed].flatMap((l) => (this.retiring.includes(l) ? [l, ...running] : (this.silent.get(l) ?? []))))];
       if (!silent.length) break;
       for (const l of owed) if (n < STOP_ROUNDS - 1 && !this.retiring.includes(l) && this.silent.has(l)) this.retiring.push(l);
     }

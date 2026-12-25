@@ -170,7 +170,9 @@ interface QuantityOps {
   /**
    * Take `n` units, or null if the object does not have `n` free. The runtime
    * looks at other copies first (and then runs the method again), so null is
-   * the whole object's answer. `n` is a whole number from 1 to 1,000,000;
+   * the whole object's answer, except that a copy repeats a null for up to
+   * `escrow.exhaustedBackoffMs` (100 ms), also if units were added meanwhile.
+   * `n` is a whole number from 1 to 1,000,000;
    * anything else fails the call and nothing has happened.
    */
   take(n: number): Taken | null;

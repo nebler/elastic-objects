@@ -177,6 +177,8 @@ export class Leader extends Replica {
   private stopping = new Set<string>();
   /** Set when sealed by a handoff: every message is forwarded here. */
   private movedTo: string | null = null;
+  /** A later successor than `movedTo`, learned from an answer. Only a short cut: after a restart it is learned again. */
+  private newest: string | null = null;
   /**
    * Set before the first `activate` is sent and cleared when the handoff is
    * settled. While it is set, that DO may already be the leader, so this one
@@ -370,12 +372,19 @@ export class Leader extends Replica {
     }
   }
 
-  /** Sealed: the successor answers. Its reply names it, and routers learn the rest from it. */
+  /**
+   * Sealed: the successor answers. Its reply names it, and routers learn the rest from it.
+   * We learn from it too. Otherwise a copy that slept through many moves would go through
+   * every leader there ever was, which can take longer than its deadline, each time.
+   */
   private async passOn(method: string, args: unknown, meta: Meta): Promise<unknown> {
     const { config } = this.deps;
     const slow = method === "op" || method === "sequence" || method === "audit" || method === "moveTo";
     try {
-      return await this.send(this.movedTo!, method, args, { ms: slow ? config.opTimeoutMs : config.rpcTimeoutMs, sig: meta.s });
+      const r = await this.send(this.newest ?? this.movedTo!, method, args, { ms: slow ? config.opTimeoutMs : config.rpcTimeoutMs, sig: meta.s });
+      const named = r?.leader ?? r?.topo?.leader?.name;
+      if (typeof named === "string" && names.parse(named).gen > names.parse(this.newest ?? this.movedTo!).gen) this.newest = named;
+      return r;
     } catch (e) {
       if (method === "op") return failureOf(e);
       throw e;
@@ -523,9 +532,10 @@ export class Leader extends Replica {
     const under = this.answering.get(key);
     if (under) return under.then((out) => this.answered(req) ? this.replay(this.answered(req)!, req) : out);
     // Unless the caller says that this is the first attempt, a copy may have run it and not said so yet.
-    if (this.keys.full(this.deps.clock.now())) return this.noRoom(req.first || this.deps.def.classOf(req.op) === "exclusive" ? "no" : "unknown");
+    const suspects = req.first ? [] : this.deps.def.classOf(req.op) === "exclusive" ? this.unaligned() : this.everyCopy();
+    if (this.keys.full(this.deps.clock.now())) return this.noRoom(suspects.length ? "unknown" : "no");
     const p = (async () => {
-      const missing = req.first ? [] : await this.seekKey(key, req.op, this.deps.def.classOf(req.op) === "exclusive" ? this.unaligned() : this.everyCopy());
+      const missing = await this.seekKey(key, req.op, suspects);
       const found = this.answered(req);
       if (found) return this.replay(found, req);
       if (missing.length) return failure("unreachable", "unknown", `cannot tell whether this key already ran: no answer from ${missing.join(", ")}`, true);
@@ -633,9 +643,17 @@ export class Leader extends Replica {
   /** Issue `n` new serials. Only the leader does this, so no two units ever share one. */
   private mint(pool: string, n: number) {
     const p = this.poolOf(pool);
-    p.tokens.add([p.minted, p.minted + n]);
+    const lo = p.minted;
     p.minted += n;
+    this.pooled(pool, [[lo, lo + n]]);
     this.journal.mark("bank");
+  }
+
+  /** Put units into the pool. Those of a removed quantity (an old copy may still have some) are written off instead, as in `loadPools`. */
+  private pooled(pool: string, ranges: Range[]) {
+    const p = this.poolOf(pool);
+    if (this.deps.def.removed?.includes(pool)) p.spent += size(ranges);
+    else p.tokens.addAll(ranges);
   }
 
   private poolOf(name: string): Pool {
@@ -682,6 +700,11 @@ export class Leader extends Replica {
     return [...this.copies.keys(), ...[...this.unlisted].filter((n) => !this.starting.has(n))];
   }
 
+  /** False: this copy is finished. Nothing that still arrives from it may change anything. */
+  private knows(copy: string): boolean {
+    return this.copies.has(copy) || this.unlisted.has(copy);
+  }
+
   protected applyDelta(delta: unknown, from: string, keys?: KeyEntry[]): void {
     if (delta !== undefined) this.joinState(delta);
     const entry: LogEntry = { ver: ++this.ver, from, delta, ...(keys?.length && { k: keys }) };
@@ -710,8 +733,7 @@ export class Leader extends Replica {
       applied.push(r.seq);
       const { held } = this.book(from);
       for (const [pool, ranges] of Object.entries(r.ranges)) {
-        if (this.deps.def.removed?.includes(pool)) this.poolOf(pool).spent += size(ranges);
-        else this.pool(pool).addAll(ranges);
+        this.pooled(pool, ranges);
         held[pool] = (held[pool] ?? 0) - size(ranges);
       }
       n += bundleSize(r.ranges);
@@ -763,7 +785,7 @@ export class Leader extends Replica {
     this.books.delete(from);
     this.contacts.delete(from);
     const g = this.grants.get(from);
-    if (g && g.seq > borrowSeq) for (const [pool, ranges] of Object.entries(g.ranges)) this.pool(pool).addAll(ranges);
+    if (g && g.seq > borrowSeq) for (const [pool, ranges] of Object.entries(g.ranges)) this.pooled(pool, ranges);
     this.grants.delete(from);
     this.returnsApplied.delete(from);
     this.returnFloor.delete(from);
@@ -806,10 +828,10 @@ export class Leader extends Replica {
       const rec = this.copies.get(m.from);
       // A copy that is finished has told us everything: this is a late or repeated
       // message, and its slots may have been compacted. Joining it would count them twice.
-      const known = rec !== undefined || this.unlisted.has(m.from);
+      const known = this.knows(m.from);
       // Acknowledging a delta we would garble loses writes a client was told are safe.
       const refused = known ? this.takeDelta(m.delta, m.keys ?? [], m.from, meta.s) : null;
-      if (rec || this.unlisted.has(m.from)) {
+      if (known) {
         const c = this.contacts.get(m.from) ?? { seen: 0, through: -Infinity, silentUntil: 0 };
         this.contacts.set(m.from, c);
         c.seen = this.deps.clock.now();
@@ -909,7 +931,7 @@ export class Leader extends Replica {
   /** The answer to a borrow that must not be granted (again), or null. */
   private repeatedBorrow(from: string, seq: number): Loan | null {
     const answer = (ranges: Bundle): Loan => ({ ranges, exhausted: [], short: [], missing: {}, leader: this.name });
-    if (!this.copies.has(from) && !this.unlisted.has(from)) return answer({}); // finished: a late message
+    if (!this.knows(from)) return answer({}); // finished: a late message
     const last = this.grants.get(from);
     if (!last || seq > last.seq) return null;
     return answer(seq === last.seq ? last.ranges : {});
@@ -1475,9 +1497,13 @@ export class Leader extends Replica {
     await Promise.all(
       this.everyCopy().map(async (name) => {
         const r = await this.ask<CopyReport>(name, "report");
+        // Finished since we asked: its final message brought everything, and its slots may have
+        // been compacted. Joining the report now would count them twice.
+        if (!this.knows(name)) return;
         if (!r || this.takeDelta(r.delta, r.keys, name, r.sig)) return void missing.push(name);
         // What the state now shows as put must be there to take.
-        if (this.copies.has(name) || this.unlisted.has(name)) this.noteSpent(name, r.spent), this.notePut(name, r.put);
+        this.noteSpent(name, r.spent);
+        this.notePut(name, r.put);
       }),
     );
     return missing;

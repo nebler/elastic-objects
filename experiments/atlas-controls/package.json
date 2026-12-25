@@ -1,0 +1,16 @@
+{
+  "name": "@elastic-objects/atlas-controls",
+  "private": true,
+  "type": "module",
+  "description": "Do the atlas's wins survive one object that follows its callers, and plain read copies? Imports ../atlas and ../../runtime/src.",
+  "scripts": {
+    "all": "sh src/all.sh",
+    "bench": "tsx src/bench.ts",
+    "table": "tsx src/verdicts.ts",
+    "sensitivity": "tsx src/sensitivity.ts",
+    "tune": "tsx src/tune.ts",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": { "@types/node": "24.19.5", "tsx": "^4.20.0", "typescript": "6.0.3" }
+}

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "es2022", "module": "es2022", "moduleResolution": "bundler", "lib": ["es2023"], "types": ["node"],
+    "strict": true, "skipLibCheck": true, "noEmit": true, "resolveJsonModule": true,
+    "paths": { "@rt/*": ["../../runtime/src/*"] }
+  },
+  "include": ["src", "tests"]
+}

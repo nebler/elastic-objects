@@ -1,0 +1,18 @@
+auction 300/s as in the bench #1: ok 100.0% bid 5.7/210/304 avg 66; view 3.5/3.9/4.8 avg 3.6 $0.23 stale 0.0% holds moves 34.8s asia 191ms lag 208
+auction 300/s a pause 1 s longer #1: ok 100.0% bid 5.7/229/1013 avg 87; view 3.5/3.9/4.8 avg 3.6 $0.23 stale 0.0% holds moves 34.8s asia 1206ms lag 209
+auction 300/s a pause 5 s longer #1: ok 99.8% bid 5.8/1246/5558 avg 422; view 3.6/4.3/3479 avg 147 $0.24 stale 0.0% holds moves 34.8s asia 5178ms lag 209 {"bid overloaded":9,"view overloaded":26}
+auction 300/s new home takes 5 s to start #1: ok 100.0% bid 5.7/209/372 avg 77; view 3.5/3.9/4.8 avg 3.6 $0.23 stale 0.0% holds moves 39.7s asia 201ms lag 209
+auction 300/s state travels at 1 MB/s #1: ok 100.0% bid 5.7/210/355 avg 68; view 3.5/3.9/4.8 avg 3.6 $0.23 stale 0.0% holds moves 34.9s asia 202ms lag 210
+auction 300/s stream every 0.5 s #1: ok 100.0% bid 5.6/209/304 avg 66; view 3.5/3.9/4.8 avg 3.6 $0.22 stale 0.0% holds moves 34.8s asia 195ms lag 659
+game economy 300/s as in the bench #1: ok 100.0% item 3.5/3.8/4.4 avg 3.5; mint 5.8/217/311 avg 70; trade 6.0/220/301 avg 72 $0.66 served 100.0% holds moves 35.1s asia 195ms lag 210
+game economy 300/s a pause 1 s longer #1: ok 100.0% item 3.5/3.8/4.4 avg 3.5; mint 5.9/235/1121 avg 92; trade 6.1/243/922 avg 88 $0.65 served 100.0% holds moves 35.1s asia 1201ms lag 209
+game economy 300/s a pause 5 s longer #1: ok 98.4% item 3.5/3.9/3280 avg 115; mint 6.6/376/5440 avg 346; trade 6.7/288/5188 avg 318 $0.65 served 100.0% holds moves 35.1s asia 5174ms lag 209 {"item overloaded":69,"trade overloaded":58,"mint overloaded":129}
+game economy 300/s new home takes 5 s to start #1: ok 100.0% item 3.5/3.8/4.4 avg 3.5; mint 6.4/211/311 avg 78; trade 6.6/214/304 avg 79 $0.66 served 100.0% holds moves 40.0s asia 191ms lag 210
+game economy 300/s state travels at 1 MB/s #1: ok 100.0% item 3.5/3.8/4.4 avg 3.5; mint 5.9/214/306 avg 71; trade 6.0/219/309 avg 73 $0.66 served 100.0% holds moves 35.7s asia 184ms lag 209
+game economy 300/s stream every 0.5 s #1: ok 100.0% item 3.5/3.8/4.5 avg 3.5; mint 5.8/217/308 avg 70; trade 6.1/220/302 avg 72 $0.63 served 100.0% holds moves 35.1s asia 192ms lag 857
+promo code 300/s as in the bench #1: ok 100.0% claim 5.8/217/306 avg 70; left 3.5/3.8/4.4 avg 3.5 $0.59 served 100.0% holds moves 35.3s asia 191ms lag 211
+promo code 300/s a pause 1 s longer #1: ok 100.0% claim 5.8/236/1043 avg 88; left 3.5/3.8/4.4 avg 3.5 $0.59 served 100.0% holds moves 35.3s asia 1174ms lag 209
+promo code 300/s a pause 5 s longer #1: ok 98.0% claim 6.4/301/5264 avg 320; left 3.5/3.9/3280 avg 118 $0.59 served 100.0% holds moves 35.3s asia 5189ms lag 203 {"claim overloaded":266,"left overloaded":63}
+promo code 300/s new home takes 5 s to start #1: ok 100.0% claim 6.1/209/303 avg 77; left 3.5/3.8/4.4 avg 3.5 $0.59 served 100.0% holds moves 40.2s asia 181ms lag 203
+promo code 300/s state travels at 1 MB/s #1: ok 100.0% claim 5.8/216/303 avg 71; left 3.5/3.8/4.4 avg 3.5 $0.59 served 100.0% holds moves 36.0s asia 224ms lag 208
+promo code 300/s stream every 0.5 s #1: ok 100.0% claim 5.8/218/304 avg 70; left 3.5/3.8/4.3 avg 3.5 $0.57 served 100.0% holds moves 35.3s asia 191ms lag 636

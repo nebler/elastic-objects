@@ -18,5 +18,6 @@ export const survivors = {
   "lost-grant-waits": "gap: needs a borrow that fails three times and a copy that then stays without buyers. Test: round6, \"is fetched again even if nobody buys there\"",
   "late-repeat": "gap: needs a lost answer, a slow lookup and a forgotten key in one call. Test: round6, \"leave within opTimeoutMs\"",
   "outdated-read": "gap: needs a read that waits at the moment its copy hears of an upgraded leader. Test: round6, \"does not serve a read whose state is older than it says\"",
+  "two-gossips-at-once": "gap: needs a second gossip that starts while the last one of a finishing copy is under way, and a lost message. Today only the internal `flush` message starts one. Test: two-gossips, \"a write survives if the last gossip of its copy is lost\"",
   "init-answer-needed": "gap: needs a lost answer to the first `init` and a leader that moves faster than the directory asks. Test: round6, \"does not wait for the answer of a leader that has published itself\"",
 };

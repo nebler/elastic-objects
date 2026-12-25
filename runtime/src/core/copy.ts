@@ -826,10 +826,20 @@ export class Copy extends Replica {
 
   private async drainOnce(): Promise<void> {
     await Promise.allSettled([this.borrowing?.done, this.nextBorrow?.done]);
-    if (this.gossiping) await this.gossiping;
+    while (this.gossiping) await this.gossiping;
     if (this.drained) return;
     this.sealed = true;
-    if (!(await this.gossipOnce(true))) return;
+    // Whoever wants to gossip meanwhile shares this round. Two at once would each take `sending` for
+    // their own: if the first message is lost, its writes would be lost with it, but not its puts.
+    const round = this.gossipOnce(true);
+    const shared: Promise<void> = round.then(
+      () => {},
+      () => {},
+    ).finally(() => {
+      if (this.gossiping === shared) this.gossiping = null;
+    });
+    this.gossiping = shared;
+    if (!(await round)) return;
     if (this.drained || this.unacked() || this.pendingKeys.length > 0 || this.returning.length > 0 || [...this.desks.values()].some((d) => d.share.count > 0 || d.put > d.issued)) return;
     this.finish();
   }

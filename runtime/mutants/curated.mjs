@@ -60,6 +60,8 @@ export const curated = [
     "if (all || !waiting.length) out[pool] = share.split(share.count);", "if (!all && !waiting.length) out[pool] = share.split(share.count);\n        if (all) share.split(share.count);"),
   m("drain-ignores-borrow", 1, C, "a copy finishes while a borrow is under way",
     "await Promise.allSettled([this.borrowing?.done, this.nextBorrow?.done]);", ""),
+  m("two-gossips-at-once", 0, C, "the last gossip of a finishing copy runs beside another one",
+    "    this.gossiping = shared;\n", "", { past: "adaptive study" }),
   m("take-splits-wrong", 1, E, "`split` hands out a token that stays in the range",
     "r[1] -= k;", "r[1] -= Math.max(1, k - 1);"),
   m("peek-ignores-skip", 1, E, "two takes in one method get the same serials",

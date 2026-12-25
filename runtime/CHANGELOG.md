@@ -16,6 +16,10 @@ A new API. State is made of typed fields, and escrow is a kind of field instead 
 - `stats()` and `audit()` report each quantity (`pools`), and `stats().client` counts calls per method.
 - **Breaking, for hosts:** messages (protocol 3) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
 
+Fix from the adaptive study (`plan/adaptive.md`).
+
+- **A confirmed write could be lost when a copy stopped**, if a second gossip started while the copy's last one was under way and the first message was lost. Nothing in the runtime starts a second gossip there today except the internal `flush` message, so no caller could reach it. The two now share one round. The stress harness does not see this; a direct test and a mutant do.
+
 Fixes from the assurance round (`plan/assurance.md`). Except for the last three, the stress harness found them by itself.
 
 - **A keyed call could run twice** if the network delivered one message with `first: true` twice, and the copy had forwarded it the first time (it had just restarted) or was retiring the second time. A copy now promises not to run what it forwards, and answers what it has run. (First reported by the failover work, `plan/failover.md`.)

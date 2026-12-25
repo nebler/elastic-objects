@@ -1,0 +1,56 @@
+object,one,other,finding,calls
+TicketSale,buy,addTickets,state is out of real-time order: addTickets>buy,
+"TicketSale, quick start",buy,addTickets,state is out of real-time order: addTickets>buy,
+SwarmBoard,report,claim,state is out of real-time order: report>claim,
+SwarmBoard,report,claimNext,state is out of real-time order: report>claimNext,
+SwarmBoard,finding,finding,answer that no order gives,"finding({ agent: 'a0', area: 'core', key: 'f' }) -> { looksNew: true } | finding({ agent: 'a0', area: 'core', key: 'f' }) -> { looksNew: true }"
+SwarmBoard,reserve,complete,state is out of real-time order: complete>reserve,
+SwarmBoard,reserve,release,state is out of real-time order: release>reserve,
+SwarmBoard,claim,complete,state is out of real-time order: claim>complete,
+SwarmBoard,claim,release,state is out of real-time order: claim>release release>claim,
+SwarmBoard,claimNext,complete,state is out of real-time order: claimNext>complete,
+SwarmBoard,claimNext,release,state is out of real-time order: claimNext>release release>claimNext,
+Allowance,reserve,settle,state is out of real-time order: reserve>settle settle>reserve,
+Allowance,reserve,release,state is out of real-time order: reserve>release release>reserve,
+Allowance,reserve,topUp,state is out of real-time order: topUp>reserve,
+Allowance,reserve,tend,state is out of real-time order: tend>reserve,
+Allowance,forget,forget,answer that no order gives,forget({ through: 9 }) -> { forgotten: 2 } | forget({ through: 9 }) -> { forgotten: 2 }
+Central (baseline),reserve,settle,state is out of real-time order: settle>reserve,
+Reactions,react,close,state is out of real-time order: close>react,
+Auction,bid,bid,answer that no order gives,"bid({ bidder: 'b0', amount: 1 }) -> { accepted: true, why: null, amount: 1 } | bid({ bidder: 'b0', amount: 1 }) -> { accepted: true, why: null, amount: 1 }"
+Auction,bid,bid,state is out of real-time order: bid>bid,
+Bucket,take,refill,state is out of real-time order: take>refill refill>take,
+Pacing,spend,release,state is out of real-time order: release>spend,
+Economy,mint,trade,state is out of real-time order: mint>trade,
+Economy,trade,trade,answer that no order gives,"trade({ item: '0', from: 'p0', to: 'p1' }) -> { done: true, why: null } | trade({ item: '0', from: 'p0', to: 'p1' }) -> { done: true, why: null }"
+Economy,trade,trade,state is out of real-time order: trade>trade,
+Promo,claim,claim,answer that no order gives,"claim({ user: 'u1' }) -> { got: true, why: null } | claim({ user: 'u1' }) -> { got: false, why: 'none left' }"
+Wallet,debit,topUp,state is out of real-time order: topUp>debit,
+BucketPeek,take,refill,state is out of real-time order: take>refill refill>take,
+Stock,take,put,state is out of real-time order: put>take,
+"Allowance, benchmark",reserve,settle,state is out of real-time order: settle>reserve,
+"Allowance, benchmark",settle,settle,state is out of real-time order: settle>settle,
+"Sale, lab",buy,addTickets,state is out of real-time order: addTickets>buy,
+"Budget, lab",spend,refill,state is out of real-time order: refill>spend,
+"Budget, site",spend,refill,state is out of real-time order: spend>refill refill>spend,
+"OnePerUser, wrong",buy,buy,answer that no order gives,buy({ user: 'u1' }) -> 'sold' | buy({ user: 'u1' }) -> 'sold out'
+"OnePerUser, right",buy,buy,answer that no order gives,buy({ user: 'u1' }) -> 'sold' | buy({ user: 'u1' }) -> 'sold out'
+Playground,take,refund,state is out of real-time order: refund>take,
+Playground,toggle,remove,state is out of real-time order: toggle>remove,
+Poll,vote,closeNow,state is out of real-time order: vote>closeNow,
+Poll,vote,closeExact,state is out of real-time order: vote>closeExact,
+Checkout,buy,buy,state is out of real-time order: buy>buy,
+SpendBudget,spend,settle,state is out of real-time order: settle>spend,
+SpendBudget,spend,sweep,state is out of real-time order: sweep>spend,
+SpendBudget,spend,refill,state is out of real-time order: spend>refill refill>spend,
+SpendBudget,hold,settle,state is out of real-time order: hold>settle settle>hold,
+SpendBudget,hold,sweep,state is out of real-time order: sweep>hold,
+SpendBudget,hold,refill,state is out of real-time order: hold>refill refill>hold,
+SpendBudget,settle,sweep,state is out of real-time order: settle>sweep sweep>settle,
+SpendBudget,settle,refill,state is out of real-time order: settle>refill,
+SpendBudget,sweep,refill,state is out of real-time order: sweep>refill,
+TripDoc,addTodo,addTodo,answer that no order gives,"addTodo({ id: 'i', text: 'x', by: 'a' }) -> true | addTodo({ id: 'i', text: 'x', by: 'a' }) -> true"
+TripDoc,addTodo,tick,state is out of real-time order: addTodo>tick,
+TripDoc,addTodo,removeTodo,state is out of real-time order: addTodo>removeTodo removeTodo>addTodo,
+TripDoc,addTodo,lock,state is out of real-time order: lock>addTodo,
+TripDoc,rename,rename,answer that no order gives,"rename({ title: 'u', expect: 't' }) -> { ok: true, title: 'u' } | rename({ title: 'u', expect: 't' }) -> { ok: true, title: 'u' }"

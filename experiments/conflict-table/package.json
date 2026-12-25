@@ -1,0 +1,15 @@
+{
+  "name": "@elastic-objects/conflict-table",
+  "private": true,
+  "type": "module",
+  "description": "Can the class of a method be derived? A conflict table by testing, the same by a solver, and a comparison with the labels chosen by hand.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "table": "tsx src/table.ts",
+    "solve": "tsx src/solve.ts",
+    "check-encoding": "tsx src/check.ts",
+    "latency": "tsx src/latency.ts"
+  },
+  "devDependencies": { "@types/node": "24.19.5", "tsx": "4.21.0", "typescript": "6.0.3", "z3-solver": "4.15.4" }
+}

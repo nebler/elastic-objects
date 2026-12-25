@@ -1,0 +1,87 @@
+object,one copy,the other,solver,kinds,testing,kinds,agree,solver's example
+TicketSale,join,join,proved,,none found,,yes,
+TicketSale,join,buy,proved,,none found,,yes,
+TicketSale,join,addTickets,proved,,none found,,yes,
+TicketSale,buy,buy,proved,,none found,,yes,
+TicketSale,buy,addTickets,proved,,none found,,yes,
+TicketSale,addTickets,addTickets,conflict,split lost rule,conflict,lost rule split,yes,addTickets(n 0) | addTickets(n 1) with 0 in stock
+SwarmBoard,report,report,proved,,none found,,yes,
+SwarmBoard,report,finding,proved,,none found,,yes,
+SwarmBoard,report,reserve,proved,,none found,,yes,
+SwarmBoard,report,claim,proved,,none found,,yes,
+SwarmBoard,report,claimNext,proved,,none found,,yes,
+SwarmBoard,report,complete,proved,,none found,,yes,
+SwarmBoard,report,release,proved,,none found,,yes,
+SwarmBoard,finding,finding,proved,,none found,,yes,
+SwarmBoard,finding,reserve,proved,,none found,,yes,
+SwarmBoard,finding,claim,proved,,none found,,yes,
+SwarmBoard,finding,claimNext,proved,,none found,,yes,
+SwarmBoard,finding,complete,proved,,none found,,yes,
+SwarmBoard,finding,release,proved,,none found,,yes,
+SwarmBoard,reserve,reserve,proved,,none found,,yes,
+SwarmBoard,reserve,claim,proved,,none found,,yes,
+SwarmBoard,reserve,claimNext,proved,,none found,,yes,
+SwarmBoard,reserve,complete,proved,,none found,,yes,
+SwarmBoard,reserve,release,proved,,none found,,yes,
+SwarmBoard,claim,claim,conflict,split,conflict,split,yes,"claim(agent 2, task 0) | claim(agent 1, task 0) with 0 in budget"
+SwarmBoard,claim,claimNext,conflict,split lost,conflict,split,yes,"claim(agent 1, task 2) | claimNext(agent 1) with 0 in budget"
+SwarmBoard,claim,complete,conflict,split rule,conflict,rule split,yes,"claim(agent 1, task 0) | complete(agent 1, task 0, fence 0, refund 0) with 0 in budget"
+SwarmBoard,claim,release,conflict,split lost,conflict,lost split,yes,"claim(agent 1, task 1) | release(agent 1, task 1, fence 0, refund 0) with 0 in budget"
+SwarmBoard,claimNext,claimNext,conflict,split lost,conflict,lost split,yes,claimNext(agent 1) | claimNext(agent 1) with 0 in budget
+SwarmBoard,claimNext,complete,conflict,split lost rule,conflict,lost rule split,yes,"claimNext(agent 1) | complete(agent 1, task 2, fence 0, refund 0) with 0 in budget"
+SwarmBoard,claimNext,release,conflict,split lost,conflict,lost split,yes,"claimNext(agent 1) | release(agent 1, task 2, fence 1, refund 0) with 0 in budget"
+SwarmBoard,complete,complete,conflict,split lost rule,conflict,lost split,yes,"complete(agent 1, task 0, fence 0, refund 0) | complete(agent 1, task 0, fence 0, refund 0) with 0 in budget"
+SwarmBoard,complete,release,conflict,split lost rule,conflict,lost rule split,yes,"complete(agent 1, task 1, fence 1, refund 0) | release(agent 1, task 1, fence 1, refund 0) with 0 in budget"
+SwarmBoard,release,release,conflict,split lost,conflict,lost split,yes,"release(agent 1, task 1, fence 0, refund 0) | release(agent 1, task 1, fence 0, refund 0) with 0 in budget"
+Poll,vote,vote,proved,,none found,,yes,
+Poll,vote,closeNow,proved,,none found,,yes,
+Poll,vote,closeExact,proved,,none found,,yes,
+Poll,closeNow,closeNow,proved,,none found,,yes,
+Poll,closeNow,closeExact,proved,,none found,,yes,
+Poll,closeExact,closeExact,proved,,none found,,yes,
+"Allowance, benchmark",reserve,reserve,proved,,none found,,yes,
+"Allowance, benchmark",reserve,settle,proved,,none found,,yes,
+"Allowance, benchmark",settle,settle,proved,,none found,,yes,
+TicketSale,"join, join",join,proved,,,,,
+TicketSale,"join, join",buy,proved,,,,,
+TicketSale,"join, buy",join,proved,,,,,
+TicketSale,"join, buy",buy,proved,,,,,
+TicketSale,"buy, join",join,proved,,,,,
+TicketSale,"buy, join",buy,proved,,,,,
+TicketSale,"buy, buy",join,proved,,,,,
+TicketSale,"buy, buy",buy,proved,,,,,
+Poll,"vote, vote",vote,proved,,,,,
+Poll,"vote, vote",closeNow,proved,,,,,
+Poll,"vote, vote",closeExact,proved,,,,,
+Poll,"vote, closeNow",vote,proved,,,,,
+Poll,"vote, closeNow",closeNow,conflict,split,,,,vote(option 5) | closeNow() | closeNow()
+Poll,"vote, closeNow",closeExact,conflict,split,,,,vote(option 5) | closeNow() | closeExact()
+Poll,"vote, closeExact",vote,proved,,,,,
+Poll,"vote, closeExact",closeNow,conflict,split,,,,vote(option 5) | closeExact() | closeNow()
+Poll,"vote, closeExact",closeExact,conflict,split,,,,vote(option 5) | closeExact() | closeExact()
+Poll,"closeNow, vote",vote,proved,,,,,
+Poll,"closeNow, vote",closeNow,proved,,,,,
+Poll,"closeNow, vote",closeExact,proved,,,,,
+Poll,"closeNow, closeNow",vote,proved,,,,,
+Poll,"closeNow, closeNow",closeNow,proved,,,,,
+Poll,"closeNow, closeNow",closeExact,proved,,,,,
+Poll,"closeNow, closeExact",vote,proved,,,,,
+Poll,"closeNow, closeExact",closeNow,proved,,,,,
+Poll,"closeNow, closeExact",closeExact,proved,,,,,
+Poll,"closeExact, vote",vote,proved,,,,,
+Poll,"closeExact, vote",closeNow,proved,,,,,
+Poll,"closeExact, vote",closeExact,proved,,,,,
+Poll,"closeExact, closeNow",vote,proved,,,,,
+Poll,"closeExact, closeNow",closeNow,proved,,,,,
+Poll,"closeExact, closeNow",closeExact,proved,,,,,
+Poll,"closeExact, closeExact",vote,proved,,,,,
+Poll,"closeExact, closeExact",closeNow,proved,,,,,
+Poll,"closeExact, closeExact",closeExact,proved,,,,,
+"Allowance, benchmark","reserve, reserve",reserve,proved,,,,,
+"Allowance, benchmark","reserve, reserve",settle,proved,,,,,
+"Allowance, benchmark","reserve, settle",reserve,proved,,,,,
+"Allowance, benchmark","reserve, settle",settle,proved,,,,,
+"Allowance, benchmark","settle, reserve",reserve,proved,,,,,
+"Allowance, benchmark","settle, reserve",settle,conflict,lost,,,,"settle(held 3, cost 0) | reserve(units 2) | settle(held 0, cost 1) with 1 in budget"
+"Allowance, benchmark","settle, settle",reserve,proved,,,,,
+"Allowance, benchmark","settle, settle",settle,conflict,lost,,,,"settle(held 1, cost 0) | settle(held 0, cost 4) | settle(held 0, cost 2) with 5 in budget"

@@ -1,0 +1,25 @@
+what,called by,region,calls,p50 ms,p99 ms
+"Reactions.close, exclusive",operator once,us-east,144,5.5,5.9
+"Reactions.close, exclusive",operator once,eu,144,103.9,120.7
+"Reactions.close, exclusive",operator once,asia,144,189.9,222.6
+"the same as a merge, another field",-,us-east,144,3.5,5.2
+"the same as a merge, another field",-,eu,144,3.5,5.6
+"the same as a merge, another field",-,asia,144,3.5,5.7
+"TicketSale.addTickets, exclusive",operator,us-east,144,5.5,6.2
+"TicketSale.addTickets, exclusive",operator,eu,144,102.9,119.9
+"TicketSale.addTickets, exclusive",operator,asia,144,189.0,222.3
+"the same as a merge, another field",-,us-east,144,5.5,6.9
+"the same as a merge, another field",-,eu,144,5.5,7.7
+"the same as a merge, another field",-,asia,144,5.6,7.3
+"Bucket.refill, sees acknowledged",cron,us-east,144,195.5,223.1
+"Bucket.refill, sees acknowledged",cron,eu,144,290.3,329.7
+"Bucket.refill, sees acknowledged",cron,asia,144,379.6,422.7
+"the same without `sees` (BucketPeek)",-,us-east,144,5.5,6.2
+"the same without `sees` (BucketPeek)",-,eu,144,102.9,119.9
+"the same without `sees` (BucketPeek)",-,asia,144,189.0,222.3
+"Central.reserve, exclusive (a baseline)",user,us-east,144,5.5,7.4
+"Central.reserve, exclusive (a baseline)",user,eu,144,102.3,120.4
+"Central.reserve, exclusive (a baseline)",user,asia,144,190.0,221.0
+"the same as a merge, same field",-,us-east,144,5.5,7.1
+"the same as a merge, same field",-,eu,144,5.5,139.0
+"the same as a merge, same field",-,asia,144,5.6,293.8

@@ -1,0 +1,106 @@
+{
+ "kind": "Counted by enumeration on the runtime's own fields and joins. No clock.",
+ "objects": 35,
+ "methods": 121,
+ "byLabel": {
+  "read": 25,
+  "merge": 49,
+  "exclusive": 40,
+  "exclusive+sees": 7
+ },
+ "states": 2003,
+ "pairsOfCalls": 86192,
+ "longerHistories": 29631,
+ "notExhaustive": [
+  "SwarmBoard",
+  "Allowance",
+  "Playground",
+  "SpendBudget",
+  "TripDoc"
+ ],
+ "agrees": 102,
+ "stricter": [
+  "Allowance.page",
+  "Naive (baseline).check",
+  "Naive (baseline).checkEstimate",
+  "Central (baseline).reserve",
+  "Central (baseline).settle",
+  "Reactions.close",
+  "Bucket.refill",
+  "Budget, failover spike.refuse",
+  "Budget, site.refill",
+  "Poll.closeExact",
+  "SpendBudget.settle",
+  "SpendBudget.sweep",
+  "SpendBudget.refill",
+  "TripDoc.lock"
+ ],
+ "tooWeak": [
+  "Allowance.reserve",
+  "PromoWrong.claim",
+  "ReactionsWrong.react",
+  "Allowance, benchmark.settle",
+  "OnePerUser, wrong.buy"
+ ],
+ "withRule": 14,
+ "ruleFailsInOrder": [],
+ "conflictingPairs": 57,
+ "conflictsThatTheTypesAlreadyPrevent": 50,
+ "pairsWithAnAnswerThatNoOrderGives": 9,
+ "pairsWithoutConflictThatCanBeOutOfRealTimeOrder": 34,
+ "foundOnlyByTheRule": [],
+ "foundOnlyByLongerHistories": [
+  "Allowance, benchmark.settle",
+  "Poll.closeNow",
+  "Poll.closeExact"
+ ],
+ "handlesAlone": {
+  "sameAsDerived": 114,
+  "weaker": [
+   "Allowance.reserve",
+   "PromoWrong.claim",
+   "ReactionsWrong.react",
+   "Allowance, benchmark.settle",
+   "OnePerUser, wrong.buy"
+  ],
+  "stricter": [
+   "Reactions.close",
+   "TripDoc.lock"
+  ],
+  "differsFromHand": [
+   "Allowance.page",
+   "Naive (baseline).check",
+   "Naive (baseline).checkEstimate",
+   "Central (baseline).reserve",
+   "Central (baseline).settle",
+   "Budget, failover spike.refuse",
+   "SpendBudget.sweep"
+  ]
+ },
+ "variants": {
+  "TicketSale2": {
+   "join": "merge",
+   "buy": "merge",
+   "addTickets": "merge"
+  },
+  "Reactions2": {
+   "react": "merge",
+   "close": "merge"
+  },
+  "Budget2": {
+   "spend": "merge",
+   "refill": "merge"
+  },
+  "Naive2": {
+   "record": "merge"
+  },
+  "Stock2": {
+   "take": "merge",
+   "put": "merge"
+  },
+  "Central2": {
+   "reserve": "merge",
+   "settle": "merge"
+  }
+ }
+}

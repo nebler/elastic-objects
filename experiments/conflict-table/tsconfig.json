@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "es2023", "module": "es2022", "moduleResolution": "bundler", "lib": ["es2024"], "types": ["node"],
+    "strict": true, "skipLibCheck": true, "noEmit": true, "resolveJsonModule": true,
+    "paths": {
+      "@rt/*": ["../../runtime/src/*"],
+      "@elastic-objects/runtime": ["../../runtime/src/index.ts"]
+    }
+  },
+  "include": ["src", "tests"]
+}

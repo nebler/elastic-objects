@@ -1,0 +1,47 @@
+{
+ "kind": "simulated, virtual clock, no faults",
+ "firstTwice": [
+  {
+   "firstTrue": true,
+   "answers": [
+    12,
+    12
+   ],
+   "centsTaken": 24
+  },
+  {
+   "firstTrue": false,
+   "answers": [
+    12,
+    12
+   ],
+   "centsTaken": 12
+  }
+ ],
+ "siblingsBothAccepted": [
+  true,
+  true
+ ],
+ "forkBomb": [
+  {
+   "meantCents": 300,
+   "budgetCents": 3000,
+   "copies": 8,
+   "spentWithLimitInMemory": 2400,
+   "spentWithSplitPass": 288
+  },
+  {
+   "meantCents": 300,
+   "budgetCents": 3000,
+   "copies": 32,
+   "spentWithLimitInMemory": 3000,
+   "spentWithSplitPass": 0
+  }
+ ],
+ "comesBack": {
+  "childHeldCents": 200,
+  "cameBackCents": 188,
+  "countedAsSpentCents": 12,
+  "afterSeconds": 30.4
+ }
+}

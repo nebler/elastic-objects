@@ -1,0 +1,184 @@
+--- a/runtime/src/core/copy.ts
++++ b/runtime/src/core/copy.ts
+@@ -19,6 +19,7 @@
+  * After a restart it therefore syncs with the leader before it serves anything.
+  */
+ import { within } from "./clock.js";
++import { poolSpec } from "./define.js";
+ import type { Meta } from "./envelope.js";
+ import { failure, failureOf } from "./errors.js";
+ import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize } from "./escrow.js";
+@@ -655,11 +656,13 @@
+   }
+ 
+   private minChunk(pool: string): number {
+-    return this.deps.config.escrow.minChunk * (this.deps.def.pools[pool]?.typicalTake ?? 1);
++    return this.deps.config.escrow.minChunk * (poolSpec(this.deps.def, pool)?.typicalTake ?? 1);
+   }
+ 
+   private refillAll(): void {
+-    for (const pool of Object.keys(this.deps.def.pools)) void this.refill(pool);
++    // Of a family only what is in use here: borrowing for every key would spread each of them over all copies.
++    const near = [...this.desks].filter(([pool, d]) => !this.deps.def.pools[pool] && d.share.count > 0).map(([pool]) => pool);
++    for (const pool of [...Object.keys(this.deps.def.pools), ...near]) void this.refill(pool);
+   }
+ 
+   /**
+@@ -770,7 +773,7 @@
+     const out: Bundle = {};
+     for (const [pool, { share, waiting }] of this.desks) {
+       // We forward every order when outdated; a quantity that our code does not know, nobody here can sell.
+-      if (all || this.outdated() || !this.deps.def.pools[pool]) {
++      if (all || this.outdated() || !poolSpec(this.deps.def, pool)) {
+         if (all || !waiting.length) out[pool] = share.split(share.count);
+         continue;
+       }
+--- a/runtime/src/core/define.ts
++++ b/runtime/src/core/define.ts
+@@ -47,6 +47,9 @@
+   typicalTake?: number;
+ }
+ 
++/** The spec of a pool by its name, also if it is one of a family. */
++export const poolSpec = (def: ElasticDef, pool: string): PoolSpec | undefined => def.pools[pool] ?? def.families?.[pool.split("/", 1)[0]!];
++
+ export interface ElasticDef<S = any> {
+   readonly name: string;
+   /**
+@@ -70,6 +73,8 @@
+   compact?(state: S, finished: (writer: string) => boolean): { state: S; entries: number; removed: number };
+   /** The object's quantities. Each has its own tokens. */
+   readonly pools: Record<string, PoolSpec>;
++  /** Fields that hold a quantity per key. The pool of one key is called `field/<key as JSON>`. */
++  readonly families?: Record<string, PoolSpec>;
+   /** What the state says was ever put into and taken out of each quantity. `audit()` compares it with the books. */
+   units?(state: S): Record<string, { put: number; taken: number }>;
+   /** First delta of a fresh object; its first units go through `till`. */
+--- a/runtime/src/core/elastic.ts
++++ b/runtime/src/core/elastic.ts
+@@ -9,7 +9,7 @@
+ import { type ElasticDef, type OpClass, type ReadCtx as CoreReadCtx, type WriteCtx, checkVersion } from "./define.js";
+ import { ElasticError } from "./errors.js";
+ import type { Till } from "./escrow.js";
+-import { type Kind, type Run, type Shape, type View, type Where, putAndTaken } from "./fields.js";
++import { type Kind, type Run, type Shape, type View, type Where, unitsIn } from "./fields.js";
+ 
+ export interface Ctx {
+   /** The caller's idempotency key, if it sent one: the same on every retry. */
+@@ -161,7 +161,7 @@
+   for (const [f, was] of Object.entries(renamed)) {
+     if (!Object.hasOwn(fields, f)) throw new Error(`${name}: renamed.${f} is not a field`);
+     for (const old of was) if (Object.hasOwn(fields, old)) throw new Error(`${name}: ${f} was ${old}, but ${old} is still a field`);
+-    if (fields[f]!.kind === "quantity") throw new Error(`${name}: ${f} is a quantity and cannot be renamed, because copies hold units under its name`);
++    if (fields[f]!.kind.includes("quantity")) throw new Error(`${name}: ${f} is a quantity and cannot be renamed, because copies hold units under its name`);
+     if ((version ?? 1) < 2) throw new Error(`${name}: raise version when you rename a field`);
+   }
+   const defs = spec.methods(classes as Classes<S>) as unknown as Record<string, Def>;
+@@ -211,7 +211,8 @@
+       return out;
+     },
+     pools: Object.fromEntries(names.filter((f) => fields[f]!.kind === "quantity").map((f) => [f, { typicalTake: fields[f]!.typicalTake }])),
+-    units: (state: any) => Object.fromEntries(names.filter((f) => fields[f]!.kind === "quantity").map((f) => [f, putAndTaken(state[f] ?? {})])),
++    families: Object.fromEntries(names.filter((f) => fields[f]!.kind.startsWith("each(") && fields[f]!.kind.includes("quantity")).map((f) => [f, { typicalTake: fields[f]!.typicalTake }])),
++    units: (state: any) => Object.fromEntries(names.flatMap((f) => unitsIn(fields[f]!.kind, f, state[f] ?? {}))),
+     classOf: (op) => (Object.hasOwn(defs, op) ? defs[op]!.class : undefined),
+     fresh: new Set(Object.keys(defs).filter((m) => defs[m]!.sees)),
+     init: (params, till) => run("exclusive", empty(), "create", till, (s) => notAsync(spec.create(s, params), "create")).delta,
+--- a/runtime/src/core/fields.ts
++++ b/runtime/src/core/fields.ts
+@@ -98,6 +98,8 @@
+   readonly path: string;
+   /** Name of the top-level field. */
+   readonly field: string;
++  /** Name of the pool, for a quantity inside `each`. Otherwise it is `field`. */
++  readonly pool?: string;
+   readonly run: Run;
+   /** Stored value. Never written to. */
+   readonly base: any;
+@@ -194,12 +196,12 @@
+ });
+ 
+ /** A total that never goes below zero: stock, budget, seats, quota. `peek()` is what is left. */
+-export function quantity(opts: { /** Usual size of one take. Sizes the shares that copies hold. */ typicalTake?: number } = {}): Mergeable<number, QuantityOps, unknown, false> {
++export function quantity(opts: { /** Usual size of one take. Sizes the shares that copies hold. */ typicalTake?: number } = {}): Mergeable<number, QuantityOps> {
+   const { typicalTake } = opts;
+   if (typicalTake !== undefined && !(Number.isSafeInteger(typicalTake) && typicalTake > 0)) throw new Error("quantity: typicalTake must be a positive whole number");
+   return make({
+     kind: "quantity",
+-    nests: false,
++    nests: true,
+     typicalTake,
+     empty: () => ({}),
+     join: highest,
+@@ -215,7 +217,7 @@
+       return out;
+     },
+     open(s) {
+-      const pool = s.field;
++      const pool = s.pool ?? s.field;
+       const total = (k: string): number => s.own()?.[k] ?? s.base[k] ?? 0;
+       const add = (k: string, n: number) => {
+         const to = total(k) + n;
+@@ -254,6 +256,15 @@
+   return out;
+ }
+ 
++/** `putAndTaken` of every quantity in a field, by the name of its pool. */
++export function unitsIn(kind: string, pool: string, state: any): [string, { put: number; taken: number }][] {
++  if (kind === "quantity") return [[pool, putAndTaken(state)]];
++  if (!kind.startsWith("each(") || !kind.includes("quantity")) return [];
++  return Object.keys(state).flatMap((k) => unitsIn(kind.slice(5, -1), poolAt(pool, k), state[k]));
++}
++/** JSON, so that the keys "a/b", "c" and "a", "b/c" do not share a pool. */
++const poolAt = (pool: string, key: string) => `${pool}/${JSON.stringify(key)}`;
++
+ // ---- counter, max ----------------------------------------------------------------
+ 
+ /** A sum. Negative amounts are fine; it has no floor. Use whole numbers for money. */
+@@ -614,14 +625,15 @@
+   entries(): Iterable<readonly [string, H]>;
+ }
+ 
+-/** One mergeable field per key, created by its first write. Nests. Not for `quantity`, `register` or `table`. */
++/** One mergeable field per key, created by its first write. Nests. Not for `register` or `table`. A quantity under a key has units of its own, and its pool is never removed. */
+ export function each<H extends Record<Where, unknown>>(
+   field: Field<H, true>,
+ ): Field<{ read: PeekFamily<H["read"]>; merge: PeekFamily<H["merge"]>; exclusive: PeekFamily<H["exclusive"]>; exact: PeekFamily<H["exact"]> & ExactFamily<H["exact"]>; settled: ExactFamily<H["settled"]> }, true> {
+   const inner = field as unknown as Kind;
+-  if (!inner?.nests) throw new Error(`each(${inner?.kind}): only counter, max, set, log and each can be nested`);
++  if (!inner?.nests) throw new Error(`each(${inner?.kind}): only quantity, counter, max, set, log and each can be nested`);
+   return make({
+     kind: `each(${inner.kind})`,
++    typicalTake: inner.typicalTake,
+     nests: true,
+     empty: () => ({}),
+     join(into, from) {
+@@ -645,6 +657,7 @@
+           h = inner.open({
+             path: `${s.path}[${JSON.stringify(key)}]`,
+             field: s.field,
++            pool: poolAt(s.pool ?? s.field, key),
+             run: s.run,
+             base: lattice.get<any>(s.base, key) ?? inner.empty(),
+             own: () => {
+--- a/runtime/test/types.ts
++++ b/runtime/test/types.ts
+@@ -122,7 +122,6 @@
+   await s.create("x");
+ };
+ 
+-// @ts-expect-error one pool per key is not supported
+ each(quantity());
+ // @ts-expect-error a register per key is a table
+ each(register(0));
+--- a/runtime/test/v2.sim.test.ts
++++ b/runtime/test/v2.sim.test.ts
+@@ -155,7 +155,7 @@
+     expect(make({ methods: (is: any) => ({ go: is.exclusive({ sees: "everything" }, () => 1) }) })).toThrow(/not supported/);
+     expect(make({ renamed: { a: "b" } })).toThrow(/raise version/);
+     expect(make({ version: 2, state: { q: quantity() }, renamed: { q: "b" } })).toThrow(/quantity/);
+-    expect(() => each(quantity() as any)).toThrow(/can be nested/);
++    expect(() => each(register(0) as any)).toThrow(/can be nested/);
+     expect(() => quantity({ typicalTake: 0 })).toThrow();
+   });
+ });

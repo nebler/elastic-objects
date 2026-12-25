@@ -1,0 +1,22 @@
+{
+  "name": "@elastic-objects/agent-forks",
+  "private": true,
+  "type": "module",
+  "description": "Swarm agents that are forked, rolled back, restored twice and killed, on the runtime's simulator.",
+  "scripts": {
+    "test": "vitest run --maxWorkers=2",
+    "damage": "tsx src/run.ts damage",
+    "remedies": "tsx src/run.ts remedies",
+    "tight": "tsx src/run.ts tight",
+    "cost": "tsx src/run.ts cost",
+    "small": "tsx src/small.ts",
+    "show": "tsx src/show.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

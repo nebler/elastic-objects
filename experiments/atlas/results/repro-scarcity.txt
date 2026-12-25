@@ -1,0 +1,12 @@
+seed 1: 2500 takes/s, 100000 units/s: p50 6.3 ms, p99 36 ms, {"yes":37394,"none":0,"overloaded":0,"other":0}, forwarded to the leader 1
+seed 1: 2500 takes/s, 35000 units/s: p50 183.7 ms, p99 1579 ms, {"yes":25781,"none":11613,"overloaded":0,"other":0}, forwarded to the leader 7837
+seed 1: 1250 takes/s, 17500 units/s: p50 54.7 ms, p99 1110 ms, {"yes":13238,"none":5457,"overloaded":0,"other":0}, forwarded to the leader 5277
+seed 1: 800 takes/s, 11200 units/s: p50 68.5 ms, p99 1182 ms, {"yes":8510,"none":3435,"overloaded":0,"other":0}, forwarded to the leader 2907
+seed 2: 2500 takes/s, 100000 units/s: p50 6.4 ms, p99 27 ms, {"yes":37915,"none":0,"overloaded":0,"other":0}, forwarded to the leader 2
+seed 2: 2500 takes/s, 35000 units/s: p50 51.7 ms, p99 1041 ms, {"yes":26669,"none":11246,"overloaded":0,"other":0}, forwarded to the leader 5808
+seed 2: 1250 takes/s, 17500 units/s: p50 60.6 ms, p99 1026 ms, {"yes":13296,"none":5757,"overloaded":0,"other":0}, forwarded to the leader 4983
+seed 2: 800 takes/s, 11200 units/s: p50 102.1 ms, p99 1106 ms, {"yes":8610,"none":3516,"overloaded":0,"other":0}, forwarded to the leader 3313
+seed 1: 2500 takes/s, 5000 units/s: p50 6.3 ms, p99 10 ms, {"yes":37509,"none":0,"overloaded":0,"other":0}, forwarded to the leader 0
+seed 1: 2500 takes/s, 1750 units/s: p50 7.9 ms, p99 753 ms, {"yes":26231,"none":11278,"overloaded":0,"other":0}, forwarded to the leader 2641
+seed 1: 1250 takes/s, 875 units/s: p50 8.6 ms, p99 787 ms, {"yes":13125,"none":5525,"overloaded":0,"other":0}, forwarded to the leader 1050
+seed 1: 800 takes/s, 560 units/s: p50 7.2 ms, p99 694 ms, {"yes":8385,"none":3604,"overloaded":0,"other":0}, forwarded to the leader 501

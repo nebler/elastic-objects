@@ -1,0 +1,36 @@
+rate limit | shipped | 6.3 / 688 ms | served 97.7% | $0.98 | rule holds
+rate limit | 5 s share | 27.0 / 766 ms | served 92.1% | $0.91 | rule holds
+rate limit | 2 s share | 28.8 / 802 ms | served 94.2% | $0.89 | rule holds
+rate limit | 1 s, leader stays | 7.2 / 772 ms | served 96.0% | $0.87 | rule holds
+rate limit | 0.5 s share | 7.1 / 726 ms | served 98.1% | $0.87 | rule holds
+rate limit | 1 s, 'none' for 500 ms | 5.8 / 727 ms | served 84.6% | $0.82 | rule holds
+rate limit | 5 s, 'none' for 500 ms | 6.0 / 791 ms | served 84.1% | $0.87 | rule holds
+rate limit | 5 s, 'none' for 1 s | 5.6 / 784 ms | served 74.4% | $0.79 | rule holds
+rate limit | 5 s, leader moves | 78.6 / 1031 ms | served 92.2% | $0.99 | rule holds
+ad pacing | shipped | 109.3 / 1042 ms | served 100.0% | $0.86 | rule holds
+ad pacing | 5 s share | 200.5 / 906 ms | served 100.0% | $0.83 | rule holds
+ad pacing | 2 s share | 150.1 / 910 ms | served 100.0% | $0.82 | rule holds
+ad pacing | 1 s, leader stays | 161.7 / 955 ms | served 100.0% | $0.83 | rule holds
+ad pacing | 0.5 s share | 123.9 / 1001 ms | served 100.0% | $0.83 | rule holds
+ad pacing | 1 s, 'none' for 500 ms | 102.8 / 933 ms | served 99.8% | $0.81 | rule holds
+ad pacing | 5 s, 'none' for 500 ms | 123.1 / 928 ms | served 100.0% | $0.87 | rule holds
+ad pacing | 5 s, 'none' for 1 s | 94.4 / 953 ms | served 100.0% | $0.88 | rule holds
+ad pacing | 5 s, leader moves | 204.2 / 1250 ms | served 100.0% | $0.88 | rule holds
+game economy | shipped | 5.5 / 1044 ms | served 100.0% | $0.84 | rule holds
+game economy | 5 s share | 5.6 / 230 ms | served 100.0% | $0.75 | rule holds
+game economy | 2 s share | 5.6 / 225 ms | served 100.0% | $0.75 | rule holds
+game economy | 1 s, leader stays | 5.6 / 202 ms | served 100.0% | $0.76 | rule holds
+game economy | 0.5 s share | 5.6 / 204 ms | served 100.0% | $0.76 | rule holds
+game economy | 1 s, 'none' for 500 ms | 5.5 / 188 ms | served 100.0% | $0.75 | rule holds
+game economy | 5 s, 'none' for 500 ms | 5.5 / 201 ms | served 100.0% | $0.74 | rule holds
+game economy | 5 s, 'none' for 1 s | 5.5 / 202 ms | served 100.0% | $0.74 | rule holds
+game economy | 5 s, leader moves | 5.5 / 250 ms | served 100.0% | $0.90 | rule holds
+credits wallet | shipped | 5.7 / 690 ms | served 100.0% | $1.17 | rule holds
+credits wallet | 5 s share | 5.6 / 682 ms | served 100.0% | $1.08 | rule holds
+credits wallet | 2 s share | 5.6 / 627 ms | served 100.0% | $1.09 | rule holds
+credits wallet | 1 s, leader stays | 5.6 / 584 ms | served 100.0% | $1.09 | rule holds
+credits wallet | 0.5 s share | 5.7 / 498 ms | served 100.0% | $1.10 | rule holds
+credits wallet | 1 s, 'none' for 500 ms | 5.6 / 472 ms | served 100.0% | $1.09 | rule holds
+credits wallet | 5 s, 'none' for 500 ms | 5.6 / 772 ms | served 100.0% | $1.08 | rule holds
+credits wallet | 5 s, 'none' for 1 s | 5.6 / 727 ms | served 100.0% | $1.08 | rule holds
+credits wallet | 5 s, leader moves | 5.6 / 564 ms | served 100.0% | $1.17 | rule holds

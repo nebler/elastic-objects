@@ -1,0 +1,15 @@
+{
+  "name": "@elastic-objects/atlas",
+  "private": true,
+  "type": "module",
+  "description": "Which workloads does an elastic object fit? Nine objects against the simple alternatives. Imports ../../runtime/src.",
+  "scripts": {
+    "bench": "tsx src/run.ts",
+    "table": "tsx src/table.ts",
+    "classify": "tsx src/classify.ts",
+    "cpu": "tsx src/cpu.ts",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": { "@types/node": "24.19.5", "tsx": "^4.20.0", "typescript": "6.0.3" }
+}

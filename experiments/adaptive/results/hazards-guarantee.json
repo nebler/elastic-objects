@@ -1,0 +1,70 @@
+{
+ "kind": "simulated",
+ "part": "guarantee",
+ "rows": [
+  {
+   "policy": "adaptive",
+   "everyGossipReplyLost": false,
+   "firstSeed": 1,
+   "seeds": 50,
+   "calls": 150000,
+   "admitted": 72787,
+   "unknown": 20954,
+   "started": 570,
+   "moves": 209,
+   "crashes": 1253,
+   "retreats": 1620,
+   "oversold": 0,
+   "auditProblems": 0,
+   "unitsUnaccounted": 0
+  },
+  {
+   "policy": "adaptive",
+   "everyGossipReplyLost": true,
+   "firstSeed": 1,
+   "seeds": 50,
+   "calls": 150000,
+   "admitted": 71395,
+   "unknown": 28494,
+   "started": 553,
+   "moves": 162,
+   "crashes": 1284,
+   "retreats": 353,
+   "oversold": 0,
+   "auditProblems": 0,
+   "unitsUnaccounted": 0
+  },
+  {
+   "policy": "adaptive",
+   "everyGossipReplyLost": false,
+   "firstSeed": 51,
+   "seeds": 50,
+   "calls": 150000,
+   "admitted": 73136,
+   "unknown": 18843,
+   "started": 599,
+   "moves": 203,
+   "crashes": 1253,
+   "retreats": 1549,
+   "oversold": 0,
+   "auditProblems": 0,
+   "unitsUnaccounted": 0
+  },
+  {
+   "policy": "fixed",
+   "everyGossipReplyLost": false,
+   "firstSeed": 1,
+   "seeds": 50,
+   "calls": 150000,
+   "admitted": 74364,
+   "unknown": 20336,
+   "started": 258,
+   "moves": 295,
+   "crashes": 1291,
+   "retreats": 0,
+   "oversold": 0,
+   "auditProblems": 0,
+   "unitsUnaccounted": 0
+  }
+ ]
+}

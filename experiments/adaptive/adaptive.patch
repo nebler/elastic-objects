@@ -1,0 +1,1439 @@
+diff --git a/runtime/mutants/curated.mjs b/runtime/mutants/curated.mjs
+index e1fe892..9adcb7d 100644
+--- a/runtime/mutants/curated.mjs
++++ b/runtime/mutants/curated.mjs
+@@ -39,7 +39,7 @@ export const curated = [
+   m("take-not-journaled", 1, C, "a copy does not journal that its share shrank",
+     'if (till.taken.size || till.puts.size) this.journal.mark("purse");', 'if (till.puts.size) this.journal.mark("purse");', { quick: true }),
+   m("leader-take-not-journaled", 1, L, "the leader does not journal tokens that it spent itself",
+-    'this.tokenDemand.add(wants(req.origin, pool), n);\n      this.journal.mark("bank");', "this.tokenDemand.add(wants(req.origin, pool), n);"),
++    'this.deps.clock.now());\n      this.journal.mark("bank");', "this.deps.clock.now());"),
+   m("grant-not-journaled", 1, L, "a grant is sent before it is durable",
+     'this.journal.mark("grants");\n        this.journal.mark("bank");', ""),
+   m("grant-not-hardened", 1, C, "a copy asks for the next grant before the last one is on disk",
+@@ -342,7 +342,7 @@ export const curated = [
+   m("late-repeat", 10, R, "the router's last repeat leaves after a slow lookup, however late",
+     "if (clock.now() >= repeatUntil) return verdict(out); // the lookup", "// the lookup", { past: "assurance 5" }),
+   m("outdated-read", 0, C, "a read that waited is served by a copy that has learned meanwhile that it is outdated",
+-    "if (this.drained || this.outdated()) return this.forward(req);\n      return this.serveRead", "if (this.drained) return this.forward(req);\n      return this.serveRead", { past: "assurance 2" }),
++    "if (this.drained || this.outdated()) return this.forward(req);\n      if (this.auto) {", "if (this.drained) return this.forward(req);\n      if (this.auto) {", { past: "assurance 2" }),
+   m("half-a-write", 8, S, "an older copy sends a newer leader only the fields that both know",
+     "if (peer.v > this.sig.v) return { now: delta, later: null };", "", { past: "assurance 1" }),
+   m("init-answer-needed", 0, D, "`create` waits for the answer of a leader that has long been serving",
+@@ -355,4 +355,18 @@ export const curated = [
+     "if (this.retired) throw new ElasticError(\"retired\", `${this.name} does not lead`);\n        const answers", "const answers", { past: "assurance 8" }),
+   m("lost-way", 0, L, "a sealed leader does not learn the way to later successors",
+     "> names.parse(this.newest ?? this.movedTo!).gen) this.newest = named;", "> 1e9) this.newest = named;", { past: "round 3, 2" }),
++
++  // ---- the adaptive policy: run these with POLICY=adaptive, under which the harness switches all the time ----
++  m("retreat-keeps-units", 1, C, "a copy hands its units back when the quantity runs out, and keeps them as well",
++    "if (this.tail.has(pool)) out[pool] = share.split(share.count);", "if (this.tail.has(pool)) out[pool] = share.peek(share.count);"),
++  m("retreat-forgets-puts", 0, C, "a copy forwards a take before the leader has heard of the units that were put here",
++    "for (let i = 0; i < 2 && d.put > d.issued; i++) await this.gossip();", ""),
++  m("retreat-says-none", 0, L, "the leader says that nothing is left when it keeps the rest for itself",
++    "if (tail.includes(pool)) return;", "if (tail.includes(pool)) return void out.exhausted.push(pool);"),
++  m("short-log-old-rows", 7, J, "after a checkpoint of a small image the rows are numbered from the start, so old ones are read again",
++    "Math.ceil((this.lsn + 1) / limits.ring) * limits.ring", "0"),
++  m("short-log-not-deleted", 0, J, "a finished node deletes fewer log rows than it has written",
++    "[0, this.used - 1]", "[0, this.used - 2]"),
++  m("two-gossips", 0, C, "a retired copy's last gossip runs beside another one, and a lost message then loses writes",
++    "this.gossiping = shared;\n    if (!(await round)) return;", "if (!(await round)) return;"),
+ ];
+diff --git a/runtime/mutants/known.mjs b/runtime/mutants/known.mjs
+index 1314ebc..ea130a3 100644
+--- a/runtime/mutants/known.mjs
++++ b/runtime/mutants/known.mjs
+@@ -5,6 +5,10 @@
+  * luck than its seeds have. Each gap has a direct test.
+  */
+ export const survivors = {
++  "two-gossips": "gap: 200 seeds of the harness do not hit it, 9 of 100 seeds of experiments/adaptive/src/hazards.ts did. Test: adaptive, \"a write survives if the last gossip of its copy is lost\"",
++  "short-log-not-deleted": "gap: the harness does not look at the disk of a destroyed object. Test: adaptive, \"a small object keeps a short log, and destroy leaves none of it\"",
++  "retreat-says-none": "gap: needs a take in the moment between the leader's decision to sell the rest itself and the copy's next gossip. Test: adaptive, \"a copy that has not heard of the retreat\"",
++  "retreat-forgets-puts": "gap: needs a put and, before the next gossip, a take on the same copy of units that nobody else has. Test: adaptive, \"units put on a copy count there at once\"",
+   "old-grant-repeated": "second line: a copy asks for grant n + 1 only when grant n is on its disk, so nobody waits for the answer to an older request",
+   "handoff-ignores-reset": "second line: finishHandoff looks again before it sends `activate`, and retires the successor",
+   "successor-not-retired": "second line: the directory asks the sealed leader once more, which passes it on, and the successor's first message to the directory is rejected",
+diff --git a/runtime/src/core/adaptive.ts b/runtime/src/core/adaptive.ts
+new file mode 100644
+index 0000000..3f4d1ba
+--- /dev/null
++++ b/runtime/src/core/adaptive.ts
+@@ -0,0 +1,238 @@
++/**
++ * `policy: "adaptive"`: settings that follow the load.
++ *
++ * The aim is an object that is never much worse than one central object, and
++ * that turns into several copies only when this pays. Everything is counted in
++ * one unit: what a central object pays for one write (a request and a row).
++ *
++ *  - An object starts as its leader alone, without timers.
++ *  - A region gets a copy when callers there wait for a far leader, and all
++ *    copies together stay within `overhead` of the bill of a central object.
++ *    It loses it at twice that. Work that nobody waits for does not count.
++ *  - Starting, ending and moving a node costs as much as some 60 writes. The
++ *    object earns it first: `overhead` of the price of every call goes into an
++ *    account. So a policy that is wrong all the time is wrong for `overhead`.
++ *  - A node that is too busy gets help at once, whatever it costs.
++ *  - Copies gossip and borrow once per `batch` calls, not every 50 ms.
++ *  - When a quantity runs out, the copies hand their units back and the leader
++ *    sells the rest, as a central object would.
++ *
++ * Nothing here can break a promise: it only decides where units and copies are.
++ */
++import type { Latency, Region } from "./regions.js";
++
++/** Mutable, so that the stress harness can make everything switch often. */
++export const tuning = {
++  /** Demand is remembered for about this long. A step to `k` times a threshold is noticed after `tauMs / k`. */
++  tauMs: 10_000,
++  /** What copies may cost, as a share of what a central object would cost. They go at twice that. */
++  overhead: 0.25,
++  /** Calls per gossip and per borrow. */
++  batch: 20,
++  /** What was no longer needed for this long goes. */
++  calmMs: 10_000,
++  /** Busier than `hot`: help. The leader alone would be less busy than `cool`: helpers may go. */
++  hot: 0.6,
++  cool: 0.35,
++  /** The leader sits where its last `votes` waiting callers are, if that saves `moveGain` of their round trips. */
++  votes: 100,
++  moveGain: 0.35,
++  moveEveryMs: 15_000,
++};
++
++/** One unit is a request and a row ($1.15 per million). Prices of Durable Objects, December 2026. */
++export const UNIT = {
++  read: 0.13,
++  /** A node that has a timer: 128 MB for a second ($1.60 per million) and its alarm every 5 s. */
++  up: 1.6,
++};
++/** What a copy with `ops` calls a second costs beyond the calls themselves: being up, a gossip at least every second, borrows. */
++export const copyCost = (ops: number) => UNIT.up + Math.max(1, ops / tuning.batch) + ops / tuning.batch;
++
++/** Rates that decay with time and need no timer. */
++export class Flow {
++  private sums = new Map<string, { v: number; at: number }>();
++
++  add(key: string, n: number, now: number): void {
++    if (!Number.isFinite(n) || n <= 0) return;
++    const s = this.sums.get(key);
++    if (s) (s.v = s.v * decay(now - s.at) + n), (s.at = now);
++    else this.sums.set(key, { v: n, at: now });
++  }
++
++  /** Per second. */
++  rate(key: string, now: number): number {
++    const s = this.sums.get(key);
++    return s ? (s.v * decay(now - s.at) * 1000) / tuning.tauMs : 0;
++  }
++
++  rates(now: number): Record<string, number> {
++    const out: Record<string, number> = {};
++    for (const k of this.sums.keys()) {
++      const r = this.rate(k, now);
++      if (r < 1e-4) this.sums.delete(k);
++      else out[k] = r;
++    }
++    return out;
++  }
++
++  load(rates: Record<string, number> | undefined, now: number): void {
++    this.sums = new Map(Object.entries(rates ?? {}).map(([k, r]) => [k, { v: (r * tuning.tauMs) / 1000, at: now }]));
++  }
++}
++const decay = (ms: number) => Math.exp(-Math.max(0, ms) / tuning.tauMs);
++
++export interface PlanInput {
++  regions: Region[];
++  leader: Region;
++  /** Copies by region, and how busy they are on average. */
++  copies: Record<Region, { n: number; util: number }>;
++  /** Units/s that a copy in the region answers, or would answer, for callers who wait. */
++  worth: Record<Region, number>;
++  /** CPU that calls from the region need and that a copy can take over, as a share of one node. */
++  load: Record<Region, number>;
++  /** What a central object would cost, in units/s. */
++  total: number;
++  /** How busy the leader is, 1 if it has a queue. */
++  leaderUtil: number;
++  maxCopies: number;
++  /** How many nodes the object has earned. Help for a busy node is not limited by it. */
++  affordable: number;
++}
++
++export interface Plan {
++  /** A region may be named more than once. */
++  add: Region[];
++  /** Regions where one copy is not needed now. */
++  spare: Region[];
++}
++
++export function plan(i: PlanInput, latency: Latency): Plan {
++  const out: Plan = { add: [], spare: [] };
++  const n = (r: Region) => i.copies[r]?.n ?? 0;
++  const worth = (r: Region) => i.worth[r] ?? 0;
++  const load = (r: Region) => i.load[r] ?? 0;
++  const has = new Set(i.regions.filter((r) => n(r) > 0));
++
++  // 1. Capacity: inside a region that has copies, and at the leader.
++  for (const r of has) {
++    const { util } = i.copies[r]!;
++    const want = Math.min(i.maxCopies, 2 * n(r), Math.ceil((n(r) * util) / tuning.hot));
++    for (let k = n(r); k < want; k++) out.add.push(r);
++    if (n(r) > 1 && (util * n(r)) / (n(r) - 1) < tuning.cool) out.spare.push(r);
++  }
++  const alone = i.regions.filter((r) => !has.has(r)).sort((a, b) => load(b) - load(a));
++  if (i.leaderUtil > tuning.hot) {
++    const all = alone.reduce((s, r) => s + load(r), 0);
++    let left = all;
++    for (const r of alone) {
++      if (left <= (all * tuning.cool) / i.leaderUtil || load(r) <= 0) break;
++      out.add.push(r);
++      has.add(r);
++      left -= load(r);
++    }
++  }
++
++  // 2. Latency: the copies that save the most waiting for their price, as far as the money goes.
++  const far = (r: Region, of: Iterable<Region>) => Math.min(...[i.leader, ...of].map((x) => latency.rttMs(r, x)));
++  const gain = (r: Region, of: Iterable<Region>) => (worth(r) * (far(r, of) - latency.rttMs(r, r))) / copyCost(worth(r));
++  const others = (r: Region) => [...has].filter((x) => x !== r);
++  let spent = UNIT.up + [...has].reduce((s, r) => s + copyCost(worth(r)), 0);
++  for (let paid = 0; paid < i.affordable; paid++) {
++    const next = i.regions
++      .filter((r) => !has.has(r) && r !== i.leader && worth(r) >= copyCost(worth(r)) && spent + copyCost(worth(r)) <= tuning.overhead * i.total)
++      .sort((a, b) => gain(b, has) - gain(a, has))[0];
++    if (!next) break;
++    out.add.push(next);
++    has.add(next);
++    spent += copyCost(worth(next));
++  }
++
++  // 3. What is no longer worth it, the least useful first. A copy that the leader could not do without stays.
++  let leaderLoad = i.regions.filter((r) => !has.has(r)).reduce((s, r) => s + load(r), 0);
++  const useless = (r: Region) => r === i.leader || 4 * worth(r) < copyCost(worth(r));
++  for (const r of [...has].filter((r) => !out.add.includes(r)).sort((a, b) => gain(a, others(a)) - gain(b, others(b)))) {
++    if (!useless(r) && spent <= 2 * tuning.overhead * i.total) continue;
++    if (i.leaderUtil > tuning.cool || leaderLoad + load(r) > tuning.cool) continue;
++    if (!out.spare.includes(r)) out.spare.push(r);
++    leaderLoad += load(r);
++    spent -= copyCost(worth(r));
++  }
++  return out;
++}
++
++/** Where the leader's callers are: the mix of the last `votes` of them, however long that took. */
++export class Votes {
++  private share: Record<Region, number> = {};
++  private n = 0;
++
++  add(region: Region): void {
++    this.n++;
++    const a = 1 / Math.min(this.n, tuning.votes);
++    for (const r of Object.keys(this.share)) this.share[r]! *= 1 - a;
++    this.share[region] = (this.share[region] ?? 0) + a;
++  }
++
++  /** A better place for the leader, if there is one. */
++  better(now: Region, regions: Region[], latency: Latency): Region | undefined {
++    if (this.n < tuning.votes / 2) return undefined;
++    const cost = (c: Region) => Object.entries(this.share).reduce((s, [r, w]) => s + w * latency.rttMs(r, c), 0);
++    const best = regions.reduce((a, b) => (cost(b) < cost(a) ? b : a), now);
++    return cost(best) <= (1 - tuning.moveGain) * cost(now) ? best : undefined;
++  }
++}
++
++/** Rates of one quantity that a new copy starts with. */
++export interface PaceRates {
++  units: number;
++  takes: number;
++  squares: number;
++}
++
++/** How large a share to hold when `leadMs` pass between asking and having. */
++export function shareFor(p: PaceRates, leadMs: number, typical: number, peak = 0): { low: number; full: number } {
++  const lead = leadMs / 1000;
++  const mean = p.takes > 0 ? p.units / p.takes : typical;
++  // The usual rule for stock: what goes while the order is under way, and three deviations.
++  const low = Math.ceil(Math.max(peak, p.units * lead + 3 * Math.sqrt(p.squares * lead)));
++  return { low, full: low + Math.ceil(Math.max(tuning.batch * mean, p.units * lead)) };
++}
++
++/** How fast one quantity goes at one copy, and the most that went within the time of a borrow. */
++export class Pace {
++  private flow = new Flow();
++  private recent: { t: number; n: number }[] = [];
++  private inWindow = 0;
++  private peak = 0;
++  private peakAt = 0;
++
++  take(n: number, now: number, leadMs: number): void {
++    this.flow.add("units", n, now);
++    this.flow.add("takes", 1, now);
++    this.flow.add("squares", n * n, now);
++    this.recent.push({ t: now, n });
++    this.inWindow += n;
++    let old = 0;
++    while (old < this.recent.length && this.recent[old]!.t < now - leadMs) this.inWindow -= this.recent[old++]!.n;
++    if (old) this.recent.splice(0, old);
++    this.peak = Math.max(this.inWindow, this.peakNow(now));
++    this.peakAt = now;
++  }
++
++  /** A burst is remembered six times as long as the average. */
++  private peakNow(now: number) {
++    return this.peak * Math.exp(-(now - this.peakAt) / (6 * tuning.tauMs));
++  }
++
++  load(p: PaceRates, now: number): void {
++    this.flow.load({ ...p }, now);
++  }
++
++  rates(now: number): PaceRates {
++    return { units: this.flow.rate("units", now), takes: this.flow.rate("takes", now), squares: this.flow.rate("squares", now) };
++  }
++
++  share(now: number, leadMs: number, typical: number) {
++    return shareFor(this.rates(now), leadMs, typical, this.peakNow(now));
++  }
++}
+diff --git a/runtime/src/core/client.ts b/runtime/src/core/client.ts
+index c2c8ccb..42262e9 100644
+--- a/runtime/src/core/client.ts
++++ b/runtime/src/core/client.ts
+@@ -56,6 +56,12 @@ export interface CallOptions {
+    * leader runs the op, after a round trip to every copy (exclusive ops: at once).
+    */
+   first?: boolean;
++  /**
++   * `false`: nobody waits for the answer, e.g. a settlement, or a check that
++   * runs beside the work that it is about. The adaptive policy then starts no
++   * copy for the sake of this caller. It changes nothing else.
++   */
++  waits?: boolean;
+   /** Give up after this long (default `config.opTimeoutMs`). The op may still run. */
+   timeoutMs?: number;
+ }
+@@ -111,12 +117,18 @@ export class ElasticClient {
+    */
+   async topology(force = false, from: Region = this.deps.config.home, ms?: number): Promise<Topology | null> {
+     if (!force && this.topo?.leader.name) {
+-      if (this.deps.clock.now() - this.fetchedAt >= this.deps.config.topologyTtlMs) this.refreshSoon(from);
++      if (this.deps.clock.now() - this.fetchedAt >= this.ttl()) this.refreshSoon(from);
+       return this.topo;
+     }
+     return this.fetchTopology(from, ms);
+   }
+ 
++  /** A leader that moved forwards the call and names the new one, so a router of an object without copies hardly needs to ask. */
++  private ttl(): number {
++    const { policy, topologyTtlMs } = this.deps.config;
++    return policy === "adaptive" && !this.topo?.copies.length ? 20 * topologyTtlMs : topologyTtlMs;
++  }
++
+   private async fetchTopology(from: Region, ms = this.deps.config.rpcTimeoutMs): Promise<Topology | null> {
+     this.fetchedAt = this.deps.clock.now();
+     const t = await this.send<Topology | null>(from, this.dir, "topology", null, Math.min(ms, this.deps.config.rpcTimeoutMs));
+@@ -189,7 +201,7 @@ export class ElasticClient {
+     /** The object this call is for. Another one may be made under the same id while we repeat it. */
+     let life = t.epoch;
+     // A read with a key is just a read.
+-    const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(read && { read }), ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
++    const req: OpRequest = { op, args, origin, tv: [t.epoch, t.version], ...(opts.waits === false && { patient: true as const }), ...(read && { read }), ...(read || opts.key === undefined ? {} : { key: opts.key, first: opts.first === true }) };
+     const pick = (avoid?: string) => (cls === "exclusive" || (req.key !== undefined && !req.first) ? t!.leader.name : this.route(origin, t!, avoid));
+     let target = pick();
+     /** Some attempt may have run, so a later "no" is only about the later one. */
+diff --git a/runtime/src/core/copy.ts b/runtime/src/core/copy.ts
+index 7da9505..27907d4 100644
+--- a/runtime/src/core/copy.ts
++++ b/runtime/src/core/copy.ts
+@@ -18,14 +18,15 @@
+  * tokens it is handing back. The rest of its state belongs to the leader.
+  * After a restart it therefore syncs with the leader before it serves anything.
+  */
++import { Flow, Pace, type PaceRates, tuning } from "./adaptive.js";
+ import { within } from "./clock.js";
+ import type { Meta } from "./envelope.js";
+ import { failure, failureOf } from "./errors.js";
+-import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize } from "./escrow.js";
++import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize, size } from "./escrow.js";
+ import type { KeyEntry, KeyRecord } from "./keys.js";
+ import type { Loan, TokenReturn } from "./leader.js";
+ import { RateMeter } from "./events.js";
+-import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone } from "./node.js";
++import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone, names } from "./node.js";
+ import { Replica, isShort } from "./replica.js";
+ import type { Sig } from "./schema.js";
+ 
+@@ -45,6 +46,8 @@ export interface GossipReply {
+   topo?: Topology;
+   /** The leader has no room for more idempotency keys: refuse calls with a new one until the next reply. */
+   keysFull?: boolean;
++  /** Adaptive: these quantities run out. Hand back what you have, and forward who wants some. */
++  tail?: string[];
+   /** The leader no longer lists this copy: stop. */
+   retire?: boolean;
+ }
+@@ -140,6 +143,15 @@ export class Copy extends Replica {
+   /** Units wanted per second, by quantity. */
+   private escrowRate = new RateMeter();
+   private lastTick = 0;
++  /** Adaptive: how fast each quantity goes here, how long a borrow takes, how many calls we answer, when we last gossiped. */
++  private paces = new Map<string, Pace>();
++  private borrowMs = 200;
++  private served = new Flow();
++  private lastGossip = -Infinity;
++  /** The leader gave less than we asked for: what comes back should reach it soon. */
++  private scarce = false;
++  /** Quantities that only the leader sells now. */
++  private tail = new Set<string>();
+   private servedSinceGossip = 0;
+   /**
+    * Grants applied so far. A borrow asks for grant `borrowSeq + 1`, and the
+@@ -257,7 +269,7 @@ export class Copy extends Replica {
+   }
+ 
+   /** Pre-copied snapshot from the leader. The copy is listed only after this returns. */
+-  private init(m: { leader: string; snapshot: unknown; ver: number; at: number; tokensPerSec?: Amounts }, meta: Meta) {
++  private init(m: { leader: string; snapshot: unknown; ver: number; at: number; tokensPerSec?: Amounts; paces?: Record<string, PaceRates> }, meta: Meta) {
+     if (this.ready || this.retired) return { ok: true }; // a resent init must not undo anything
+     this.leader = m.leader;
+     this.leaderSig = meta.s;
+@@ -271,6 +283,8 @@ export class Copy extends Replica {
+     this.lastTick = this.deps.clock.now();
+     this.deps.setTick(this.deps.config.gossipMs);
+     void this.gossip(); // answered by the time we are listed
++    for (const [pool, p] of Object.entries(m.paces ?? {})) this.pace(pool).load(p, this.deps.clock.now());
++    this.borrowMs = Math.max(20, 1.25 * this.deps.latency.rttMs(this.region, names.regionOf(m.leader)) * this.deps.latency.scale + 10);
+     this.escrowRate.load(m.tokensPerSec ?? {}); // what buyers here have been asking for
+     this.refillAll();
+     return { ok: true };
+@@ -297,7 +311,8 @@ export class Copy extends Replica {
+     if (cls === "merge" && req.key !== undefined && !this.answered(req) && (this.leaderKeysFull || this.keys.full(this.deps.clock.now()))) return this.noRoom();
+ 
+     if (!(await this.cpu.run(config.cpuMs[cls], () => true))) return failure("overloaded", "no");
+-    this.load.add(req.origin);
++    if (this.auto) this.served.add("ops", 1, this.deps.clock.now());
++    else this.load.add(req.origin);
+     this.servedSinceGossip++;
+ 
+     if (req.read && cls !== "read") return this.notARead(req);
+@@ -308,6 +323,10 @@ export class Copy extends Replica {
+       // Looked at again: while the read waited, this copy may have learned that its leader is newer,
+       // and from then on it hears that time passes but not what was written.
+       if (this.drained || this.outdated()) return this.forward(req);
++      if (this.auto) {
++        this.lastRead = this.deps.clock.now();
++        this.countOp(req, "read", true);
++      }
+       return this.serveRead(req);
+     }
+     return this.instead(req) ?? this.serveMerge(req);
+@@ -345,7 +364,10 @@ export class Copy extends Replica {
+     for (let borrows = 0; ; ) {
+       this.counted = counted;
+       const out = this.transact(req, none);
+-      if (!isShort(out)) return out;
++      if (!isShort(out)) {
++        if (this.auto) this.countOp(req, "merge", true);
++        return out;
++      }
+       const { pool, need, lease } = out;
+       const d = this.desk(pool);
+       this.countDemand(pool, need);
+@@ -357,6 +379,10 @@ export class Copy extends Replica {
+         // The leader knows of no tokens but ours: "sold out" is true of the whole object.
+         none.set(pool, need);
+         continue;
++      } else if (this.tail.has(pool)) {
++        // Units that were put here count for this caller at once, so the leader must know of them first.
++        for (let i = 0; i < 2 && d.put > d.issued; i++) await this.gossip();
++        return this.retired ? this.forward(req) : (this.instead(req) ?? this.forward(req));
+       } else {
+         if (borrows++ >= MAX_BORROWS || clock.now() >= until) return this.forward(req);
+         d.waiting.push(need);
+@@ -393,7 +419,7 @@ export class Copy extends Replica {
+       d.share.take(n);
+       d.spent += n;
+       this.countDemand(pool, n);
+-      if (d.share.count < this.lowWater(pool)) void this.refill(pool);
++      if (d.share.count < this.lowWater(pool) && !this.tail.has(pool)) void this.refill(pool);
+     }
+     for (const [pool, n] of till.puts) {
+       if (!n) continue;
+@@ -410,6 +436,7 @@ export class Copy extends Replica {
+     const had = this.counted.get(pool) ?? 0;
+     if (n <= had) return;
+     this.escrowRate.add(pool, n - had);
++    if (this.auto) this.pace(pool).take(n - had, this.deps.clock.now(), 2 * this.borrowMs);
+     this.counted.set(pool, n);
+   }
+ 
+@@ -499,6 +526,7 @@ export class Copy extends Replica {
+   private async gossipOnce(returnAll = false): Promise<boolean> {
+     const { clock } = this.deps;
+     this.servedSinceGossip = 0;
++    this.lastGossip = clock.now();
+     const count = this.pendingCount;
+     const sentThrough = this.logged;
+     // What the leader's code cannot store stays here. Held writes are tried
+@@ -533,6 +561,7 @@ export class Copy extends Replica {
+         borrowSeq: this.borrowSeq,
+         load: this.load.drain(),
+         util: this.cpu.takeUtilization(),
++        ...(this.auto && { full: Object.fromEntries([...this.paces].map(([pool, p]) => [pool, p.share(sentAt, 2 * this.borrowMs, this.typical(pool)).full])) }),
+         echo: this.heard && { leader: this.heard.leader, at: this.heard.at, held: sentAt - this.heard.got },
+       });
+     } catch {
+@@ -604,6 +633,7 @@ export class Copy extends Replica {
+     this.syncedAt = sentAt;
+     this.leaderAge = r.age;
+     this.leaderKeysFull = r.keysFull === true;
++    this.tail = new Set(r.tail);
+     if (resynced && !this.retired) this.refillAll(); // also fetches a grant the restart lost
+     if (r.retire && !this.retired) void this.retire();
+     return !r.refused && !later;
+@@ -621,7 +651,17 @@ export class Copy extends Replica {
+     this.lastTick = now;
+     const busy = (this.needSync && !this.outdated()) || this.pendingCount > 0 || this.pendingKeys.length > 0 || this.servedSinceGossip > 0 || [...this.desks.values()].some((d) => d.put > d.issued);
+     if (this.grantLost && !this.needSync && !this.borrowing && !this.nextBorrow) this.refillAll();
+-    if (busy || now - this.syncedAt >= this.deps.config.idleGossipMs) await this.gossip();
++    if ((busy && now - this.lastGossip >= this.pause(now)) || now - this.syncedAt >= this.deps.config.idleGossipMs) await this.gossip();
++  }
++
++  private lastRead = -Infinity;
++  /** Adaptive: gossip once per `batch` calls, but at once if units are short, this copy is overloaded, or it has to catch up. */
++  private pause(now: number): number {
++    const { gossipMs, idleGossipMs, maxStalenessMs } = this.deps.config;
++    const urgent = !this.auto || this.scarce || this.tail.size > 0 || this.needSync || this.cpu.queueMs() > 50;
++    if (urgent) return 0;
++    const longest = now - this.lastRead < tuning.tauMs ? Math.min(idleGossipMs, maxStalenessMs / 2) : idleGossipMs;
++    return Math.max(gossipMs, Math.min(longest, (1000 * tuning.batch) / Math.max(1e-6, this.served.rate("ops", now)))) - gossipMs / 2;
+   }
+ 
+   // ---- idempotency keys ----------------------------------------------------
+@@ -650,12 +690,23 @@ export class Copy extends Replica {
+     return this.escrowRate.rates[pool] ?? 0;
+   }
+ 
++  private pace(pool: string): Pace {
++    let p = this.paces.get(pool);
++    if (!p) this.paces.set(pool, (p = new Pace()));
++    return p;
++  }
++
++  private typical(pool: string): number {
++    return this.deps.def.pools[pool]?.typicalTake ?? 1;
++  }
++
+   private lowWater(pool: string): number {
++    if (this.auto) return this.pace(pool).share(this.deps.clock.now(), 2 * this.borrowMs, this.typical(pool)).low;
+     return Math.ceil((this.demandPerSec(pool) * this.deps.config.escrow.lowWaterMs) / 1000);
+   }
+ 
+   private minChunk(pool: string): number {
+-    return this.deps.config.escrow.minChunk * (this.deps.def.pools[pool]?.typicalTake ?? 1);
++    return this.deps.config.escrow.minChunk * this.typical(pool);
+   }
+ 
+   private refillAll(): void {
+@@ -704,7 +755,8 @@ export class Copy extends Replica {
+       // `need` serves the largest waiting order; `want` everybody, and what is coming.
+       need[p] = Math.max(0, Math.max(0, ...waiting) - share.count);
+       const queued = waiting.reduce((a, b) => a + b, 0) - share.count;
+-      want[p] = Math.max(need[p]!, queued, this.minChunk(p), Math.ceil((this.demandPerSec(p) * cfg.horizonMs) / 1000));
++      if (this.auto) want[p] = Math.max(1, need[p]!, queued + this.pace(p).share(now, 2 * this.borrowMs, this.typical(p)).full);
++      else want[p] = Math.max(need[p]!, queued, this.minChunk(p), Math.ceil((this.demandPerSec(p) * cfg.horizonMs) / 1000));
+     }
+     // The previous grant must be on disk first, or a restart would ask for it
+     // again when the leader has already moved on.
+@@ -719,6 +771,8 @@ export class Copy extends Replica {
+       }
+     }
+     const answered = res?.ranges !== undefined;
++    if (answered) this.borrowMs = 0.7 * this.borrowMs + 0.3 * (this.deps.clock.now() - now);
++    this.scarce = answered && pools.some((p) => size(res!.ranges[p] ?? []) < want[p]!);
+     this.grantLost = !answered; // else unreachable, or retired by a reset: the next borrow asks for the same grant
+     for (const p of pools) {
+       const d = this.desk(p);
+@@ -731,6 +785,7 @@ export class Copy extends Replica {
+     }
+     if (!answered) return;
+     this.leader = res!.leader;
++    if (res!.tail) this.tail = new Set(res!.tail);
+     if (bundleSize(res!.ranges) === 0) return;
+     this.borrowSeq = seq;
+     this.journal.markSoft("purse"); // lost: the grant is fetched again
+@@ -775,6 +830,12 @@ export class Copy extends Replica {
+         continue;
+       }
+       if (waiting.length) continue;
++      if (this.auto) {
++        const { full } = this.pace(pool).share(this.deps.clock.now(), 2 * this.borrowMs, this.typical(pool));
++        if (this.tail.has(pool)) out[pool] = share.split(share.count);
++        else if (share.count > 2 * full) out[pool] = share.split(share.count - full);
++        continue;
++      }
+       const keep = Math.max(this.minChunk(pool), Math.ceil((2 * this.demandPerSec(pool) * this.deps.config.escrow.horizonMs) / 1000));
+       if (share.count > 2 * keep) out[pool] = share.split(share.count - keep);
+     }
+@@ -826,10 +887,20 @@ export class Copy extends Replica {
+ 
+   private async drainOnce(): Promise<void> {
+     await Promise.allSettled([this.borrowing?.done, this.nextBorrow?.done]);
+-    if (this.gossiping) await this.gossiping;
++    while (this.gossiping) await this.gossiping;
+     if (this.drained) return;
+     this.sealed = true;
+-    if (!(await this.gossipOnce(true))) return;
++    // Whoever wants to gossip meanwhile shares this round. Two at once would each take `sending` for
++    // their own: if the first message is lost, its writes would be lost with it, but not its puts.
++    const round = this.gossipOnce(true);
++    const shared: Promise<void> = round.then(
++      () => {},
++      () => {},
++    ).finally(() => {
++      if (this.gossiping === shared) this.gossiping = null;
++    });
++    this.gossiping = shared;
++    if (!(await round)) return;
+     if (this.drained || this.unacked() || this.pendingKeys.length > 0 || this.returning.length > 0 || [...this.desks.values()].some((d) => d.share.count > 0 || d.put > d.issued)) return;
+     this.finish();
+   }
+diff --git a/runtime/src/core/journal.ts b/runtime/src/core/journal.ts
+index 681239a..867f938 100644
+--- a/runtime/src/core/journal.ts
++++ b/runtime/src/core/journal.ts
+@@ -58,6 +58,9 @@ export const limits = {
+   checkpointChars: 64 * 1024,
+   /** SQLite-backed DO storage takes at most 2 MB per value; a char is at most 2 bytes. */
+   partChars: 500_000,
++  /** With `short`: a small image is written again after this many rows. */
++  short: 48,
++  smallChars: 16 * 1024,
+ };
+ 
+ /** Version of the layout below. Code refuses to load any other. */
+@@ -90,14 +93,30 @@ export class Journal {
+   private wipe = false;
+   /** Most rows one log entry has needed: `wipe` must delete that many per slot. */
+   private slotParts = 1;
++  /**
++   * Keep the log of a small node short, so that ending the node is cheap: every
++   * slot that was ever used must be deleted then, and a deleted row costs as
++   * much as a written one. A checkpoint of a small image costs no more than a
++   * log row. After it, numbers go on at the next multiple of `ring`, and so
++   * the log starts again in the first slots.
++   */
++  private readonly short: boolean;
++  /** Slots that may hold a row: 0 to `used - 1`. */
++  private used = 0;
++
++  /** Rows that a tombstone would have to delete. */
++  get slots(): number {
++    return this.short ? Math.max(this.used, this.checkpointChars < limits.smallChars ? limits.short : limits.ring) : limits.ring;
++  }
+ 
+   constructor(
+     private storage: NodeStorage,
+     private clock: Clock,
+-    private opts: { durable: boolean; commitMs: number },
++    private opts: { durable: boolean; commitMs: number; policy?: string },
+     private source: JournalSource,
+     private onFatal?: (e: Error) => void,
+   ) {
++    this.short = opts.policy === "adaptive";
+     this.enabled = opts.durable && typeof storage.write === "function";
+   }
+ 
+@@ -193,15 +212,17 @@ export class Journal {
+   private async commit(): Promise<void> {
+     // Capture synchronously: one instant, one consistent cut.
+     const { sections, base } = this.source;
+-    const full = this.wantCheckpoint || this.logRows >= limits.ring || this.logChars > Math.max(limits.checkpointChars, this.checkpointChars);
++    const full = this.wantCheckpoint || this.logRows >= limits.ring || (this.short && this.logRows >= limits.short && this.checkpointChars < limits.smallChars) || this.logChars > Math.max(limits.checkpointChars, this.checkpointChars);
+     const names = full ? Object.keys(sections) : [...this.dirty];
+     const s = Object.fromEntries(names.map((n) => [n, sections[n]!()]));
+-    const data = encode(full ? { v: FORMAT, sig: this.source.sig, s, b: base.call(this.source), slotParts: this.slotParts } : { s, e: this.entries });
++    const data = encode(full ? { v: FORMAT, sig: this.source.sig, s, b: base.call(this.source), slotParts: this.slotParts, ...(this.short && { used: this.used }) } : { s, e: this.entries });
+     this.entries = [];
+     this.dirty.clear();
+     this.hard = this.wantCheckpoint = false;
+ 
+-    const lsn = ++this.lsn;
++    this.lsn = full && this.short ? Math.ceil((this.lsn + 1) / limits.ring) * limits.ring : this.lsn + 1;
++    const { lsn } = this;
++    if (!full) this.used = Math.max(this.used, (lsn % limits.ring) + 1);
+     const key = full ? CHECKPOINT : slot(lsn);
+     const parts = Math.max(1, Math.ceil(data.length / limits.partChars));
+     const rows: Record<string, unknown> = {};
+@@ -214,7 +235,8 @@ export class Journal {
+       this.checkpointChars = data.length;
+       this.logRows = this.logChars = 0;
+       if (this.wipe) {
+-        for (let l = 1; l <= Math.min(limits.ring, lsn); l++) for (let i = 0; i < this.slotParts; i++) rows[part(slot(l), i)] = undefined;
++        const [from, to] = this.short ? [0, this.used - 1] : [1, Math.min(limits.ring, lsn)];
++        for (let l = from; l <= to; l++) for (let i = 0; i < this.slotParts; i++) rows[part(slot(l), i)] = undefined;
+         this.wipe = false;
+       }
+       this.stats.checkpoints++;
+@@ -236,10 +258,11 @@ export class Journal {
+     if (!this.enabled) return null;
+     const ck = await this.read(CHECKPOINT, null);
+     if (!ck) return null;
+-    const { v, sig, s, b, slotParts = 1 } = decode(ck.data) as { v?: number; sig?: Sig; s: Record<string, unknown>; b: unknown; slotParts?: number };
++    const { v, sig, s, b, slotParts = 1, used = limits.ring } = decode(ck.data) as { v?: number; sig?: Sig; s: Record<string, unknown>; b: unknown; slotParts?: number; used?: number };
+     if ((v ?? 1) !== FORMAT) throw new ElasticError("version", `the journal has format ${v ?? 1}, and this code reads ${FORMAT} only: this object was written by another release of the runtime (0.${v ?? 1}). Nothing was changed. Deploy that release again, or give the object a new name and copy its data over`);
+     const out: Recovered = { sections: s, base: b, entries: [], sig };
+     this.lsn = ck.lsn;
++    this.used = used;
+     this.slotParts = slotParts; // of rows that the checkpoint has replaced, but not deleted
+     // A node whose recovery failed (a read error, or code too old for this
+     // state) loads again at the next message. Counting on from last time would
+@@ -260,6 +283,7 @@ export class Journal {
+         Object.assign(out.sections, r.s);
+         out.entries.push(...r.e);
+         this.lsn = row.lsn;
++        this.used = Math.max(this.used, (row.lsn % limits.ring) + 1);
+         this.logRows++;
+         this.logChars += row.data.length;
+         this.slotParts = Math.max(this.slotParts, row.parts);
+diff --git a/runtime/src/core/leader.ts b/runtime/src/core/leader.ts
+index ee72ed9..7c73b4b 100644
+--- a/runtime/src/core/leader.ts
++++ b/runtime/src/core/leader.ts
+@@ -24,6 +24,7 @@
+  * An idle object must cost nothing, so a leader without copies stops its
+  * timers soon after the last op and lets its host evict it.
+  */
++import { Flow, Votes, copyCost, plan, shareFor, tuning } from "./adaptive.js";
+ import { within } from "./clock.js";
+ import { UNITS } from "./define.js";
+ import { ElasticError, failure, failureOf } from "./errors.js";
+@@ -98,6 +99,8 @@ interface LeaderImage {
+   events: ElasticEvent[];
+   demand: Record<string, number>;
+   exDemand: Record<string, number>;
++  flow?: Record<string, number>;
++  account?: number;
+   lastMoveAt: number;
+   grants: [string, Grant][];
+   returnsApplied: [string, number[]][];
+@@ -248,6 +251,20 @@ export class Leader extends Replica {
+   private exDemand = new RateMeter();
+   /** Tokens wanted, by region and pool: a new copy starts with a share to match. */
+   private tokenDemand = new RateMeter();
++  /** Adaptive: what runs, by region and altogether (see `countOp`), what is taken, and where the callers are who wait for this node. */
++  private flow = new Flow();
++  private takes = new Flow();
++  private votes = new Votes();
++  /** Quantities that run out: the leader sells the rest itself. */
++  private tight = new Set<string>();
++  /** The share that each copy would like to have. */
++  private full = new Map<string, Amounts>();
++  /** What we may still spend on copies and moves, in units: a share of every call's price goes in. */
++  private account = 0;
++  /** Since when a region has a copy that it does not need. */
++  private spareSince: Record<string, number> = {};
++  /** The leader has, or had just now, too much to do. */
++  private hotUntil = 0;
+   private lowSince: Record<string, number> = {};
+   private ticking = false;
+   private lastOpAt = 0;
+@@ -397,10 +414,20 @@ export class Leader extends Replica {
+     }
+   }
+ 
++  /** Adaptive: a leader alone needs no timer. Its ops do what `tick` would do. */
++  private needsTimer(): boolean {
++    return !this.auto || this.owes() || this.starting.size > 0 || this.gate !== null || this.topoAcked < this.topoVersion;
++  }
++
+   /** Run timers: there is work, or there soon may be. */
+   private stayUp() {
+-    this.lastOpAt = this.deps.clock.now();
++    const now = (this.lastOpAt = this.deps.clock.now());
+     if (this.ticking) return;
++    if (!this.needsTimer()) {
++      if (now - this.lastControl < this.deps.config.controlMs) return;
++      this.lastControl = now;
++      return void this.locked(() => (this.active && !this.movedTo && !this.retired ? this.control(now) : Promise.resolve())).catch(() => {});
++    }
+     this.ticking = true;
+     this.lastControl = this.lastTickAt = this.lastOpAt;
+     this.keepTicking();
+@@ -419,7 +446,7 @@ export class Leader extends Replica {
+ 
+   /** Stop every timer if nothing needs them. */
+   private maybeSleep(now: number): boolean {
+-    const idle = now - this.lastOpAt >= this.deps.config.sleepAfterMs;
++    const idle = !this.needsTimer() || now - this.lastOpAt >= this.deps.config.sleepAfterMs;
+     if (!idle || this.copies.size || this.starting.size || this.inflight || this.gate || this.topoAcked < this.topoVersion) return false;
+     this.ticking = false;
+     this.demand.load({});
+@@ -588,8 +615,12 @@ export class Leader extends Replica {
+     if (!(await this.cpu.run(config.cpuMs[cls], () => true))) return failure("overloaded", "no");
+     if (this.retired) return failure("retired", "no");
+     this.stayUp();
+-    this.load.add(req.origin);
+-    if (cls === "read") return this.serveRead(req);
++    if (!this.auto) this.load.add(req.origin);
++    else if (!req.patient) this.vote(req.origin);
++    if (cls === "read") {
++      if (this.auto) this.countOp(req, cls, true);
++      return this.serveRead(req);
++    }
+     if (cls === "exclusive") {
+       if (def.fresh.has(req.op)) {
+         const missing = await this.pull();
+@@ -600,9 +631,14 @@ export class Leader extends Replica {
+     const none = new Map<string, number>();
+     for (let i = 0; i < MAX_RUNS; i++) {
+       if (this.retired) return failure("retired", "no"); // destroyed while this op waited: nobody would keep the write
++      this.touched = [];
+       // Each run is synchronous, so an exclusive op sees exactly the ops ordered before it.
+       const out = this.transact(req, none, cls === "exclusive" ? this.seq + 1 : undefined);
+-      if (!isShort(out)) return out;
++      if (!isShort(out)) {
++        // What a copy would have to forward is no reason to have one.
++        if (this.auto) this.countOp(req, cls, !none.size && !this.touched.some((p) => this.tight.has(p)));
++        return out;
++      }
+       const { pool, need } = out;
+       const silent = await this.gather(pool, need, null);
+       const rec = this.answered(req); // gossip may have brought it meanwhile
+@@ -624,7 +660,11 @@ export class Leader extends Replica {
+     };
+   }
+ 
++  /** The quantities that the last op took from. */
++  private touched: string[] = [];
++
+   protected settle(till: Till, req: OpRequest): void {
++    this.touched = [...till.taken.keys()];
+     if (this.deps.def.classOf(req.op) === "exclusive") {
+       this.seq++;
+       this.journal.mark("bank");
+@@ -634,6 +674,7 @@ export class Leader extends Replica {
+       p.tokens.take(n);
+       p.spent += n;
+       this.tokenDemand.add(wants(req.origin, pool), n);
++      if (this.auto) for (const [what, x] of [["units", n], ["takes", 1], ["squares", n * n]] as const) this.takes.add(`${what}/${wants(req.origin, pool)}`, x, this.deps.clock.now());
+       this.journal.mark("bank");
+     }
+     for (const [pool, n] of till.puts) if (n) this.mint(pool, n);
+@@ -790,6 +831,7 @@ export class Leader extends Replica {
+ 
+   /** The copy is retired and empty: take back a grant it never received, and forget it. */
+   private forget(from: string, borrowSeq: number) {
++    this.full.delete(from);
+     for (const [pool, n] of Object.entries(this.books.get(from)?.spent ?? {})) this.poolOf(pool).spent += n;
+     this.books.delete(from);
+     this.contacts.delete(from);
+@@ -824,6 +866,8 @@ export class Leader extends Replica {
+       borrowSeq?: number;
+       load?: Record<string, number>;
+       util?: number;
++      /** Adaptive: the share that it would like to have. */
++      full?: Amounts;
+       /**
+        * The `at` of our last reply, and how long the copy had it when it sent
+        * this. Their sum is a moment on our own clock before the message left.
+@@ -852,12 +896,15 @@ export class Leader extends Replica {
+         if (m.put) this.notePut(m.from, m.put);
+         if (m.final && !rec && !refused) this.forget(m.from, m.borrowSeq ?? 0);
+       }
+-      if (m.load) this.demand.addAll(m.load);
+-      if (rec && m.util !== undefined) rec.util = 0.7 * rec.util + 0.3 * m.util;
++      if (m.load) this.auto ? this.load.addAll(m.load) : this.demand.addAll(m.load);
++      if (rec && m.util !== undefined) rec.util = this.auto ? 0.5 * rec.util + 0.5 * m.util : 0.7 * rec.util + 0.3 * m.util;
++      if (rec && m.full) this.full.set(m.from, m.full);
+ 
+       const reply: GossipReply = { ver: this.ver, at: this.deps.clock.now(), leader: this.name, sig: this.schema.sig, age: this.behind(m.from) };
+       if (refused) reply.refused = refused;
+       if (this.keys.full(this.deps.clock.now())) reply.keysFull = true;
++      const tail = this.tail();
++      if (tail.length) reply.tail = tail;
+       if (!rec && !this.starting.has(m.from)) reply.retire = true;
+       if (m.topoVer !== undefined && m.topoVer < this.topoVersion) reply.topo = this.topology();
+       if (m.sinceVer >= this.logFloor) {
+@@ -903,11 +950,15 @@ export class Leader extends Replica {
+       if (seen) return seen;
+       const asked = Object.entries(m.want).map(([pool, want]) => ({ pool, want: quantity(want, "borrow"), need: quantity(m.need?.[pool] ?? 0, "borrow: need", 0) }));
+       await this.cpu.run(this.deps.config.cpuMs.exclusive, () => true);
+-      const silent = await Promise.all(asked.map((a) => this.gather(a.pool, Math.max(1, a.need), m.from)));
++      if (this.auto && asked.some((a) => a.need > 0)) this.vote(m.region);
++      // What is left of a quantity that runs out is sold here.
++      const tail = this.tail();
++      const silent = await Promise.all(asked.map((a) => (tail.includes(a.pool) ? [] : this.gather(a.pool, Math.max(1, a.need), m.from))));
+       const raced = again(); // a retry of the same request may have overtaken this one
+       if (raced) return raced;
+-      const out: Loan = { ranges: {}, exhausted: [], short: [], missing: {}, leader: this.name };
++      const out: Loan = { ranges: {}, exhausted: [], short: [], missing: {}, leader: this.name, ...(tail.length && { tail }) };
+       asked.forEach(({ pool, want, need }, i) => {
++        if (tail.includes(pool)) return;
+         // An order that is waiting is served whole or not at all: a partial grant
+         // would only strand units there. Beyond that, never hand out more than
+         // half of what is left, so the tail is shared.
+@@ -1034,6 +1085,7 @@ export class Leader extends Replica {
+   }
+ 
+   private async control(now: number) {
++    if (this.auto) return this.adapt(now);
+     const { config, latency } = this.deps;
+     const elapsed = now - this.lastTickAt;
+     this.lastTickAt = now;
+@@ -1046,14 +1098,7 @@ export class Leader extends Replica {
+       if (!low) delete this.lowSince[r];
+       else this.lowSince[r] ??= now;
+     }
+-    // A copy that stopped talking would stay in the routing table for ever.
+-    // Unlist it; its tokens stay on the books until it is back.
+-    const deadline = Math.max(config.copyDeadMs, 5 * config.idleGossipMs);
+-    for (const name of [...this.copies.keys()]) {
+-      if (now - (this.contacts.get(name)?.seen ?? now) <= deadline) continue;
+-      this.event("warn", names.regionOf(name), `no contact with ${name.split("/").slice(-2).join("/")}`);
+-      this.retireCopy(name);
+-    }
++    this.dropSilent(now);
+     const d = decide(
+       {
+         now,
+@@ -1069,18 +1114,133 @@ export class Leader extends Replica {
+       latency,
+     );
+     for (const name of d.retire) this.retireCopy(name);
+-    for (const [name, o] of this.orphans) {
+-      if (!this.unlisted.has(name)) this.orphans.delete(name);
+-      else if (now >= o.until) void this.abandon(name);
+-    }
++    this.askOrphans(now);
+     // In the background: a region that does not answer must not hold up the others.
+     for (const r of d.spawn) this.spawnSoon(r, now);
+     // A move strands copies that are just being started, so let those finish, but not for ever.
+-    const starting = [...this.spawning.values()].some((t) => now - t < config.rpcTimeoutMs);
++    const starting = this.busyStarting(now);
+     if (this.ver - this.compactedAt >= limits.compactEvery) this.compact();
+     if (d.moveLeaderTo && !starting) await this.handoff(d.moveLeaderTo);
+   }
+ 
++  private busyStarting(now: number): boolean {
++    return [...this.spawning.values()].some((t) => now - t < this.deps.config.rpcTimeoutMs);
++  }
++
++  /**
++   * A copy that stopped talking would stay in the routing table for ever.
++   * Unlist it; its tokens stay on the books until it is back.
++   */
++  private dropSilent(now: number) {
++    const { config } = this.deps;
++    const deadline = Math.max(config.copyDeadMs, 5 * config.idleGossipMs);
++    for (const name of [...this.copies.keys()]) {
++      if (now - (this.contacts.get(name)?.seen ?? now) <= deadline) continue;
++      this.event("warn", names.regionOf(name), `no contact with ${name.split("/").slice(-2).join("/")}`);
++      this.retireCopy(name);
++    }
++  }
++
++  private askOrphans(now: number) {
++    for (const [name, o] of this.orphans) {
++      if (!this.unlisted.has(name)) this.orphans.delete(name);
++      else if (now >= o.until) void this.abandon(name);
++    }
++  }
++
++  // ---- the adaptive policy (adaptive.ts) --------------------------------------
++
++  /** Somebody in `region` waits for this node. */
++  private vote(region: string) {
++    this.votes.add(region);
++    this.flow.add("@", 1, this.deps.clock.now());
++  }
++
++  /** Quantities that copies must leave to the leader. Not while it has too much to do: then a share there, however small, is better. */
++  private tail(): string[] {
++    return this.tight.size && this.deps.clock.now() >= this.hotUntil ? [...this.tight] : [];
++  }
++
++  private paceOf(region: string, pool: string, now: number) {
++    const rate = (what: string) => this.takes.rate(`${what}/${wants(region, pool)}`, now);
++    return { units: rate("units"), takes: rate("takes"), squares: rate("squares") };
++  }
++
++  /** A quantity runs out when the shares that copies want are more than half of what is left. It is plenty again at a quarter. */
++  private measure(now: number) {
++    const { def, latency } = this.deps;
++    const served = new Set([this.region, ...[...this.copies.values()].map((c) => c.region)]);
++    for (const [pool, { typicalTake = 1 }] of Object.entries(def.pools)) {
++      let left = this.pool(pool).count;
++      for (const b of this.books.values()) left += Math.max(0, b.held[pool] ?? 0);
++      let wanted = 0;
++      for (const [name, full] of this.full) if (this.copies.has(name)) wanted += full[pool] ?? 0;
++      for (const r of latency.regions) {
++        const p = served.has(r) ? null : this.paceOf(r, pool, now);
++        if (p && p.takes > 0.01) wanted += shareFor(p, 2.5 * latency.rttMs(r, this.region), typicalTake).full;
++      }
++      if (left < (this.tight.has(pool) ? 4 : 2) * wanted) this.tight.add(pool);
++      else this.tight.delete(pool);
++    }
++  }
++
++  private async adapt(now: number) {
++    const { config, latency } = this.deps;
++    const load = this.load.drain();
++    for (const [k, n] of Object.entries(load)) this.flow.add(k, n, now);
++    /** What it takes to start a node and to end one: messages, checkpoints, and deleting its log. */
++    const price = 15 + this.journal.slots;
++    this.dropSilent(now);
++    this.askOrphans(now);
++    const flow = this.flow.rates(now);
++    const util = this.cpu.queueMs() > 50 ? (this.cpu.takeUtilization(), 1) : this.cpu.takeUtilization();
++    if (util > tuning.hot) this.hotUntil = now + tuning.calmMs;
++    this.measure(now);
++    if (this.ver - this.compactedAt >= limits.compactEvery) this.compact();
++
++    const by = <T>(f: (r: string) => T) => Object.fromEntries(latency.regions.map((r) => [r, f(r)]));
++    this.demand.load(by((r) => flow[r] ?? 0)); // for `stats`
++    const here = (r: string) => [...this.copies.values()].filter((c) => c.region === r);
++    const running = latency.regions.reduce((s, r) => s + here(r).length * copyCost((flow[r] ?? 0) / Math.max(1, here(r).length)), 0);
++    this.account += tuning.overhead * (load["*"] ?? 0) - (running * (now - this.lastTickAt)) / 1000;
++    this.account = Math.max(-5 * price, Math.min(5 * price, this.account));
++    this.lastTickAt = now;
++    const p = plan(
++      {
++        regions: latency.regions,
++        leader: this.region,
++        copies: by((r) => ({ n: here(r).length, util: here(r).reduce((s, c) => s + c.util, 0) / Math.max(1, here(r).length) })),
++        worth: by((r) => flow[r] ?? 0),
++        load: by((r) => flow[`cpu/${r}`] ?? 0),
++        total: flow["*"] ?? 0,
++        leaderUtil: util,
++        maxCopies: config.maxCopiesPerRegion,
++        affordable: Math.floor(this.account / price),
++      },
++      latency,
++    );
++    for (const r of new Set(p.add)) {
++      delete this.spareSince[r];
++      const n = p.add.filter((x) => x === r).length;
++      if (this.spawnSoon(r, now, n)) this.account -= n * price;
++    }
++    for (const r of latency.regions) {
++      if (!p.spare.includes(r)) delete this.spareSince[r];
++      else if (now - (this.spareSince[r] ??= now) >= tuning.calmMs) {
++        delete this.spareSince[r];
++        this.retireCopy([...this.copies].filter(([, c]) => c.region === r).at(-1)![0]);
++      }
++    }
++    if (this.copies.size || this.starting.size) this.stayUp();
++    if (this.account < price || now - this.lastMoveAt < tuning.moveEveryMs || now < this.hotUntil || this.busyStarting(now)) return;
++    // A move holds up everybody, also copies that need units. So it must be for the sake of most callers.
++    if ((flow["@"] ?? 0) < latency.regions.reduce((s, r) => s + (here(r).length ? (flow[r] ?? 0) : 0), 0)) return;
++    const to = this.votes.better(this.region, latency.regions, latency);
++    if (!to) return;
++    this.account -= price;
++    await this.handoff(to).catch(() => void (this.lastMoveAt = now));
++  }
++
+   /**
+    * Drop what the state no longer needs: slots of copies and leaders that are
+    * finished, and markers of deleted rows. A compacted state must never meet
+@@ -1106,10 +1266,10 @@ export class Leader extends Replica {
+   }
+ 
+   /** Start a copy for the policy: one at a time per region, less and less often if it fails. */
+-  private spawnSoon(region: string, now: number) {
+-    if (this.spawning.has(region) || now < (this.spawnFailures.get(region)?.until ?? 0)) return;
++  private spawnSoon(region: string, now: number, count = 1): boolean {
++    if (this.spawning.has(region) || now < (this.spawnFailures.get(region)?.until ?? 0)) return false;
+     this.spawning.set(region, now);
+-    void this.spawnCopy(region)
++    void Promise.all(Array.from({ length: count }, () => this.spawnCopy(region)))
+       .then(
+         () => void this.spawnFailures.delete(region),
+         () => {
+@@ -1118,6 +1278,7 @@ export class Leader extends Replica {
+         },
+       )
+       .finally(() => this.spawning.delete(region));
++    return true;
+   }
+ 
+   /** Create a copy: it gets a full snapshot first and is listed only once ready. */
+@@ -1126,6 +1287,7 @@ export class Leader extends Replica {
+     const short = name.split("/").slice(-2).join("/");
+     const copiesThere = 1 + [...this.copies.values()].filter((c) => c.region === region).length;
+     const share = Object.fromEntries(Object.keys(this.deps.def.pools).map((p) => [p, (this.tokenDemand.rates[wants(region, p)] ?? 0) / copiesThere]));
++    const paces = this.auto && copiesThere === 1 ? Object.fromEntries(Object.keys(this.deps.def.pools).map((p) => [p, this.paceOf(region, p, this.deps.clock.now())])) : undefined;
+     // Durable before the message leaves, so a restart never reuses the name
+     // and still knows the copy may exist. If it was never listed, its first
+     // gossip tells it to retire.
+@@ -1133,7 +1295,7 @@ export class Leader extends Replica {
+     this.starting.add(name);
+     this.journal.mark("copies");
+     try {
+-      await this.retrying(name, "init", { leader: this.name, snapshot: this.state, ver: this.ver, at: this.deps.clock.now(), tokensPerSec: share });
++      await this.retrying(name, "init", { leader: this.name, snapshot: this.state, ver: this.ver, at: this.deps.clock.now(), tokensPerSec: share, ...(paces && { paces }) });
+       while (this.gate) await this.gate; // a handoff counts copies before it sends the list
+       if (!this.active || this.movedTo || this.retired) throw new Error("no longer the leader"); // its first gossip retires it
+       this.unlisted.delete(name);
+@@ -1147,6 +1309,7 @@ export class Leader extends Replica {
+     } finally {
+       this.starting.delete(name);
+     }
++    if (this.auto) this.stayUp(); // whoever asked for the copy
+     this.event("spawn", region, short);
+     await this.publishTopology();
+     return name;
+@@ -1252,6 +1415,7 @@ export class Leader extends Replica {
+       events: this.events.all(),
+       demand: this.demand.snapshot(),
+       exDemand: this.exDemand.snapshot(),
++      ...(this.auto && { flow: this.flow.rates(now), account: this.account }),
+       lastMoveAt: this.lastMoveAt,
+       grants: [...this.grants],
+       returnsApplied: [...this.returnsApplied],
+@@ -1424,6 +1588,8 @@ export class Leader extends Replica {
+     this.events.load(img.events);
+     this.demand.load(img.demand);
+     this.exDemand.load(img.exDemand);
++    this.flow.load(img.flow, now);
++    this.account = img.account ?? 0;
+     this.lastMoveAt = now;
+     this.grants = new Map(img.grants);
+     this.returnsApplied = new Map(img.returnsApplied);
+@@ -1628,6 +1794,8 @@ export interface Loan {
+   short: string[];
+   missing: Record<string, string>;
+   leader: string;
++  /** Adaptive: only the leader sells these now. */
++  tail?: string[];
+ }
+ 
+ export interface PoolStats {
+diff --git a/runtime/src/core/node.ts b/runtime/src/core/node.ts
+index e62dec3..7d781d0 100644
+--- a/runtime/src/core/node.ts
++++ b/runtime/src/core/node.ts
+@@ -11,6 +11,14 @@ export interface Net {
+ }
+ 
+ export interface Config {
++  /**
++   * "fixed" (the default): copies come and go by the thresholds below.
++   * "adaptive": `spawnOpsPerSec`, `retireAfterMs`, `scaleUpUtil`,
++   * `scaleDownUtil`, the `leader*` settings, `escrow.minChunk`, `horizonMs` and
++   * `lowWaterMs` are not used. They follow the load instead (adaptive.ts), and
++   * `gossipMs` is the shortest pause between two gossips, not the usual one.
++   */
++  policy: "fixed" | "adaptive";
+   /** Region of the directory and of the first leader. */
+   home: Region;
+   /** How often copies gossip deltas with the leader. */
+@@ -105,6 +113,7 @@ export interface Config {
+ }
+ 
+ export const DEFAULT_CONFIG: Config = {
++  policy: "fixed",
+   home: "us-east",
+   gossipMs: 50,
+   idleGossipMs: 1000,
+@@ -230,6 +239,8 @@ export interface OpRequest {
+   key?: string;
+   /** The caller has never sent this key before, so a copy may run it at once. */
+   first?: boolean;
++  /** Nobody waits for the answer, so a copy would not help this caller. Only the adaptive policy looks at it. */
++  patient?: true;
+   /** The router takes this op for a read, and may repeat it. */
+   read?: true;
+   /** The topology the router has, as [epoch, version]. */
+diff --git a/runtime/src/core/replica.ts b/runtime/src/core/replica.ts
+index 53443cb..367b5df 100644
+--- a/runtime/src/core/replica.ts
++++ b/runtime/src/core/replica.ts
+@@ -1,4 +1,5 @@
+ /** What copies and the leader have in common: local state, a CPU, and running the object's own methods. */
++import { UNIT } from "./adaptive.js";
+ import { VirtualCpu } from "./cpu.js";
+ import type { Ctx } from "./define.js";
+ import { DurableNode } from "./durable.js";
+@@ -17,6 +18,7 @@ export abstract class Replica extends DurableNode {
+   readonly cpu: VirtualCpu;
+   /** ops served here, by origin region (reported to the leader for placement). */
+   readonly load = new RateMeter();
++  protected readonly auto: boolean;
+   /** Answers already given, by idempotency key. */
+   protected readonly keys: KeyTable;
+   /** Set when a bug in the object's `join` may have left `state` half changed. */
+@@ -26,11 +28,25 @@ export abstract class Replica extends DurableNode {
+   constructor(name: string, deps: Deps) {
+     super(name, deps);
+     this.id = names.parse(name).id;
++    this.auto = deps.config.policy === "adaptive";
+     this.state = deps.def.state();
+     this.cpu = new VirtualCpu(deps.clock, deps.config.maxQueueMs);
+     this.keys = new KeyTable({ ...deps.config.keys, keepMs: keepKeysMs(deps.config) });
+   }
+ 
++  /**
++   * Adaptive: count an op that ran here, in units of its price. `*` is
++   * everything, `cpu/<region>` what a copy there could run, and `<region>` the
++   * part of it that somebody waited for. `local`: a copy could have answered it.
++   */
++  protected countOp(req: OpRequest, cls: "read" | "merge" | "exclusive", local: boolean): void {
++    const units = cls === "read" ? UNIT.read : 1;
++    this.load.add("*", units);
++    if (cls === "exclusive") return;
++    this.load.add(`cpu/${req.origin}`, this.deps.config.cpuMs[cls] / 1000);
++    if (local && !req.patient) this.load.add(req.origin, units);
++  }
++
+   protected ctx(req: OpRequest): Ctx {
+     return { region: this.region, replica: this.name, origin: req.origin, now: this.deps.clock.now(), id: this.id, key: req.key };
+   }
+diff --git a/runtime/test/adaptive.sim.test.ts b/runtime/test/adaptive.sim.test.ts
+new file mode 100644
+index 0000000..4e8cd89
+--- /dev/null
++++ b/runtime/test/adaptive.sim.test.ts
+@@ -0,0 +1,186 @@
++/** `policy: "adaptive"`: what it promises about cost, and that nothing is oversold while it switches. */
++import { describe, expect, it } from "vitest";
++import { shareFor } from "../src/core/adaptive.js";
++import { seeded } from "../src/core/clock.js";
++import { type DeepPartial, type Config } from "../src/core/node.js";
++import { SimWorld, type SimOptions } from "../src/core/sim.js";
++import { counter, defineElastic, quantity, register } from "../src/index.js";
++
++const Budget = defineElastic({
++  name: "Budget",
++  state: { left: quantity(), n: counter(), v: register(0) },
++  create: (s, { units }: { units: number }) => s.left.put(units),
++  methods: ({ read, merge, exclusive }) => ({
++    take: merge((s, { n }: { n: number }) => s.left.take(n) !== null),
++    give: merge((s, { n }: { n: number }) => s.left.put(n)),
++    note: merge((s) => s.n.add(1)),
++    set: exclusive((s, { v }: { v: number }) => s.v.set(v)),
++    look: read((s) => s.left.peek()),
++  }),
++});
++const world = async (units: number, o: SimOptions = {}, config: DeepPartial<Config> = {}) => {
++  const w = new SimWorld(Budget.core, { seed: 1, ...o, config: { policy: "adaptive", ...config } });
++  await w.run(() => w.client.create({ units }));
++  await w.advance(1000);
++  return w;
++};
++const leaderOf = (w: SimWorld): any => [...w.nodes.values()].find((n: any) => n.name.includes("/leader/") && n.active && !n.movedTo);
++/** Poisson calls for `ms`. Resolves when all are answered. */
++const load = async (w: SimWorld, perSec: number, ms: number, call: (i: number) => Promise<unknown>) => {
++  const rand = seeded(7);
++  const all: Promise<unknown>[] = [];
++  await w.run(async () => {
++    for (let t = 0, i = 0; t < ms; i++) {
++      const gap = (-1000 / perSec) * Math.log(1 - rand());
++      t += gap;
++      await w.clock.sleep(gap);
++      all.push(call(i));
++    }
++    await Promise.all(all);
++  });
++  return all.length;
++};
++
++describe("adaptive policy", () => {
++  it("one copy costs what a central object costs: a message and a row per write, and no timer", async () => {
++    const w = await world(1e6);
++    const [m, r, t] = [w.messages, w.storage.rows, w.ticks];
++    const n = await load(w, 1, 120_000, () => w.client.call("eu", "take", { n: 1 }));
++    expect(w.ticks - t).toBeLessThan(10);
++    expect(w.messages - m).toBeLessThanOrEqual(n + 2);
++    expect(w.storage.rows - r).toBeLessThanOrEqual(n + 100); // the leader may move once
++  });
++
++  it("copies come to callers who wait for a far leader, and go when they are gone", async () => {
++    const w = await world(1e6);
++    await load(w, 200, 20_000, (i) => w.client.call(["eu", "asia"][i % 2]!, "take", { n: 1 }));
++    expect([...leaderOf(w).copies.values()].length).toBeGreaterThan(0);
++    await w.advance(90_000);
++    expect(leaderOf(w).copies.size).toBe(0);
++    const t = w.ticks;
++    await w.advance(60_000);
++    expect(w.ticks).toBe(t);
++  });
++
++  it("no copy for exclusive calls, nor for callers who do not wait", async () => {
++    for (const call of [(w: SimWorld) => w.client.call("eu", "set", { v: 1 }), (w: SimWorld) => w.client.call("eu", "note", undefined, { waits: false })]) {
++      const w = await world(1);
++      await load(w, 100, 20_000, () => call(w));
++      expect(leaderOf(w).nextCopy).toBe(0);
++    }
++  });
++
++  it("a busy leader gets help at once, also for callers who do not wait", async () => {
++    const w = await world(1e6);
++    await load(w, 900, 3000, (i) => w.client.call(["eu", "asia", "us-east"][i % 3]!, "note", undefined, { waits: false }));
++    expect(leaderOf(w).copies.size).toBeGreaterThan(0);
++  });
++
++  it("a share covers what goes while a borrow is under way", () => {
++    const steady = { units: 100, takes: 100, squares: 100 };
++    expect(shareFor(steady, 200, 1).low).toBeGreaterThanOrEqual(20);
++    expect(shareFor(steady, 400, 1).low).toBeGreaterThan(shareFor(steady, 200, 1).low);
++    expect(shareFor({ units: 0, takes: 0, squares: 0 }, 200, 5)).toEqual({ low: 0, full: 100 });
++  });
++
++  it("units put on a copy count there at once, also when the leader sells the rest itself", async () => {
++    const w = await world(4000);
++    const copy: any = w.nodes.get(await w.run(() => leaderOf(w).spawnCopy("eu")));
++    await load(w, 100, 10_000, () => w.client.call("eu", "take", { n: 10 }));
++    expect([...copy.tail]).toEqual(["left"]);
++    await w.advance(200);
++    const out: any = await w.run(async () => {
++      await w.client.call("eu", "give", { n: 5 });
++      return w.client.call("eu", "take", { n: 5 });
++    });
++    expect(out).toMatchObject({ ok: true, value: true });
++  });
++
++  it("a copy that has not heard of the retreat does not say that nothing is left", async () => {
++    const w = await world(4000);
++    const copy: any = w.nodes.get(await w.run(() => leaderOf(w).spawnCopy("eu")));
++    await w.advance(300);
++    await w.run(() => w.client.call("eu", "note", undefined)); // the router learns of the copy
++    Object.assign(leaderOf(w), { tight: new Set(["left"]), measure: () => {} }); // it has just decided so
++    expect(copy.tail.size).toBe(0);
++    expect(copy.share("left").count).toBeLessThan(50);
++    expect(await w.run(() => w.client.call("eu", "take", { n: 50 }))).toMatchObject({ ok: true, value: true, served: leaderOf(w).name });
++  });
++
++  it.each(["fixed", "adaptive"] as const)("%s: a write survives if the last gossip of its copy is lost while the copy is asked to gossip again", async (policy) => {
++    let lose = false;
++    const w = await world(1000, { fault: ({ method, args }) => (lose && method === "gossip" && JSON.stringify(args).includes('"+') ? ((lose = false), "request") : null) }, { policy });
++    const name: string = await w.run(() => leaderOf(w).spawnCopy("eu") as Promise<string>);
++    const copy: any = w.nodes.get(name);
++    await w.advance(1500);
++    await w.run(async () => {
++      expect(await copy.op({ op: "give", args: { n: 7 }, origin: "eu" })).toMatchObject({ ok: true, served: name });
++      while (copy.gossiping) await copy.gossiping;
++      lose = copy.pendingCount > 0;
++      expect(lose).toBe(true);
++      copy.retire();
++      await w.clock.sleep(2);
++      await copy.gossip();
++    });
++    expect(lose).toBe(false);
++    await w.advance(5000);
++    const audit = (await w.run(() => w.client.audit()))!;
++    expect(audit.problems).toEqual([]);
++    expect(audit.minted).toBe(1007);
++  });
++
++  it("a small object keeps a short log, and destroy leaves none of it", async () => {
++    for (const writes of [20, 300]) {
++      const w = await world(1);
++      const logRows = () => [...(w as any).disks.values()].flatMap((d: Map<string, unknown>) => [...d.keys()].filter((k) => k.startsWith("j/log/")));
++      await load(w, 50, writes * 20, () => w.client.call("us-east", "note", undefined));
++      expect(logRows().length).toBeGreaterThan(5);
++      expect(logRows().length).toBeLessThan(60);
++      await w.run(() => w.client.destroy());
++      expect(logRows()).toEqual([]);
++    }
++  });
++
++  it("sells exactly what there is while it switches, under loss, doubled messages and crashes", async () => {
++    for (let seed = 1; seed <= Number(process.env.SEEDS ?? 6); seed++) {
++      let calm = true;
++      const w: SimWorld = await world(1500, { seed, fault: () => (!calm && w.rand() < 0.02 ? (w.rand() < 0.5 ? "request" : "reply") : null) });
++      const inner = w.net.call.bind(w.net);
++      (w.net as any).call = (from: string, to: string, method: string, args: any) => {
++        // Every message between nodes may arrive a second time.
++        if (!calm && method !== "op" && w.rand() < 0.03) void w.clock.sleep(w.rand() * 2000).then(() => inner(from, to, method, structuredClone(args))).catch(() => {});
++        return inner(from, to, method, args);
++      };
++      calm = false;
++      let sold = 0;
++      let unknown = 0;
++      void (async () => {
++        while (!calm) {
++          await w.clock.sleep(700);
++          const names = [...w.nodes.keys()].filter((n) => !n.includes("/dir/"));
++          if (!calm) w.crash(names[Math.floor(w.rand() * names.length)]!, w.rand() * 400);
++        }
++      })();
++      const order = ["asia", "eu", "us-east"];
++      await load(w, 250, 15_000, async (i) => {
++        const at = order[Math.min(2, Math.floor(i / 1250))]!;
++        const out: any = await w.client.call(i % 5 ? at : "sa", "take", { n: 1 });
++        if (out.ok && out.value) sold++;
++        else if (!out.ok && out.ran === "unknown") unknown++;
++      });
++      calm = true;
++      await w.advance(20_000);
++      // What is left can be sold, and then nothing more.
++      for (let i = 0; i < 1600; i++) {
++        const out: any = await w.run(() => w.client.call("eu", "take", { n: 1 }));
++        if (out.ok && !out.value) break;
++        if (out.ok) sold++;
++      }
++      const audit = (await w.run(() => w.client.audit()))!;
++      expect(audit.problems, `seed ${seed}`).toEqual([]);
++      expect(audit.spent, `seed ${seed}`).toBe(1500);
++      expect(sold, `seed ${seed}`).toBeLessThanOrEqual(1500);
++      expect(sold + unknown, `seed ${seed}`).toBeGreaterThanOrEqual(1500);
++    }
++  });
++});
+diff --git a/runtime/test/stress/harness.ts b/runtime/test/stress/harness.ts
+index ad0577c..a722ebe 100644
+--- a/runtime/test/stress/harness.ts
++++ b/runtime/test/stress/harness.ts
+@@ -14,6 +14,7 @@
+  *    kind of call works again, and that exactly what is left can be sold.
+  */
+ import type { CallOptions, ElasticClient } from "../../src/core/client.js";
++import { tuning } from "../../src/core/adaptive.js";
+ import { seeded } from "../../src/core/clock.js";
+ import { limits as disk } from "../../src/core/journal.js";
+ import { Leader, limits } from "../../src/core/leader.js";
+@@ -31,6 +32,14 @@ const PIVOTS: Record<string, number> = { activate: 0.3, prepare: 0.15, init: 0.0
+ export const NOTHING = { acked: 0, lives: 0, soldOut: 0, unknown: 0, replayed: 0, full: 0, refusedKeys: 0, silent: 0, compacted: 0, idle: 0, looks: 0, exact: 0, audits: 0, moves: 0, crashes: 0, spawned: 0, soldTheRest: 0, careful: 0, youngKeys: 0, laws: 0, ambushes: 0, versions: 0, diskFaults: 0 };
+ export type Stats = typeof NOTHING;
+ 
++/** `POLICY=adaptive`: the same runs under the adaptive policy, tuned so that copies, moves and the last units of a quantity come and go all the time. */
++const ADAPTIVE = process.env.POLICY === "adaptive";
++function restless(seed: number): typeof tuning {
++  const r = seeded(seed * 104_729 + 7); // its own, so that the mix below stays what it was
++  const one = <T>(...xs: T[]): T => xs[Math.floor(r() * xs.length)]!;
++  return { ...tuning, tauMs: one(200, 1000), overhead: one(1, 5, 20), batch: one(2, 5, 20), calmMs: one(100, 600), hot: one(0.05, 0.6), cool: one(0.03, 0.35), votes: one(6, 20), moveGain: one(0.05, 0.35), moveEveryMs: one(300, 1500) };
++}
++
+ /** The mix of one seed. */
+ function plan(seed: number) {
+   const r = seeded(seed * 7919 + 13);
+@@ -96,7 +105,8 @@ const canonical = (x: unknown): string => (typeof x !== "object" || x === null ?
+ interface Acked { id: string; op: string; args: Args; value: any; key?: string; began: number; ended: number; first: boolean }
+ 
+ export async function stress(seed: number): Promise<Stats & { digest: string }> {
+-  const was = [{ ...limits }, { ...disk }] as const;
++  const was = [{ ...limits }, { ...disk }, { ...tuning }] as const;
++  if (ADAPTIVE) Object.assign(tuning, restless(seed));
+   restartRuns();
+   const p = plan(seed);
+   Object.assign(limits, { log: p.logEntries, compactShare: 1e9 });
+@@ -106,6 +116,7 @@ export async function stress(seed: number): Promise<Stats & { digest: string }>
+   } finally {
+     Object.assign(limits, was[0]);
+     Object.assign(disk, was[1]);
++    Object.assign(tuning, was[2]);
+   }
+ }
+ 
+@@ -132,6 +143,7 @@ async function go(seed: number, p: ReturnType<typeof plan>): Promise<Stats & { d
+     seed,
+     latency: { scale: p.scale },
+     config: {
++      ...(ADAPTIVE && { policy: "adaptive" as const }),
+       gossipMs: p.gossipMs,
+       retireAfterMs: p.retireAfterMs,
+       leaderCooldownMs: 1500,

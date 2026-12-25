@@ -1,0 +1,135 @@
+{
+ "kind": "measured",
+ "where": "local workerd, one laptop, no injected latency",
+ "load": 7.899,
+ "rows": [
+  {
+   "rate": 50,
+   "system": "central",
+   "calls": 747,
+   "p50": 6.204,
+   "p99": 39.54,
+   "p50ByRound": [
+    12.75,
+    5.562,
+    10.14
+   ]
+  },
+  {
+   "rate": 50,
+   "system": "fixed",
+   "calls": 747,
+   "p50": 7.354,
+   "p99": 13.86,
+   "p50ByRound": [
+    7.482,
+    7.39,
+    7.101
+   ],
+   "stats": [
+    {
+     "rowsPerCall": 1.003,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 0.9933,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 1.003,
+     "copies": 0
+    }
+   ]
+  },
+  {
+   "rate": 50,
+   "system": "adaptive",
+   "calls": 747,
+   "p50": 8.368,
+   "p99": 23.34,
+   "p50ByRound": [
+    8.408,
+    8.641,
+    8.096
+   ],
+   "stats": [
+    {
+     "rowsPerCall": 1.003,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 1.003,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 1.003,
+     "copies": 0
+    }
+   ]
+  },
+  {
+   "rate": 150,
+   "system": "central",
+   "calls": 2247,
+   "p50": 5.215,
+   "p99": 271.9,
+   "p50ByRound": [
+    4.786,
+    17.26,
+    5.12
+   ]
+  },
+  {
+   "rate": 150,
+   "system": "fixed",
+   "calls": 2247,
+   "p50": 7.314,
+   "p99": 97.52,
+   "p50ByRound": [
+    6.78,
+    7.597,
+    7.539
+   ],
+   "stats": [
+    {
+     "rowsPerCall": 0.9722,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 0.9344,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 0.9411,
+     "copies": 0
+    }
+   ]
+  },
+  {
+   "rate": 150,
+   "system": "adaptive",
+   "calls": 2247,
+   "p50": 9.26,
+   "p99": 266.2,
+   "p50ByRound": [
+    7.866,
+    8.525,
+    33.36
+   ],
+   "stats": [
+    {
+     "rowsPerCall": 0.9656,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 0.9189,
+     "copies": 0
+    },
+    {
+     "rowsPerCall": 0.5689,
+     "copies": 0
+    }
+   ]
+  }
+ ]
+}

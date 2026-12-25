@@ -1,0 +1,8 @@
+{
+  // Local only: `wrangler dev`, started and stopped by measure.ts. Never deployed.
+  "name": "adaptive-measure",
+  "main": "./index.ts",
+  "compatibility_date": "2026-07-01",
+  "durable_objects": { "bindings": [{ "name": "FIXED", "class_name": "FixedDO" }, { "name": "ADAPTIVE", "class_name": "AdaptiveDO" }, { "name": "CENTRAL", "class_name": "CentralDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FixedDO", "AdaptiveDO", "CentralDO"] }]
+}

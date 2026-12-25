@@ -1,0 +1,34 @@
+{
+ "kind": "simulated",
+ "runtime": "commit 0242e09",
+ "seeds": 1,
+ "rows": [
+  {
+   "class": "read",
+   "calls": 1248,
+   "meanMs": 4.64,
+   "copies": 1,
+   "started": 1,
+   "messagesPerCall": 1.315,
+   "rowsPerCall": 0.003205
+  },
+  {
+   "class": "merge",
+   "calls": 1248,
+   "meanMs": 6.47,
+   "copies": 1,
+   "started": 1,
+   "messagesPerCall": 1.313,
+   "rowsPerCall": 1.311
+  },
+  {
+   "class": "exclusive",
+   "calls": 1248,
+   "meanMs": 102.7,
+   "copies": 1,
+   "started": 1,
+   "messagesPerCall": 1.05,
+   "rowsPerCall": 1.003
+  }
+ ]
+}

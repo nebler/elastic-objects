@@ -1,0 +1,127 @@
+{
+ "kind": "simulated",
+ "runtime": "commit 0242e09",
+ "seeds": 3,
+ "rows": [
+  {
+   "settings": "shipped",
+   "rate": 0.1,
+   "started": 0,
+   "moves": 0,
+   "meanCopies": 0,
+   "cost": 5.209,
+   "p50": 91.96,
+   "p99": 310.6
+  },
+  {
+   "settings": "shipped",
+   "rate": 0.5,
+   "started": 0,
+   "moves": 0,
+   "meanCopies": 0,
+   "cost": 4.461,
+   "p50": 99.37,
+   "p99": 302.9
+  },
+  {
+   "settings": "shipped",
+   "rate": 1,
+   "started": 0,
+   "moves": 0,
+   "meanCopies": 0,
+   "cost": 3.689,
+   "p50": 101.7,
+   "p99": 292.4
+  },
+  {
+   "settings": "shipped",
+   "rate": 3,
+   "started": 6,
+   "moves": 1,
+   "meanCopies": 0.08867,
+   "cost": 3.402,
+   "p50": 98.16,
+   "p99": 214.4
+  },
+  {
+   "settings": "shipped",
+   "rate": 10,
+   "started": 11,
+   "moves": 101,
+   "meanCopies": 2.925,
+   "cost": 7.432,
+   "p50": 5.608,
+   "p99": 314.6
+  },
+  {
+   "settings": "shipped",
+   "rate": 30,
+   "started": 10,
+   "moves": 99,
+   "meanCopies": 4.53,
+   "cost": 5.008,
+   "p50": 5.556,
+   "p99": 485.3
+  },
+  {
+   "settings": "tuned",
+   "rate": 0.1,
+   "started": 63,
+   "moves": 0,
+   "meanCopies": 0.7714,
+   "cost": 48.5,
+   "p50": 91.49,
+   "p99": 301.3
+  },
+  {
+   "settings": "tuned",
+   "rate": 0.5,
+   "started": 138,
+   "moves": 0,
+   "meanCopies": 2.648,
+   "cost": 29.04,
+   "p50": 5.762,
+   "p99": 312.4
+  },
+  {
+   "settings": "tuned",
+   "rate": 1,
+   "started": 129,
+   "moves": 0,
+   "meanCopies": 3.734,
+   "cost": 19.59,
+   "p50": 5.642,
+   "p99": 289.9
+  },
+  {
+   "settings": "tuned",
+   "rate": 3,
+   "started": 53,
+   "moves": 0,
+   "meanCopies": 4.674,
+   "cost": 10.39,
+   "p50": 5.548,
+   "p99": 285.3
+  },
+  {
+   "settings": "tuned",
+   "rate": 10,
+   "started": 8,
+   "moves": 0,
+   "meanCopies": 4.972,
+   "cost": 6.01,
+   "p50": 5.514,
+   "p99": 171.1
+  },
+  {
+   "settings": "tuned",
+   "rate": 30,
+   "started": 6,
+   "moves": 0,
+   "meanCopies": 4.985,
+   "cost": 4.031,
+   "p50": 5.514,
+   "p99": 9.188
+  }
+ ]
+}

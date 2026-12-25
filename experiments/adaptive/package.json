@@ -1,0 +1,21 @@
+{
+  "name": "@elastic-objects/adaptive",
+  "private": true,
+  "type": "module",
+  "description": "Can an elastic object be made never materially worse than one central object? Imports ../../runtime/src and ../allowance-bench/src.",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "today": "tsx src/today.ts flapping & (tsx src/today.ts classes; tsx src/today.ts single); wait",
+    "bench": "node run.mjs",
+    "hazards": "tsx --tsconfig \"$(node -p 'require(\"os\").tmpdir()')/elastic-adaptive/tsconfig.json\" src/hazards.ts",
+    "margins": "node margins.mjs",
+    "measure": "tsx worker/measure.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --tsconfig \"$(node -p 'require(\"os\").tmpdir()')/elastic-adaptive/tsconfig.json\" tests/alongside.ts && node tests/same.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,4 @@
+.blood/
+target/
+node_modules/
+*.log

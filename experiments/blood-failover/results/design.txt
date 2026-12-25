@@ -1,0 +1,51 @@
+PROVED   writes2 bug=None fence=Off: 54405 states, 280737 edges, depth 23, 273 ms
+           in 6425 of these a later leader has answered a new call
+           peak memory 32 MB
+PROVED   writes2x3 bug=None fence=Off: 864006 states, 5019295 edges, depth 25, 5629 ms
+           in 153108 of these a later leader has answered a new call
+           peak memory 541 MB
+PROVED   returns bug=None fence=Off: 939225 states, 5415337 edges, depth 30, 5721 ms
+           in 50285 of these a later leader has answered a new call
+           peak memory 620 MB
+PROVED   writes3 bug=None fence=Off: 5624 states, 25022 edges, depth 20, 29 ms
+           in 717 of these a later leader has answered a new call
+           peak memory 1 MB
+PROVED   writes3x2 bug=None fence=Off: 105926 states, 539177 edges, depth 24, 531 ms
+           in 22880 of these a later leader has answered a new call
+           peak memory 60 MB
+PROVED   ballots4 bug=None fence=Off: 1986483 states, 11386323 edges, depth 31, 14087 ms
+           in 313481 of these a later leader has answered a new call
+           peak memory 1261 MB
+PROVED   rivals bug=None fence=Off: 867 states, 3324 edges, depth 13, 2 ms
+           in 62 of these a later leader has answered a new call
+           peak memory 0 MB
+PROVED   rivals2 bug=None fence=Off: 11817 states, 54764 edges, depth 17, 73 ms
+           in 1572 of these a later leader has answered a new call
+           peak memory 5 MB
+PROVED   reads bug=None fence=Off: 3046 states, 19751 edges, depth 20, 17 ms
+           in 880 of these a later leader has answered a new call
+           peak memory 2 MB
+PROVED   reads2 bug=None fence=Off: 45105 states, 318576 edges, depth 27, 401 ms
+           in 11551 of these a later leader has answered a new call
+           peak memory 26 MB
+PROVED   units bug=None fence=Off: 34884 states, 174673 edges, depth 24, 205 ms
+           in 6905 of these a later leader has answered a new call
+           peak memory 1 MB
+PROVED   units2 bug=None fence=Off: 676177 states, 4176972 edges, depth 31, 6200 ms
+           in 145325 of these a later leader has answered a new call
+           peak memory 476 MB
+PROVED   mark bug=None fence=Off: 8615 states, 43882 edges, depth 20, 37 ms
+           in 0 of these a later leader has answered a new call
+           peak memory 2 MB
+PROVED   mark2 bug=None fence=Off: 221236 states, 1353516 edges, depth 28, 1493 ms
+           in 0 of these a later leader has answered a new call
+           peak memory 115 MB
+PROVED   reset bug=None fence=Off: 873788 states, 5997945 edges, depth 30, 7331 ms
+           in 97077 of these a later leader has answered a new call
+           peak memory 574 MB
+PROVED   twins bug=None fence=Off: 3046 states, 19751 edges, depth 20, 19 ms
+           in 880 of these a later leader has answered a new call
+           peak memory 1 MB
+PROVED   returns bug=StaleSync fence=Off: 1049090 states, 6184504 edges, depth 30, 7803 ms
+           in 57807 of these a later leader has answered a new call
+           peak memory 756 MB

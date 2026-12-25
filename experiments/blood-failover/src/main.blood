@@ -1,0 +1,98 @@
+/// Explores one scenario, named by the variable RUN, and prints what happened.
+/// `BUG` breaks a rule, `FENCE` picks the treatment of the vaults at the end of a life,
+/// `MAX` is the most states to visit.
+namespace elastic.failover_report
+
+fn say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(line) ?? ()
+    std.sys.Stdio.write_out("\n") ?? ()
+}
+
+fn number(digits: str) -> u64 {
+    let n: u64 = 0
+    for b in std.bytes.of_str(digits) { n = n * 10 + (b.to_u64() - 48) }
+    n
+}
+
+fn bug_named(name: str) -> Option<elastic.failover_model.Bug> {
+    for b in [elastic.failover_model.Bug.None, .SaysNo, .StaleSync, .NoFence, .EpochBlind, .ForgetsPromise, .TakesGap, .AppendsToOld, .AnyTable, .LongestTable, .TrustsOld, .OneVault, .KeepsOldLife, .AckEarly, .KeyBlind, .GrantEarly, .ReturnAckEarly, .PutBack, .NoLease, .IgnoresLease, .ForgetsLease, .SlowClock, .OldRelease, .LateReply, .OldConfirm, .SendEarly, .MarkAfter, .RefundsAll] {
+        if "$b" == "Bug.$name" { return .Some(b) }
+    }
+    .None
+}
+fn fence_named(name: str) -> Option<elastic.failover_model.Fence> {
+    for f in [elastic.failover_model.Fence.Off, .Epoch, .EpochAndLease, .Census, .CensusFirst] { if "$f" == "Fence.$name" { return .Some(f) } }
+    .None
+}
+
+fn scenario(name: str) -> Option<elastic.failover_model.Model> {
+    match name {
+        // Slots: 0 the first leader, 1 its successor, 2 a rival of the same generation, 3 a third generation.
+        "writes2" => .Some(.{}),
+        "writes2x3" => .Some(.{ calls: 3 }),
+        "writes3" => .Some(.{ nodes: 3, gens: [1, 2, 3, 3], calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "writes3x2" => .Some(.{ nodes: 3, gens: [1, 2, 3, 3], calls: 2, rows: 4, runs: [1, 1, 1, 1] }),
+        "ballots4" => .Some(.{ nodes: 3, gens: [1, 2, 3, 3], calls: 2, rows: 3, runs: [1, 1, 2, 1] }),
+        "rivals" => .Some(.{ nodes: 3, calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "rivals2" => .Some(.{ nodes: 3, calls: 2, rows: 3, runs: [1, 1, 1, 1] }),
+        "returns" => .Some(.{ runs: [2, 2, 1, 1] }),
+        "reads" => .Some(.{ reads: true, calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "reads2" => .Some(.{ reads: true, calls: 1, rows: 3 }),
+        "twins" => .Some(.{ reads: true, calls: 1, rows: 3, gens: [1, 1, 1, 1], names: [0, 0, 1, 2], runs: [1, 2, 1, 1] }),
+        "units" => .Some(.{ calls: 1, units: 2, borrows: 1, returns: true, rows: 4, runs: [1, 1, 1, 1] }),
+        "units2" => .Some(.{ calls: 1, units: 2, borrows: 2, returns: true, rows: 5, runs: [1, 1, 1, 1] }),
+        "destroy" => .Some(.{ end: .Destroy, calls: 1, rows: 4, runs: [1, 1, 1, 1] }),
+        "destroy-reads" => .Some(.{ end: .Destroy, reads: true, calls: 0, rows: 3, runs: [1, 1, 1, 1] }),
+        "destroy-copy" => .Some(.{ end: .Destroy, copy: true, calls: 0, rows: 4, runs: [1, 1, 1, 1] }),
+        "destroy-all" => .Some(.{ end: .Destroy, copy: true, reads: true, calls: 1, rows: 4, runs: [1, 1, 1, 1] }),
+        "reset" => .Some(.{ end: .Reset, nodes: 3, epochs: [1, 1, 2, 1], gens: [1, 2, 1, 1], names: [0, 1, 0, 2], calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "reset-reads" => .Some(.{ end: .Reset, nodes: 3, epochs: [1, 1, 2, 1], gens: [1, 2, 1, 1], names: [0, 1, 0, 2], reads: true, calls: 0, rows: 2, runs: [1, 1, 1, 1] }),
+        "reset-copy" => .Some(.{ end: .Reset, nodes: 3, epochs: [1, 1, 2, 1], gens: [1, 2, 1, 1], names: [0, 1, 0, 2], copy: true, calls: 0, rows: 3, runs: [1, 1, 1, 1] }),
+        "reset-copy2" => .Some(.{ end: .Reset, nodes: 2, epochs: [1, 2, 1, 1], gens: [1, 1, 1, 1], names: [0, 0, 1, 2], copy: true, calls: 0, rows: 3, runs: [1, 1, 1, 1] }),
+        "reset-reads2" => .Some(.{ end: .Reset, nodes: 2, epochs: [1, 2, 1, 1], gens: [1, 1, 1, 1], names: [0, 0, 1, 2], reads: true, calls: 0, rows: 3, runs: [1, 1, 1, 1] }),
+        "create" => .Some(.{ end: .DestroyThenCreate, nodes: 3, epochs: [1, 1, 3, 1], gens: [1, 2, 1, 1], names: [0, 1, 0, 2], calls: 1, rows: 3, runs: [1, 1, 1, 1] }),
+        "mark" => .Some(.{ mark: true, calls: 0, rows: 4, runs: [1, 1, 1, 1] }),
+        "mark2" => .Some(.{ mark: true, calls: 0, rows: 4 }),
+        _ => .None,
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } {
+    let name = std.sys.Env.var("RUN") ?? ""
+    let bug = std.sys.Env.var("BUG") ?? "None"
+    let fence = std.sys.Env.var("FENCE") ?? "Off"
+    let max = number(std.sys.Env.var("MAX") ?? "3000000")
+    let .Some(m) = scenario(name) else { say("no scenario $name"); return }
+    let .Some(b) = bug_named(bug) else { say("no bug $bug"); return }
+    let .Some(f) = fence_named(fence) else { say("no fence $fence"); return }
+    m.bug = b
+    m.fence = f
+    // An unfolded trace names each vault by one number from start to end.
+    if (std.sys.Env.var("FOLD") ?? "1") == "0" { m.fold = false }
+    if std.sys.Env.var("TWIN_WAIT") is .Some(_) { m.wait_for_twin = true }
+    if std.sys.Env.var("STRICT") is .Some(_) { m.strict = true }
+    let label = "$name bug=$bug fence=$fence"
+    let t = std.perf.now_ns()
+    let r = verify.spec<elastic.failover_model.Model, elastic.failover_model.World, elastic.failover_model.Act>(m).try_explore(.{ name: "failover", max_states: .Some(max) })
+    let ms = (std.perf.now_ns() - t) / 1_000_000
+    match r.verdict {
+        .Proved { stats: .Graph { states, edges, depth, .. } } => say("PROVED   $label: $states states, $edges edges, depth $depth, $ms ms"),
+        .Bounded { states, edges, depth, .. } => say("BOUNDED  $label: $states states, $edges edges, depth $depth, $ms ms (not a proof)"),
+        .Violated { id, witness, .. } => {
+            let kind = id.text()
+            let seen = r.space.states_len()
+            if witness is .Trace { steps, .. } {
+                let n = steps.len()
+                say("VIOLATED $label: $kind, $n steps, $seen states, $ms ms")
+                for s in steps { say("           $s") }
+            }
+        },
+        .Unknown { detail, .. } => say("UNKNOWN  $label: $detail"),
+        _ => say("?        $label"),
+    }
+    if !(r.verdict is .Violated { .. }) {
+        let n: u64 = 0
+        for i in 0..r.space.states_len() { if r.space.get_cloned(i) is .Some(w) && elastic.failover_model.worth(m, w) { n += 1 } }
+        say("           in $n of these a later leader has answered a new call")
+    }
+}

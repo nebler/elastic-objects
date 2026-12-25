@@ -1,0 +1,3 @@
+PROVED   create bug=None fence=CensusFirst: 5207792 states, 32126348 edges, depth 33, 53079 ms
+           in 536064 of these a later leader has answered a new call
+           peak memory 2858 MB

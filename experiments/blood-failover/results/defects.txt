@@ -1,0 +1,291 @@
+VIOLATED writes2 bug=SaysNo fence=Off: failover failover custom:a caller was told that its call did not run, and it did, 9 steps, 36638 states, 89 ms
+           Act.CallArrives { 0: 0, 1: 2 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Refused { 0: 0 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+VIOLATED writes2 bug=NoFence fence=Off: failover failover custom:an old leader committed a row that its successor does not have, 7 steps, 15837 states, 34 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.PromiseArrives { 0: 1, 1: 2 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+VIOLATED writes2 bug=ForgetsPromise fence=Off: failover failover custom:an old leader committed a row that its successor does not have, 7 steps, 8113 states, 15 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.PromiseArrives { 0: 1, 1: 2 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+VIOLATED writes2 bug=TakesGap fence=Off: failover failover custom:a table has a gap, 7 steps, 6222 states, 9 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.CallArrives { 0: 0, 1: 2 }
+           Act.Ask { 0: 0 }
+           Act.PromiseArrives { 0: 0, 1: 0 }
+           Act.LateWriteArrives { 0: 0, 1: 1, 2: 3 }
+           Act.PromiseArrives { 0: 0, 1: 1 }
+           Act.Elected { 0: 0, 1: 3 }
+VIOLATED writes2 bug=AppendsToOld fence=Off: failover failover custom:a call was applied twice, 13 steps, 127666 states, 468 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.Ask { 0: 0 }
+           Act.PromiseArrives { 0: 0, 1: 0 }
+           Act.PromiseArrives { 0: 0, 1: 1 }
+           Act.Elected { 0: 0, 1: 3 }
+           Act.CallArrives { 0: 0, 1: 2 }
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.LateWriteArrives { 0: 0, 1: 2, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 2, 2: 3 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 2 }
+           Act.Elected { 0: 1, 1: 3 }
+VIOLATED writes2 bug=AnyTable fence=Off: failover failover custom:an old leader committed a row that its successor does not have, 7 steps, 6716 states, 10 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 0, 1: 2, 2: 2 }
+VIOLATED writes3x2 bug=LongestTable fence=Off: failover failover custom:an old leader committed a row that its successor does not have, 13 steps, 165115 states, 1063 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.PromiseArrives { 0: 1, 1: 2 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Ask { 0: 2 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.PromiseArrives { 0: 2, 1: 1 }
+           Act.Elected { 0: 2, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 2, 2: 2 }
+VIOLATED ballots4 bug=TrustsOld fence=Off: failover failover custom:an acknowledged call is lost, 17 steps, 827181 states, 4759 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 1 }
+           Act.Ask { 0: 2 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.Elected { 0: 2, 1: 3 }
+           Act.WriteArrives { 0: 2, 1: 1, 2: 2 }
+           Act.Answer { 0: 2, 1: 1 }
+           Act.Ask { 0: 2 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.Elected { 0: 2, 1: 3 }
+VIOLATED writes2 bug=OneVault fence=Off: failover failover custom:an old leader committed a row that its successor does not have, 5 steps, 2384 states, 4 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+VIOLATED writes2 bug=AckEarly fence=Off: failover failover custom:an acknowledged call is lost, 6 steps, 3104 states, 4 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.Answer { 0: 0, 1: 1 }
+           Act.Ask { 0: 0 }
+           Act.PromiseArrives { 0: 0, 1: 0 }
+           Act.PromiseArrives { 0: 0, 1: 1 }
+           Act.Elected { 0: 0, 1: 3 }
+VIOLATED writes2 bug=KeyBlind fence=Off: failover failover custom:a call was applied twice, 7 steps, 4873 states, 8 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.Ask { 0: 0 }
+           Act.PromiseArrives { 0: 0, 1: 0 }
+           Act.LateWriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.PromiseArrives { 0: 0, 1: 1 }
+           Act.Elected { 0: 0, 1: 3 }
+           Act.CallArrives { 0: 0, 1: 1 }
+VIOLATED units bug=GrantEarly fence=Off: failover failover custom:a unit is in two places, 8 steps, 3822 states, 8 ms
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.Borrow
+           Act.BorrowArrives { 0: 0 }
+           Act.GrantSent { 0: 0 }
+           Act.LoanArrives { 0: 0 }
+VIOLATED units bug=ReturnAckEarly fence=Off: failover failover custom:a unit is lost, 13 steps, 27990 states, 97 ms
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.Borrow
+           Act.BorrowArrives { 0: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.GrantSent { 0: 1 }
+           Act.LoanArrives { 0: 0 }
+           Act.CopyReturns
+           Act.ReturnArrives { 0: 0 }
+           Act.ReturnAcked { 0: 0 }
+VIOLATED units bug=PutBack fence=Off: failover failover custom:a unit is in two places, 9 steps, 6378 states, 20 ms
+           Act.Borrow
+           Act.BorrowArrives { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.GrantSent { 0: 0 }
+           Act.LoanArrives { 0: 0 }
+           Act.CopyReturns
+           Act.ReturnArrives { 0: 0 }
+           Act.CopyPutsBack
+VIOLATED reads bug=NoLease fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 11 steps, 5369 states, 16 ms
+           Act.Ask { 0: 1 }
+           Act.LeaseEnds { 0: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.LeaseEnds { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+VIOLATED reads bug=IgnoresLease fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 11 steps, 30255 states, 126 ms
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.LeaseCounts { 0: 0, 1: 1 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+VIOLATED reads bug=ForgetsLease fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 13 steps, 37812 states, 160 ms
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.LeaseCounts { 0: 0, 1: 1 }
+           Act.Ask { 0: 1 }
+           Act.VaultRestarts { 0: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.VaultRestarts { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+VIOLATED reads bug=SlowClock fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 13 steps, 37812 states, 171 ms
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.LeaseCounts { 0: 0, 1: 1 }
+           Act.Ask { 0: 1 }
+           Act.LeaseEnds { 0: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.LeaseEnds { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+VIOLATED reads bug=OldRelease fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 15 steps, 61288 states, 447 ms
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.GivesLeaseBack { 0: 0 }
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.LateReleaseArrives { 0: 0, 1: 0 }
+           Act.LeaseCounts { 0: 0, 1: 1 }
+           Act.LateReleaseArrives { 0: 0, 1: 1 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+VIOLATED reads bug=LateReply fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 15 steps, 58834 states, 325 ms
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.GivesLeaseBack { 0: 0 }
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.Ask { 0: 1 }
+           Act.LeaseEnds { 0: 1 }
+           Act.LeaseCounts { 0: 0, 1: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.LeaseEnds { 0: 2 }
+           Act.PromiseArrives { 0: 1, 1: 2 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+VIOLATED reads bug=OldConfirm fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 14 steps, 14012 states, 88 ms
+           Act.Ask { 0: 1 }
+           Act.LeaseEnds { 0: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.LeaseEnds { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.ReadThenAsk { 0: 0 }
+           Act.ConfirmedAfter { 0: 0, 1: 0 }
+           Act.ConfirmedAfter { 0: 0, 1: 1 }
+           Act.ReadAnswered { 0: 0 }
+VIOLATED mark bug=SendEarly fence=Off: failover failover custom:the provider billed a call whose money was given back, 11 steps, 8186 states, 29 ms
+           Act.HoldArrives { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.HoldAnswered { 0: 0 }
+           Act.MarkArrives { 0: 0 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.HoldExpires { 0: 1 }
+           Act.ProviderCalled
+VIOLATED mark bug=MarkAfter fence=Off: failover failover custom:the provider billed a call whose money was given back, 6 steps, 373 states, 0 ms
+           Act.HoldArrives { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.HoldAnswered { 0: 0 }
+           Act.HoldExpires { 0: 0 }
+           Act.ProviderCalled
+VIOLATED mark bug=RefundsAll fence=Off: failover failover custom:the provider billed a call whose money was given back, 10 steps, 4330 states, 9 ms
+           Act.HoldArrives { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.HoldAnswered { 0: 0 }
+           Act.MarkArrives { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 3 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 3 }
+           Act.MarkAnswered { 0: 0 }
+           Act.HoldExpires { 0: 0 }
+           Act.ProviderCalled
+VIOLATED reset bug=EpochBlind fence=CensusFirst: failover failover custom:an old leader committed a row that its successor does not have, 9 steps, 41682 states, 131 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.PromiseArrives { 0: 1, 1: 2 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.EndLife
+           Act.FenceArrives { 0: 1 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+VIOLATED reset bug=KeepsOldLife fence=CensusFirst: failover failover custom:a new life has data of the old one, 9 steps, 18088 states, 44 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.EndLife
+           Act.FenceArrives { 0: 0 }
+           Act.FenceArrives { 0: 1 }
+           Act.Ask { 0: 2 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.PromiseArrives { 0: 2, 1: 1 }
+           Act.Elected { 0: 2, 1: 3 }

@@ -1,0 +1,883 @@
+/// The vault failover protocol: leaders that write to three vaults, takeover, leases,
+/// one copy with units, the end of an object's life and a new one.
+///
+/// The network. A message that was once sent can arrive now, later, twice or never, in any
+/// order. It is not stored: what a node may have sent is known from its state, so every
+/// arrival is simply an action that is always allowed. A lost message, a region that is
+/// cut off and a node that is slow are all "the action does not happen (yet)".
+/// A crash with a restart is `Ask`: the process loses its memory and runs for election again.
+///
+/// Time. Nothing here has a clock. A lease "runs" at a vault until `Expire`. The assumption
+/// about clock rates is one rule: a vault's lease ends only after the leader has stopped counting on it.
+namespace elastic.failover_model
+
+/// `.None` is the protocol as designed. Every other value breaks one rule.
+@derive(Eq, Copy, Show)
+pub enum Bug {
+    None,
+    // ── as the patch is written ──
+    /// `Superseded` says `ran: "no"`, and the journal's error message carries that to the caller.
+    SaysNo,
+    /// `QuorumStorage.sync` goes on after a failed message without looking whether it has a new ballot: it sends the new table under the old one.
+    StaleSync,
+    // ── vaults ──
+    /// A vault takes rows under a ballot lower than the one it promised.
+    NoFence,
+    /// The epoch does not count when ballots are compared.
+    EpochBlind,
+    /// The promise is not on disk before the answer, and the vault restarts.
+    ForgetsPromise,
+    /// A vault takes the next row although it lacks the ones before.
+    TakesGap,
+    /// A vault puts the next row on top of another leader's table.
+    AppendsToOld,
+    // ── the new leader ──
+    /// It takes any table that it was shown.
+    AnyTable,
+    /// It takes the longest table, not the one with the highest ballot.
+    LongestTable,
+    /// It counts what it was shown as confirmed, and does not write it back first.
+    TrustsOld,
+    /// One vault is a majority.
+    OneVault,
+    /// It takes the table of another life of the object.
+    KeepsOldLife,
+    // ── answers ──
+    /// The answer leaves before a majority has the row.
+    AckEarly,
+    /// A leader looks for a key only among the calls it ran itself.
+    KeyBlind,
+    /// A grant leaves before a majority has its row.
+    GrantEarly,
+    /// A return is acknowledged before a majority has its row.
+    ReturnAckEarly,
+    /// The copy puts a returned unit back when it hears nothing.
+    PutBack,
+    // ── leases ──
+    /// Reads are answered without a lease or a round trip.
+    NoLease,
+    /// A vault promises to somebody else while the lease runs.
+    IgnoresLease,
+    /// A vault forgets the lease in a restart.
+    ForgetsLease,
+    /// The leader's clock is slower than the bound allows.
+    SlowClock,
+    /// No sessions: a late "I give it back" ends a lease that was given again.
+    OldRelease,
+    /// A late reply revives a lease that the leader has given back.
+    LateReply,
+    /// A reply to an older message counts as the round trip after a read.
+    OldConfirm,
+    // ── the "sent" mark ──
+    /// The call leaves before a majority has the mark.
+    SendEarly,
+    /// The mark is written after the call was sent.
+    MarkAfter,
+    /// A hold that expired is given back, marked or not.
+    RefundsAll,
+}
+
+/// How `destroy` and `reset` treat the vaults.
+@derive(Eq, Copy, Show)
+pub enum Fence {
+    /// The patch: not at all.
+    Off,
+    /// Plan, step 5: a majority of the vaults records the new epoch before the answer.
+    Epoch,
+    /// The same, and a vault answers only once the lease it gave is over.
+    EpochAndLease,
+    /// The same as `Epoch`, and the vaults say who leads and show its table. The leader and the copies in it are stopped, or listed as silent.
+    Census,
+    /// `Census`, and the new life starts only after it.
+    CensusFirst,
+}
+
+/// How a life ends.
+@derive(Eq, Copy, Show)
+pub enum End { Never, Destroy, Reset, DestroyThenCreate }
+
+@derive(Copy)
+pub struct Model {
+    pub bug: Bug = Bug.None,
+    /// Leaders that take part. Slot 0 leads at the start.
+    pub nodes: u64 = 2,
+    pub epochs: [u64; 4] = [1, 1, 1, 1],
+    pub gens: [u64; 4] = [1, 2, 2, 3],
+    /// Two slots with one name are two processes of the same Durable Object.
+    pub names: [u64; 4] = [0, 1, 2, 3],
+    /// How often each may run for election. Slot 0 has done so once.
+    pub runs: [u64; 4] = [2, 1, 1, 1],
+    /// Calls 1..calls. Call 1 has a key and may arrive again and again. The others have none and arrive once.
+    pub calls: u64 = 2,
+    /// Most rows in a table.
+    pub rows: u64 = 4,
+    /// Reads and refusals, with leases.
+    pub reads: bool = false,
+    /// Units at the start, and borrows and returns of the one copy.
+    pub units: u64 = 0,
+    pub borrows: u64 = 0,
+    pub returns: bool = false,
+    pub end: End = End.Never,
+    pub fence: Fence = Fence.Off,
+    /// The leader may start a copy that serves by itself.
+    pub copy: bool = false,
+    /// Also refuse an answer that was on its way when `destroy` returned: the contract's literal sentence.
+    pub strict: bool = false,
+    /// A vault lets the lease of a former process of the same Durable Object run out too.
+    pub wait_for_twin: bool = false,
+    /// A hold, a "sent" mark and one call to a provider.
+    pub mark: bool = false,
+    /// Fold states that differ only in the order of the vaults.
+    pub fold: bool = true,
+}
+
+// Rows. 1, 2 and 3 are the calls.
+const GRANT: u64 = 3        // + the number of the borrow
+const RETURNED: u64 = 6     // + the unit
+const TOMB: u64 = 8
+const INIT: u64 = 9
+const COPY: u64 = 10
+const HOLD: u64 = 11
+const SENT: u64 = 12
+const CHARGED: u64 = 13
+const FREED: u64 = 14
+const HOLE: u64 = 15
+
+@derive(Eq, Hash, Copy, Show)
+enum Phase { Down, Asking, Leading, Closed }
+
+/// One vault, and what the leaders know of it. Lists by leader; sets of leaders are bit masks.
+@derive(Eq, Hash, Copy)
+struct Vault {
+    promised: u8 = 0
+    acc: u8 = 0
+    tab: u32 = 0
+    /// The lease it gave to the holder of `acc` runs.
+    leased: bool = false
+    /// Its promise has reached this candidate, with this ballot and table.
+    got: u8 = 0
+    heard: [u8; 3] = [0, 0, 0]
+    shown: [u32; 3] = [0, 0, 0]
+    /// Rows it has confirmed to this leader's present ballot.
+    acked: [u8; 3] = [0, 0, 0]
+    /// This leader counts on its lease here.
+    counted: u8 = 0
+    /// It has confirmed after this leader's read.
+    after: u8 = 0
+    /// It has recorded the end of the life, and the directory knows.
+    fenced: bool = false
+}
+
+@derive(Eq, Hash, Copy)
+struct Node {
+    phase: Phase = Phase.Down
+    inc: u8 = 0
+    /// This ballot was elected, and `tab` was or may be sent under it.
+    elected: bool = false
+    base: u8 = 0
+    tab: u32 = 0
+    /// The ballot before: its messages may still arrive.
+    old_inc: u8 = 0
+    old_base: u8 = 0
+    old_tab: u32 = 0
+    /// It gave its lease back once.
+    released: bool = false
+    /// It has computed a read that misses an acknowledged call, and waits for a majority.
+    reading: bool = false
+}
+
+@derive(Eq, Hash, Copy, Show)
+enum Wrong { None, StaleRead, OldLeaderWrote, TwoAnswers, Ghost, GhostRead }
+
+@derive(Eq, Hash, Copy)
+pub struct World {
+    v: [Vault; 3]
+    n: [Node; 3]
+    /// By call: the row that was acknowledged, or 0.
+    ack: [u8; 4] = [0, 0, 0, 0]
+    /// Calls without a key that have arrived, calls that were told "did not run", and the life that each call was made to.
+    sent: u8 = 0
+    denied: u8 = 0
+    /// By call: the leaders of the old life that ran it after the end was announced.
+    late: [u8; 4] = [0, 0, 0, 0]
+    life: [u8; 4] = [0, 0, 0, 0]
+    wrong: Wrong = Wrong.None
+    // the copy with units
+    share: u8 = 0
+    sold: u8 = 0
+    seq: u8 = 0
+    arrived: bool = true
+    loans: [u8; 3] = [0, 0, 0]
+    /// 0: none. 1: handed back, not acknowledged. 2: acknowledged.
+    back: u8 = 0
+    back_unit: u8 = 0
+    // the directory
+    /// 0: the first life goes on. 1: it is ending. 2: the answer is out.
+    ending: u8 = 0
+    /// The leader it knows, + 1.
+    lead: u8 = 1
+    knows_copy: bool = false
+    owed: u8 = 0
+    /// Nodes that confirmed, and nodes that the answer names. Bit 4 is the copy.
+    done: u8 = 0
+    silent: u8 = 0
+    /// The newest table that a fenced vault showed.
+    top: u8 = 0
+    top_tab: u32 = 0
+    /// The new life may start, and `create` or `reset` has said that it did.
+    starting: bool = false
+    started: bool = false
+    /// 0: none. 1: serves. 2: stopped.
+    copy: u8 = 0
+    // the "sent" mark: 1 the hold is confirmed, 2 the mark is, 3 the call was sent
+    gate: u8 = 0
+    billed: bool = false
+}
+
+@derive(Eq, Hash, Copy, Show)
+pub enum Act {
+    /// Leader, or leader and vault, or leader and call.
+    Ask(u8), PromiseArrives(u8, u8), LatePromiseArrives(u8, u8),
+    /// Elected by the vaults it heard, without one of them (3: by all).
+    Elected(u8, u8),
+    /// Leader, vault, and how many rows the vault then has.
+    WriteArrives(u8, u8, u8), LateWriteArrives(u8, u8, u8),
+    Refused(u8), VaultRestarts(u8),
+    CallArrives(u8, u8), Answer(u8, u8),
+    LeaseCounts(u8, u8), StopsCounting(u8, u8), LeaseEnds(u8), GivesLeaseBack(u8), LateReleaseArrives(u8, u8),
+    Read(u8), ReadThenAsk(u8), ConfirmedAfter(u8, u8), ReadAnswered(u8),
+    Borrow, BorrowArrives(u8), GrantSent(u8), LoanArrives(u8), CopySells, CopyReturns, ReturnArrives(u8), ReturnAcked(u8), CopyPutsBack,
+    EndLife, RetireArrives(u8), RetirePassedOn(u8), Retired(u8), CopyStops, LeaderReportsItself(u8), FenceArrives(u8), EndAnswered, Create, InitArrives(u8), InitAnswered(u8),
+    StartCopy(u8), CopyRuns(u8),
+    HoldArrives(u8), HoldAnswered(u8), MarkArrives(u8), MarkAnswered(u8), ProviderCalled, CostArrives(u8), HoldExpires(u8),
+}
+
+// ── small helpers ──────────────────────────────────────────────────────────
+
+fn bit(n: u64) -> u64 { 1 << n }
+fn in_(set: u8, n: u64) -> bool { (set.to_u64() & bit(n)) != 0 }
+fn plus(set: u8, n: u64) -> u8 { (set.to_u64() | bit(n)).to_u8() }
+fn minus(set: u8, n: u64) -> u8 { (set.to_u64() & (255 - bit(n))).to_u8() }
+fn ballot_of(m: Model, n: u64, inc: u64) -> u64 { elastic.vault.ballot(m.epochs[n], m.gens[n], inc, m.names[n]) }
+fn now_ballot(m: Model, w: World, n: u64) -> u64 { ballot_of(m, n, w.n[n].inc.to_u64()) }
+fn majority(m: Model) -> u64 { if m.bug is .OneVault { 1 } else { 2 } }
+
+/// A majority has confirmed the first `p` rows to this leader.
+fn committed(m: Model, w: World, n: u64, p: u64) -> bool {
+    let k: u64 = 0
+    for x in w.v { if x.acked[n].to_u64() >= p { k += 1 } }
+    k >= majority(m)
+}
+fn leads(w: World, n: u64) -> bool { w.n[n].phase is .Leading }
+/// The table of `n`, if it leads an object that exists.
+fn serving(w: World, n: u64) -> bool {
+    let t = w.n[n].tab.to_u64()
+    leads(w, n) && elastic.vault.has(t, INIT) && !elastic.vault.has(t, TOMB)
+}
+fn append(m: Model, mut w: World, n: u64, row: u64) -> bool {
+    let t = w.n[n].tab.to_u64()
+    if elastic.vault.len(t) >= m.rows { return false }
+    w.n[n].tab = elastic.vault.push(t, row).to_u32()
+    true
+}
+
+/// Where every unit is according to a table: in the pool, spent by the leader, and granted by borrow 1 and 2.
+@derive(Copy)
+struct Units { pool: u64, spent: u64 = 0, grant: [u64; 3] = [0, 0, 0] }
+fn units_in(m: Model, t: u64) -> Units {
+    let u = Units { pool: (1 << m.units) - 1 }
+    for p in 1..(elastic.vault.len(t) + 1) {
+        let row = elastic.vault.at(t, p)
+        let first = lowest(u.pool)
+        if row >= 1 && row <= 3 { u.pool = u.pool - first; u.spent = u.spent | first }
+        if row == GRANT + 1 || row == GRANT + 2 { u.pool = u.pool - first; u.grant[row - GRANT] = first }
+        if row == RETURNED || row == RETURNED + 1 { u.pool = u.pool | bit(row - RETURNED) }
+    }
+    u
+}
+fn lowest(set: u64) -> u64 { if set == 0 { 0 } else { set - (set & (set - 1)) } }
+
+/// The highest ballot that was ever elected in this life, and its table. The ballot before a restart counts too.
+@derive(Copy)
+struct Top { n: u64 = 4, b: u64 = 0, tab: u64 = 0, now: bool = false }
+fn highest(m: Model, w: World, epoch: u64) -> Top {
+    let best = Top {}
+    for n in 0..m.nodes {
+        if m.epochs[n] != epoch { continue }
+        let nd = w.n[n]
+        if nd.old_inc != 0 {
+            let b = ballot_of(m, n, nd.old_inc.to_u64())
+            if elastic.vault.newer(b, best.b) { best = Top { n, b, tab: nd.old_tab.to_u64(), now: false } }
+        }
+        if nd.elected && elastic.vault.newer(now_ballot(m, w, n), best.b) { best = Top { n, b: now_ballot(m, w, n), tab: nd.tab.to_u64(), now: true } }
+    }
+    best
+}
+
+/// Some call was acknowledged that this leader's table does not have.
+fn misses(m: Model, w: World, n: u64) -> bool {
+    for c in 1..(m.calls + 1) {
+        if w.ack[c] != 0 && w.life[c].to_u64() == m.epochs[n] && !elastic.vault.has(w.n[n].tab.to_u64(), c) { return true }
+    }
+    false
+}
+/// The end of this node's life was announced, and the announcement does not name the node.
+fn is_ghost(m: Model, w: World, n: u64) -> bool { w.ending == 2 && m.epochs[n] == 1 && !in_(w.silent, n) }
+fn counts(w: World, n: u64) -> u64 {
+    let k: u64 = 0
+    for x in w.v { if in_(x.counted, n) { k += 1 } }
+    k
+}
+/// It may answer without asking anybody.
+fn valid(m: Model, w: World, n: u64) -> bool { m.bug is .NoLease || counts(w, n) >= majority(m) }
+
+// ── a vault ────────────────────────────────────────────────────────────────
+
+fn above(m: Model, b: u64, a: u64) -> bool {
+    if m.bug is .EpochBlind { return elastic.vault.outranks(b & 63, a & 63) }
+    elastic.vault.outranks(b, a)
+}
+
+/// `Vault.promise`.
+fn promise(m: Model, mut x: Vault, b: u64) -> bool {
+    if !above(m, b, x.promised.to_u64()) { return false }
+    let acc = x.acc.to_u64()
+    if x.leased && !(m.bug is .IgnoresLease) && acc != 0 && (m.wait_for_twin || elastic.vault.name(acc) != elastic.vault.name(b)) && elastic.vault.epoch(acc) == elastic.vault.epoch(b) { return false }
+    x.promised = b.to_u8()
+    true
+}
+
+/// `Vault.install` and `Vault.append`: afterwards this vault has the first `k` rows of `t`, or more.
+fn write(m: Model, mut x: Vault, b: u64, t: u64, k: u64) -> bool {
+    if !(m.bug is .NoFence) && x.promised.to_u64() != b && !above(m, b, x.promised.to_u64()) { return false }
+    let have = x.tab.to_u64()
+    if x.acc.to_u64() != b {
+        // The lease of the holder before is void: a majority has elected somebody else.
+        x.leased = false
+        x.tab = (if m.bug is .AppendsToOld && k > 0 && elastic.vault.len(have) >= k - 1 { elastic.vault.push(elastic.vault.cut(have, k - 1), elastic.vault.at(t, k)) } else { elastic.vault.cut(t, k) }).to_u32()
+    } else if elastic.vault.len(have) < k {
+        if m.bug is .TakesGap && k > elastic.vault.len(have) + 1 {
+            let filled = have
+            while elastic.vault.len(filled) < k - 1 { filled = elastic.vault.push(filled, HOLE) }
+            x.tab = elastic.vault.push(filled, elastic.vault.at(t, k)).to_u32()
+        } else { x.tab = elastic.vault.cut(t, k).to_u32() }
+    }
+    x.promised = b.to_u8()
+    x.acc = b.to_u8()
+    if m.reads { x.leased = true }
+    true
+}
+
+// ── steps ──────────────────────────────────────────────────────────────────
+
+fn next(m: Model, before: World, a: Act) -> Option<World> {
+    let w = before
+    match a {
+        // ── election ──
+        .Ask(n8) => { let n = n8.to_u64();
+            let nd = w.n[n]
+            if nd.inc.to_u64() >= m.runs[n] { return .None }
+            if m.epochs[n] > 1 && !w.starting { return .None }
+            if nd.elected { w.n[n].old_inc = nd.inc; w.n[n].old_base = nd.base; w.n[n].old_tab = nd.tab }
+            w.n[n].phase = .Asking
+            w.n[n].inc = (nd.inc.to_u64() + 1).to_u8()
+            w.n[n].elected = false
+            w.n[n].base = 0
+            w.n[n].tab = 0
+            w.n[n].released = false
+            w.n[n].reading = false
+            for i in 0..3 { forget(mut w.v[i], n) }
+        },
+        .PromiseArrives(n8, i8) => { let n = n8.to_u64(); let i = i8.to_u64();
+            let nd = w.n[n]
+            if nd.inc == 0 { return .None }
+            let acc = w.v[i].acc
+            let tab = w.v[i].tab
+            if !promise(m, mut w.v[i], now_ballot(m, w, n)) { return .None }
+            if nd.phase is .Asking {
+                w.v[i].got = plus(w.v[i].got, n)
+                w.v[i].heard[n] = acc
+                w.v[i].shown[n] = tab
+            }
+            if m.bug is .ForgetsPromise { w.v[i].promised = before.v[i].promised }
+        },
+        .LatePromiseArrives(n8, i8) => { let n = n8.to_u64(); let i = i8.to_u64();
+            if w.n[n].old_inc == 0 { return .None }
+            if !promise(m, mut w.v[i], ballot_of(m, n, w.n[n].old_inc.to_u64())) { return .None }
+        },
+        .Elected(n8, without8) => { let n = n8.to_u64(); let without = without8.to_u64();
+            if !(w.n[n].phase is .Asking) { return .None }
+            if without < 3 && !in_(w.v[without].got, n) { return .None }
+            let votes: u64 = 0
+            let acc: u64 = 0
+            let tab: u64 = 0
+            let first = true
+            for i in 0..3 {
+                if i == without || !in_(w.v[i].got, n) { continue }
+                votes += 1
+                let a2 = w.v[i].heard[n].to_u64()
+                let t2 = w.v[i].shown[n].to_u64()
+                if a2 == 0 || (elastic.vault.epoch(a2) < m.epochs[n] && !(m.bug is .KeepsOldLife)) { continue }
+                let better = if m.bug is .AnyTable { elastic.vault.newer(acc, a2) } else if m.bug is .LongestTable { elastic.vault.len(t2) > elastic.vault.len(tab) } else { elastic.vault.newer(a2, acc) || ((a2 >> 2) == (acc >> 2) && elastic.vault.len(t2) > elastic.vault.len(tab)) }
+                if first || better { acc = a2; tab = t2; first = false }
+            }
+            if votes < majority(m) { return .None }
+            w.n[n].phase = .Leading
+            w.n[n].elected = true
+            w.n[n].tab = tab.to_u32()
+            w.n[n].base = elastic.vault.len(tab).to_u8()
+            for i in 0..3 {
+                let trusted = if m.bug is .TrustsOld && in_(w.v[i].got, n) && elastic.vault.cut(tab, elastic.vault.len(w.v[i].shown[n].to_u64())) == w.v[i].shown[n].to_u64() { elastic.vault.len(w.v[i].shown[n].to_u64()) } else { 0 }
+                forget(mut w.v[i], n)
+                w.v[i].acked[n] = trusted.to_u8()
+            }
+        },
+        // ── writes ──
+        .WriteArrives(n8, i8, k8) => { let n = n8.to_u64(); let i = i8.to_u64(); let k = k8.to_u64();
+            let nd = w.n[n]
+            if !nd.elected || k < nd.base.to_u64() || k > elastic.vault.len(nd.tab.to_u64()) { return .None }
+            if !write(m, mut w.v[i], now_ballot(m, w, n), nd.tab.to_u64(), k) { return .None }
+            if nd.phase is .Leading {
+                let had = w.v[i].acked[n].to_u64()
+                let has = elastic.vault.len(w.v[i].tab.to_u64())
+                if has > had {
+                    w.v[i].acked[n] = has.to_u8()
+                    if has > nd.base.to_u64() && committed(m, w, n, has) && !committed(m, before, n, has) {
+                        for o in 0..m.nodes {
+                            // The last confirmation may come after the election. That is harmless if the successor has read the rows.
+                            let theirs = elastic.vault.cut(w.n[o].tab.to_u64(), has)
+                            if w.n[o].elected && m.epochs[o] == m.epochs[n] && elastic.vault.newer(now_ballot(m, w, o), now_ballot(m, w, n)) && theirs != elastic.vault.cut(nd.tab.to_u64(), has) { w.wrong = .OldLeaderWrote }
+                        }
+                    }
+                }
+            }
+        },
+        .LateWriteArrives(n8, i8, k8) => { let n = n8.to_u64(); let i = i8.to_u64(); let k = k8.to_u64();
+            let nd = w.n[n]
+            if m.bug is .StaleSync && nd.elected && nd.old_inc != 0 && elastic.vault.len(nd.old_tab.to_u64()) == nd.old_base.to_u64() && k > nd.old_base.to_u64() && k <= elastic.vault.len(nd.tab.to_u64()) {
+                // Only a process that ran again because nobody confirmed its first table is still there to do this.
+                if !write(m, mut w.v[i], ballot_of(m, n, nd.old_inc.to_u64()), nd.tab.to_u64(), k) { return .None }
+                if m.fold { sort(mut w.v) }
+                return if w == before { .None } else { .Some(w) }
+            }
+            if nd.old_inc == 0 || k < nd.old_base.to_u64() || k > elastic.vault.len(nd.old_tab.to_u64()) { return .None }
+            if !write(m, mut w.v[i], ballot_of(m, n, nd.old_inc.to_u64()), nd.old_tab.to_u64(), k) { return .None }
+        },
+        .Refused(n8) => { let n = n8.to_u64();
+            // `QuorumStorage.refused`: a vault has the rows of a newer leader, or a majority has promised above us.
+            // It only takes behaviour away, so it is left out where nothing depends on it.
+            if !leads(w, n) || !(m.bug is .SaysNo || !(m.end is .Never)) { return .None }
+            let b = now_ballot(m, w, n)
+            let lost: u64 = 0
+            let gone = false
+            for x in w.v {
+                if x.promised.to_u64() != b && !elastic.vault.outranks(b, x.promised.to_u64()) { lost += 1 }
+                if elastic.vault.newer(x.acc.to_u64(), b) || elastic.vault.epoch(x.promised.to_u64()) > m.epochs[n] { gone = true }
+            }
+            if !gone && lost < 2 { return .None }
+            w.n[n].phase = .Closed
+            w.n[n].reading = false
+            for i in 0..3 { forget(mut w.v[i], n) }
+            if m.bug is .SaysNo {
+                for c in 2..(m.calls + 1) {
+                    if elastic.vault.find(w.n[n].tab.to_u64(), c) > w.n[n].base.to_u64() && w.ack[c] == 0 { w.denied = plus(w.denied, c) }
+                }
+            }
+        },
+        .VaultRestarts(i8) => { let i = i8.to_u64();
+            if !(m.bug is .ForgetsLease) { return .None }
+            w.v[i].leased = false
+        },
+        // ── calls ──
+        .CallArrives(n8, c8) => { let n = n8.to_u64(); let c = c8.to_u64();
+            let t = w.n[n].tab.to_u64()
+            if !serving(w, n) || c > m.calls { return .None }
+            // The router never repeats a call into another life of the object.
+            if w.life[c] != 0 && w.life[c].to_u64() != m.epochs[n] { return .None }
+            w.life[c] = m.epochs[n].to_u8()
+            if c >= 2 { if in_(w.sent, c) { return .None } ; w.sent = plus(w.sent, c) }
+            let known = elastic.vault.find(t, c)
+            if known > 0 && !(m.bug is .KeyBlind && known <= w.n[n].base.to_u64() && elastic.vault.times(t, c) == 1) { return .None }
+            if m.units > 0 && units_in(m, t).pool == 0 { return .None }
+            if !append(m, mut w, n, c) { return .None }
+            if w.ending == 2 && m.epochs[n] == 1 { w.late[c] = plus(w.late[c], n) }
+        },
+        .Answer(n8, c8) => { let n = n8.to_u64(); let c = c8.to_u64();
+            let p = elastic.vault.find(w.n[n].tab.to_u64(), c)
+            if !leads(w, n) || p == 0 { return .None }
+            if c >= 2 && p <= w.n[n].base.to_u64() { return .None } // its caller waits at another leader
+            if !(m.bug is .AckEarly) && !committed(m, w, n, p) { return .None }
+            // An answer to a row before the tombstone left before the tombstone was confirmed (`Journal.settled` keeps the order).
+            if is_ghost(m, w, n) && !elastic.vault.has(w.n[n].tab.to_u64(), TOMB) && (m.strict || in_(w.late[c], n)) { w.wrong = .Ghost }
+            else if w.ack[c] != 0 && w.ack[c].to_u64() != p { w.wrong = .TwoAnswers }
+            w.ack[c] = p.to_u8()
+        },
+        // ── leases, reads and refusals ──
+        .LeaseCounts(n8, i8) => { let n = n8.to_u64(); let i = i8.to_u64();
+            if !m.reads || !leads(w, n) || w.v[i].acc.to_u64() != now_ballot(m, w, n) { return .None }
+            if !w.v[i].leased && !(m.bug is .LateReply && w.n[n].released) { return .None }
+            w.v[i].counted = plus(w.v[i].counted, n)
+        },
+        .StopsCounting(n8, i8) => { let n = n8.to_u64(); let i = i8.to_u64(); w.v[i].counted = minus(w.v[i].counted, n) },
+        .LeaseEnds(i8) => { let i = i8.to_u64();
+            if w.v[i].counted != 0 && !(m.bug is .SlowClock) { return .None }
+            w.v[i].leased = false
+        },
+        .GivesLeaseBack(n8) => { let n = n8.to_u64();
+            if !(m.bug is .OldRelease | .LateReply) || !leads(w, n) || w.n[n].released || counts(w, n) == 0 { return .None }
+            w.n[n].released = true
+            for i in 0..3 { w.v[i].counted = minus(w.v[i].counted, n) }
+        },
+        .LateReleaseArrives(n8, i8) => { let n = n8.to_u64(); let i = i8.to_u64();
+            if !(m.bug is .OldRelease) || !w.n[n].released || w.v[i].acc.to_u64() != now_ballot(m, w, n) { return .None }
+            w.v[i].leased = false
+        },
+        .Read(n8) => { let n = n8.to_u64();
+            // Only the two answers that can be wrong are of interest: an old value, and any value after the end.
+            if !m.reads || !serving(w, n) || !valid(m, w, n) { return .None }
+            if is_ghost(m, w, n) { w.wrong = .GhostRead }
+            else if misses(m, w, n) { w.wrong = .StaleRead }
+            else { return .None }
+        },
+        .ReadThenAsk(n8) => { let n = n8.to_u64();
+            if !m.reads || !serving(w, n) || w.n[n].reading || valid(m, w, n) || !misses(m, w, n) { return .None }
+            w.n[n].reading = true
+            for i in 0..3 { w.v[i].after = minus(w.v[i].after, n) }
+        },
+        .ConfirmedAfter(n8, i8) => { let n = n8.to_u64(); let i = i8.to_u64();
+            if !w.n[n].reading || !leads(w, n) { return .None }
+            if !(m.bug is .OldConfirm && w.v[i].acked[n] != 0) {
+                let b = now_ballot(m, w, n)
+                if !write(m, mut w.v[i], b, w.n[n].tab.to_u64(), w.n[n].base.to_u64()) { return .None }
+            }
+            w.v[i].after = plus(w.v[i].after, n)
+        },
+        .ReadAnswered(n8) => { let n = n8.to_u64();
+            let k: u64 = 0
+            for x in w.v { if in_(x.after, n) { k += 1 } }
+            if !w.n[n].reading || k < majority(m) { return .None }
+            w.wrong = .StaleRead
+        },
+        // ── the copy with units ──
+        .Borrow => {
+            if !w.arrived || w.seq.to_u64() >= m.borrows { return .None }
+            w.seq = (w.seq.to_u64() + 1).to_u8()
+            w.arrived = false
+        },
+        .BorrowArrives(n8) => { let n = n8.to_u64();
+            let s = w.seq.to_u64()
+            let t = w.n[n].tab.to_u64()
+            if s == 0 || !serving(w, n) || elastic.vault.has(t, GRANT + s) || (s == 1 && elastic.vault.has(t, GRANT + 2)) { return .None }
+            if units_in(m, t).pool == 0 || !append(m, mut w, n, GRANT + s) { return .None }
+        },
+        .GrantSent(n8) => { let n = n8.to_u64();
+            let s = w.seq.to_u64()
+            let t = w.n[n].tab.to_u64()
+            let p = elastic.vault.find(t, GRANT + s)
+            if s == 0 || !leads(w, n) || p == 0 || (!committed(m, w, n, p) && !(m.bug is .GrantEarly)) { return .None }
+            w.loans[s] = (w.loans[s].to_u64() | units_in(m, t).grant[s]).to_u8()
+        },
+        .LoanArrives(u8) => { let u = u8.to_u64();
+            let s = w.seq.to_u64()
+            if w.arrived || (w.loans[s].to_u64() & bit(u)) == 0 { return .None }
+            w.share = plus(w.share, u)
+            w.arrived = true
+        },
+        .CopySells => {
+            let u = lowest(w.share.to_u64())
+            if u == 0 { return .None }
+            w.share = (w.share.to_u64() - u).to_u8()
+            w.sold = (w.sold.to_u64() | u).to_u8()
+        },
+        .CopyReturns => {
+            let u = lowest(w.share.to_u64())
+            if !m.returns || w.back != 0 || u == 0 { return .None }
+            w.share = (w.share.to_u64() - u).to_u8()
+            w.back = 1
+            w.back_unit = (u >> 1).to_u8()
+        },
+        .ReturnArrives(n8) => { let n = n8.to_u64();
+            let row = RETURNED + w.back_unit.to_u64()
+            if w.back == 0 || !serving(w, n) || elastic.vault.has(w.n[n].tab.to_u64(), row) { return .None }
+            if !append(m, mut w, n, row) { return .None }
+        },
+        .ReturnAcked(n8) => { let n = n8.to_u64();
+            let p = elastic.vault.find(w.n[n].tab.to_u64(), RETURNED + w.back_unit.to_u64())
+            if w.back != 1 || !leads(w, n) || p == 0 || (!committed(m, w, n, p) && !(m.bug is .ReturnAckEarly)) { return .None }
+            w.back = 2
+        },
+        .CopyPutsBack => {
+            if !(m.bug is .PutBack) || w.back != 1 { return .None }
+            w.share = plus(w.share, w.back_unit.to_u64())
+            w.back = 0
+        },
+        // ── the end of a life ──
+        .EndLife => {
+            if m.end is .Never || w.ending != 0 { return .None }
+            w.ending = 1
+            if w.lead != 0 { w.owed = plus(w.owed, w.lead.to_u64() - 1) }
+            if m.end is .Reset && !(m.fence is .CensusFirst) { w.starting = true }
+        },
+        .RetireArrives(n8) => { let n = n8.to_u64();
+            if !in_(w.owed, n) || !leads(w, n) || elastic.vault.has(w.n[n].tab.to_u64(), TOMB) { return .None }
+            if !append(m, mut w, n, TOMB) { return .None }
+        },
+        .RetirePassedOn(n8) => { let n = n8.to_u64();
+            // A leader that knows its successor asks that one, and says what it said.
+            if !in_(w.owed, n) || in_(w.done, n) { return .None }
+            for o in 0..m.nodes {
+                if m.epochs[o] == m.epochs[n] && m.gens[o] > m.gens[n] {
+                    let installed = false
+                    for x in w.v { if x.acc.to_u64() == now_ballot(m, w, o) { installed = true } }
+                    if installed && w.n[o].elected && (w.n[n].phase is .Closed) {
+                        w.owed = plus(minus(w.owed, n), o)
+                        w.done = plus(w.done, n)
+                        return .Some(w)
+                    }
+                }
+            }
+            return .None
+        },
+        .Retired(n8) => { let n = n8.to_u64();
+            let t = w.n[n].tab.to_u64()
+            let p = elastic.vault.find(t, TOMB)
+            if !in_(w.owed, n) || in_(w.done, n) || !leads(w, n) || p == 0 || !committed(m, w, n, p) { return .None }
+            w.done = plus(w.done, n)
+            // It asks its copies to stop, and names those that do not say that they did.
+            if elastic.vault.has(t, COPY) && w.copy != 2 && w.ending == 1 { w.silent = plus(w.silent, 4) }
+        },
+        .CopyStops => {
+            // Asked by a leader whose tombstone is committed, or by the directory if it knows the copy.
+            if !m.copy || w.copy == 2 { return .None }
+            let asked = w.ending != 0 && (w.knows_copy || (m.fence is .Census | .CensusFirst && elastic.vault.has(w.top_tab.to_u64(), COPY)))
+            for n in 0..m.nodes {
+                let t = w.n[n].tab.to_u64()
+                let p = elastic.vault.find(t, TOMB)
+                if p > 0 && elastic.vault.has(t, COPY) && leads(w, n) && committed(m, w, n, p) { asked = true }
+            }
+            if !asked { return .None }
+            w.copy = 2
+        },
+        .LeaderReportsItself(n8) => { let n = n8.to_u64();
+            // `setTopology`. After the end the answer is "your life is over", and the leader retires.
+            if m.end is .Never || !leads(w, n) || m.epochs[n] != 1 { return .None }
+            if w.ending == 0 {
+                if w.lead != 0 && m.gens[w.lead.to_u64() - 1] > m.gens[n] { return .None }
+                w.lead = (n + 1).to_u8()
+                w.knows_copy = w.copy == 1
+            } else { w.owed = plus(w.owed, n) }
+        },
+        .FenceArrives(i8) => { let i = i8.to_u64();
+            if m.fence is .Off || w.ending != 1 || w.v[i].fenced { return .None }
+            // Generation 0, below every leader of the new life.
+            let b = elastic.vault.ballot(2, 0, 0, 3)
+            let x = w.v[i]
+            if elastic.vault.epoch(x.promised.to_u64()) < 2 { w.v[i].promised = b.to_u8() }
+            if m.fence is .EpochAndLease && x.leased && elastic.vault.epoch(x.acc.to_u64()) == 1 { return if w == before { .None } else { .Some(w) } }
+            w.v[i].fenced = true
+            if m.end is .Reset && m.fence is .CensusFirst { for j in 0..3 { if j != i && w.v[j].fenced { w.starting = true } } }
+            let acc = x.acc.to_u64()
+            if m.fence is .Census | .CensusFirst && elastic.vault.epoch(acc) == 1 {
+                let top = w.top.to_u64()
+                if elastic.vault.newer(acc, top) || (acc == top && elastic.vault.len(x.tab.to_u64()) > elastic.vault.len(w.top_tab.to_u64())) { w.top = x.acc; w.top_tab = x.tab }
+            }
+        },
+        .EndAnswered => {
+            if w.ending != 1 { return .None }
+            if m.end is .Reset && !w.started { return .None }
+            if !(m.fence is .Off) {
+                let k: u64 = 0
+                for x in w.v { if x.fenced { k += 1 } }
+                if k < 2 { return .None }
+            }
+            if m.fence is .Census | .CensusFirst {
+                for n in 0..m.nodes { if m.epochs[n] == 1 && w.top != 0 && m.names[n] == elastic.vault.name(w.top.to_u64()) { w.owed = plus(w.owed, n) } }
+                if elastic.vault.has(w.top_tab.to_u64(), COPY) && w.copy != 2 { w.silent = plus(w.silent, 4) }
+            }
+            for n in 0..m.nodes { if in_(w.owed, n) && !in_(w.done, n) { w.silent = plus(w.silent, n) } }
+            if w.knows_copy && w.copy != 2 { w.silent = plus(w.silent, 4) }
+            w.ending = 2
+        },
+        .Create => {
+            if !(m.end is .DestroyThenCreate) || w.ending != 2 || w.starting { return .None }
+            w.starting = true
+        },
+        .InitArrives(n8) => { let n = n8.to_u64();
+            if !w.starting || m.epochs[n] == 1 || !leads(w, n) || elastic.vault.has(w.n[n].tab.to_u64(), INIT) || elastic.vault.has(w.n[n].tab.to_u64(), TOMB) { return .None }
+            if !append(m, mut w, n, INIT) { return .None }
+        },
+        .InitAnswered(n8) => { let n = n8.to_u64();
+            let p = elastic.vault.find(w.n[n].tab.to_u64(), INIT)
+            if w.started || m.epochs[n] == 1 || !leads(w, n) || p == 0 || !committed(m, w, n, p) { return .None }
+            w.started = true
+        },
+        .StartCopy(n8) => { let n = n8.to_u64();
+            if !m.copy || m.epochs[n] != 1 || !serving(w, n) || elastic.vault.has(w.n[n].tab.to_u64(), COPY) { return .None }
+            if !append(m, mut w, n, COPY) { return .None }
+        },
+        .CopyRuns(n8) => { let n = n8.to_u64();
+            // Its row is on disk before the message to start it leaves.
+            let p = elastic.vault.find(w.n[n].tab.to_u64(), COPY)
+            if w.copy != 0 || !leads(w, n) || p == 0 || !committed(m, w, n, p) { return .None }
+            w.copy = 1
+        },
+        // ── the "sent" mark ──
+        .HoldArrives(n8) => { let n = n8.to_u64();
+            if !m.mark || !serving(w, n) || elastic.vault.has(w.n[n].tab.to_u64(), HOLD) || !append(m, mut w, n, HOLD) { return .None }
+        },
+        .HoldAnswered(n8) => { let n = n8.to_u64();
+            let p = elastic.vault.find(w.n[n].tab.to_u64(), HOLD)
+            if w.gate != 0 || !leads(w, n) || p == 0 || !committed(m, w, n, p) { return .None }
+            w.gate = 1
+        },
+        .MarkArrives(n8) => { let n = n8.to_u64();
+            let t = w.n[n].tab.to_u64()
+            if w.gate == 0 || !serving(w, n) || !elastic.vault.has(t, HOLD) || elastic.vault.has(t, SENT) || elastic.vault.has(t, CHARGED) || elastic.vault.has(t, FREED) { return .None }
+            if m.bug is .MarkAfter && w.gate < 3 { return .None }
+            if !append(m, mut w, n, SENT) { return .None }
+            if m.bug is .SendEarly && w.gate == 1 { w.gate = 2 }
+        },
+        .MarkAnswered(n8) => { let n = n8.to_u64();
+            let p = elastic.vault.find(w.n[n].tab.to_u64(), SENT)
+            if w.gate != 1 || !leads(w, n) || p == 0 || !committed(m, w, n, p) { return .None }
+            w.gate = 2
+        },
+        .ProviderCalled => {
+            if w.billed || !(w.gate == 2 || (m.bug is .MarkAfter && w.gate == 1)) { return .None }
+            w.gate = 3
+            w.billed = true
+        },
+        .CostArrives(n8) => { let n = n8.to_u64();
+            let t = w.n[n].tab.to_u64()
+            if !w.billed || !serving(w, n) || !elastic.vault.has(t, HOLD) || elastic.vault.has(t, CHARGED) || elastic.vault.has(t, FREED) { return .None }
+            if !append(m, mut w, n, CHARGED) { return .None }
+        },
+        .HoldExpires(n8) => { let n = n8.to_u64();
+            let t = w.n[n].tab.to_u64()
+            if !m.mark || !serving(w, n) || !elastic.vault.has(t, HOLD) || elastic.vault.has(t, CHARGED) || elastic.vault.has(t, FREED) { return .None }
+            if !append(m, mut w, n, if elastic.vault.has(t, SENT) && !(m.bug is .RefundsAll) { CHARGED } else { FREED }) { return .None }
+        },
+    }
+    if m.fold { sort(mut w.v) }
+    if w == before { .None } else { .Some(w) }
+}
+
+/// What a leader knew of this vault is gone with its process, or void after an election.
+fn forget(mut x: Vault, n: u64) {
+    x.got = minus(x.got, n)
+    x.heard[n] = 0
+    x.shown[n] = 0
+    x.acked[n] = 0
+    x.counted = minus(x.counted, n)
+    x.after = minus(x.after, n)
+}
+
+/// The vaults are alike, so their order says nothing.
+fn key(x: Vault) -> [u64; 4] {
+    let flags = (if x.leased { 1 } else { 0 }) + (if x.fenced { 2 } else { 0 })
+    [
+        (x.promised.to_u64() << 56) | (x.acc.to_u64() << 48) | (flags << 40) | (x.got.to_u64() << 32) | x.tab.to_u64(),
+        (pack(x.heard) << 32) | pack(x.acked),
+        (x.shown[0].to_u64() << 32) | x.shown[1].to_u64(),
+        (x.shown[2].to_u64() << 16) | (x.counted.to_u64() << 8) | x.after.to_u64(),
+    ]
+}
+fn pack(a: [u8; 3]) -> u64 { a[0].to_u64() | (a[1].to_u64() << 8) | (a[2].to_u64() << 16) }
+fn after(a: [u64; 4], b: [u64; 4]) -> bool {
+    for i in 0..4 { if a[i] != b[i] { return a[i] > b[i] } }
+    false
+}
+fn sort(mut v: [Vault; 3]) {
+    for pair in [0u64, 1, 0] {
+        let i: u64 = pair
+        if after(key(v[i]), key(v[i + 1])) { let t = v[i]; v[i] = v[i + 1]; v[i + 1] = t }
+    }
+}
+
+fn start(m: Model) -> World {
+    let tab = elastic.vault.push(0, INIT)
+    let b = elastic.vault.ballot(1, m.gens[0], 1, m.names[0])
+    let x = Vault { promised: b.to_u8(), acc: b.to_u8(), tab: tab.to_u32(), acked: [1, 0, 0], leased: m.reads }
+    let w = World { v: [x, x, x], n: [Node { phase: .Leading, inc: 1, elected: true, base: 1, tab: tab.to_u32() }, .{}, .{}] }
+    // The second process of the same object knows which incarnation comes next: it would learn it from a refusal.
+    for n in 1..m.nodes { if m.names[n] == m.names[0] && m.epochs[n] == 1 { w.n[n].inc = 1 } }
+    w
+}
+
+fn broken_by(m: Model, w: World) -> str {
+    match w.wrong {
+        .None => (),
+        .StaleRead => return "a read or refusal misses an acknowledged call",
+        .OldLeaderWrote => return "an old leader committed a row that its successor does not have",
+        .TwoAnswers => return "one call got two different answers",
+        .Ghost => return "acknowledged a call that came after the end, and was not named",
+        .GhostRead => return "answered a read after the end, and was not named",
+    }
+    for e in 1..4 {
+        let top = highest(m, w, e)
+        if top.n == 4 { continue }
+        let t = top.tab
+        for c in 1..(m.calls + 1) {
+            if w.ack[c] != 0 && w.life[c].to_u64() == e && elastic.vault.at(t, w.ack[c].to_u64()) != c { return "an acknowledged call is lost" }
+            if elastic.vault.times(t, c) > 1 { return "a call was applied twice" }
+            if in_(w.denied, c) && elastic.vault.has(t, c) && top.now && committed(m, w, top.n, elastic.vault.find(t, c)) { return "a caller was told that its call did not run, and it did" }
+            if e > 1 && w.life[c] == 1 && elastic.vault.has(t, c) { return "a new life has data of the old one" }
+        }
+        if elastic.vault.has(t, HOLE) { return "a table has a gap" }
+        if elastic.vault.times(t, INIT) > 1 || (e > 1 && elastic.vault.at(t, 1) != INIT && t != 0) { return "a life did not start clean" }
+        if m.mark && w.billed && elastic.vault.has(t, FREED) { return "the provider billed a call whose money was given back" }
+        if m.units > 0 && e == 1 {
+            let u = units_in(m, t)
+            let transit: u64 = 0
+            for s in 1..3 { if s > w.seq.to_u64() || (s == w.seq.to_u64() && !w.arrived) { transit = transit | u.grant[s] } }
+            // Once it is acknowledged the copy has forgotten it, so only a table can have it.
+            let back = if w.back == 1 && !elastic.vault.has(t, RETURNED + w.back_unit.to_u64()) { bit(w.back_unit.to_u64()) } else { 0 }
+            let places: [u64; 6] = [u.pool, u.spent, w.share.to_u64(), w.sold.to_u64(), transit, back]
+            let all: u64 = 0
+            for p in places {
+                if (all & p) != 0 { return "a unit is in two places" }
+                all = all | p
+            }
+            if all != (1 << m.units) - 1 { return "a unit is lost" }
+        }
+    }
+    if w.ending == 2 && w.copy == 1 && !in_(w.silent, 4) { return "a copy serves after the end, and was not named" }
+    ""
+}
+
+impl verify.Model<World, Act> for Model {
+    fn init(m: Self, mut out: Vec<World>) { out.push(start(m)) }
+    fn actions(m: Self, w: World, mut out: Vec<Act>) {
+        for n in 0..m.nodes {
+            for a in [Act.Ask(n.to_u8()), .Refused(n.to_u8()), .GivesLeaseBack(n.to_u8()), .Read(n.to_u8()), .ReadThenAsk(n.to_u8()), .ReadAnswered(n.to_u8()), .Elected(n.to_u8(), 0), .Elected(n.to_u8(), 1), .Elected(n.to_u8(), 2), .Elected(n.to_u8(), 3)] { offer(m, w, a, mut out) }
+            for c in 1..(m.calls + 1) { offer(m, w, .CallArrives(n.to_u8(), c.to_u8()), mut out); offer(m, w, .Answer(n.to_u8(), c.to_u8()), mut out) }
+            for i in 0..3 {
+                offer(m, w, .PromiseArrives(n.to_u8(), i.to_u8()), mut out)
+                offer(m, w, .LatePromiseArrives(n.to_u8(), i.to_u8()), mut out)
+                for k in 0..(elastic.vault.len(w.n[n].tab.to_u64()) + 1) { offer(m, w, .WriteArrives(n.to_u8(), i.to_u8(), k.to_u8()), mut out) }
+                if w.n[n].old_inc != 0 { for k in 0..(std.num.max(elastic.vault.len(w.n[n].old_tab.to_u64()), if m.bug is .StaleSync { elastic.vault.len(w.n[n].tab.to_u64()) } else { 0 }) + 1) { offer(m, w, .LateWriteArrives(n.to_u8(), i.to_u8(), k.to_u8()), mut out) } }
+                if m.reads { for a in [Act.LeaseCounts(n.to_u8(), i.to_u8()), .StopsCounting(n.to_u8(), i.to_u8()), .LateReleaseArrives(n.to_u8(), i.to_u8()), .ConfirmedAfter(n.to_u8(), i.to_u8())] { offer(m, w, a, mut out) } }
+            }
+            if m.units > 0 { for a in [Act.BorrowArrives(n.to_u8()), .GrantSent(n.to_u8()), .ReturnArrives(n.to_u8()), .ReturnAcked(n.to_u8())] { offer(m, w, a, mut out) } }
+            if !(m.end is .Never) { for a in [Act.RetireArrives(n.to_u8()), .RetirePassedOn(n.to_u8()), .Retired(n.to_u8()), .LeaderReportsItself(n.to_u8()), .InitArrives(n.to_u8()), .InitAnswered(n.to_u8()), .StartCopy(n.to_u8()), .CopyRuns(n.to_u8())] { offer(m, w, a, mut out) } }
+            if m.mark { for a in [Act.HoldArrives(n.to_u8()), .HoldAnswered(n.to_u8()), .MarkArrives(n.to_u8()), .MarkAnswered(n.to_u8()), .CostArrives(n.to_u8()), .HoldExpires(n.to_u8())] { offer(m, w, a, mut out) } }
+        }
+        for i in 0..3 { if m.reads { offer(m, w, .LeaseEnds(i.to_u8()), mut out); offer(m, w, .VaultRestarts(i.to_u8()), mut out) } ; offer(m, w, .FenceArrives(i.to_u8()), mut out) }
+        if m.units > 0 { for a in [Act.Borrow, .LoanArrives(0), .LoanArrives(1), .CopySells, .CopyReturns, .CopyPutsBack] { offer(m, w, a, mut out) } }
+        if !(m.end is .Never) { for a in [Act.EndLife, .CopyStops, .EndAnswered, .Create] { offer(m, w, a, mut out) } }
+        if m.mark { offer(m, w, .ProviderCalled, mut out) }
+    }
+    fn step(m: Self, w: World, a: Act) -> Option<World> { next(m, w, a) }
+    fn check(m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        let why = broken_by(m, w)
+        if why != "" { broken.push(verify.FailureId.invariant("failover", .Custom(why))) }
+    }
+}
+fn offer(m: Model, w: World, a: Act, mut out: Vec<Act>) { if next(m, w, a) is .Some(_) { out.push(a) } }
+impl verify.Named<Act> for Model { fn action_name(_m: Self, a: Act) -> str { "$a" } }
+
+/// A state worth reaching: another node has taken over and has answered a call that it ran itself.
+pub fn worth(m: Model, w: World) -> bool {
+    for n in 1..m.nodes { if leads(w, n) { for c in 1..(m.calls + 1) { let p = elastic.vault.find(w.n[n].tab.to_u64(), c) ; if p > w.n[n].base.to_u64() && w.ack[c].to_u64() == p { return true } } } }
+    false
+}

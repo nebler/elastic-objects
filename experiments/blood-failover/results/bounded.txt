@@ -1,0 +1,9 @@
+BOUNDED  destroy-all bug=None fence=CensusFirst: 2500000 states, 13547199 edges, depth 17, 19409 ms (not a proof)
+           in 82095 of these a later leader has answered a new call
+           peak memory 2054 MB
+BOUNDED  reset-copy bug=None fence=CensusFirst: 2500000 states, 13731163 edges, depth 22, 24728 ms (not a proof)
+           in 0 of these a later leader has answered a new call
+           peak memory 1782 MB
+BOUNDED  reset-reads bug=None fence=CensusFirst: 2500000 states, 17713615 edges, depth 23, 28314 ms (not a proof)
+           in 0 of these a later leader has answered a new call
+           peak memory 1768 MB

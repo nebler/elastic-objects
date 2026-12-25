@@ -1,0 +1,20 @@
+PROVED   destroy bug=None fence=CensusFirst: 192981 states, 856524 edges, depth 24, 1116 ms
+           in 13798 of these a later leader has answered a new call
+           peak memory 96 MB
+PROVED   destroy-reads bug=None fence=CensusFirst: 142518 states, 972116 edges, depth 26, 1552 ms
+           in 0 of these a later leader has answered a new call
+           peak memory 89 MB
+PROVED   destroy-copy bug=None fence=CensusFirst: 405614 states, 1855216 edges, depth 27, 2852 ms
+           in 0 of these a later leader has answered a new call
+           peak memory 225 MB
+STOPPED  destroy-all None CensusFirst: above 3700 MB
+           peak memory 3705 MB
+PROVED   reset bug=None fence=CensusFirst: 3236014 states, 21970228 edges, depth 32, 45250 ms
+           in 336763 of these a later leader has answered a new call
+           peak memory 2145 MB
+PROVED   reset-copy2 bug=None fence=CensusFirst: 26702 states, 149535 edges, depth 26, 136 ms
+           in 0 of these a later leader has answered a new call
+           peak memory 1 MB
+PROVED   reset-reads2 bug=None fence=CensusFirst: 78197 states, 721012 edges, depth 26, 745 ms
+           in 0 of these a later leader has answered a new call
+           peak memory 54 MB

@@ -1,0 +1,8 @@
+1. A write that fails because somebody else leads
+ SimWorld as it is:
+  new leader Budget/1/leader/eu/2; the caller was told ran: "unknown", retryable: false; the call is in the state 1 time(s), n = 1
+ with the error that the Durable Object host passes on:
+  new leader Budget/1/leader/eu/2; the caller was told ran: "no", retryable: true; the call is in the state 2 time(s), n = 2
+2. destroy while the leader is cut off (first: directory reachable, then: its region is cut off as well)
+  leader was Budget/1/leader/eu/1; destroy returned {"destroyed":true,"silent":["Budget/1/leader/eu/1"]}; 0 calls acknowledged after that, the last 0 ms later, by nobody
+  leader was Budget/1/leader/eu/1; destroy returned {"destroyed":true,"silent":["Budget/1/leader/eu/1"]}; 38 calls acknowledged after that, the last 19983 ms later, by Budget/1/leader/eu/1,Budget/1/leader/sa/3

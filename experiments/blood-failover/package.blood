@@ -1,0 +1,9 @@
+/// The vault failover protocol as a finite model, checked with Blood's `verify` package.
+Package {
+    name: "elastic-failover-verify"
+    src: "src"
+    entry: "elastic.failover_report.main"
+    toolchain: "0.0.22"
+    caps: [.Stdio, .Clock, .Env]
+    deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -1,0 +1,46 @@
+/// The rules of one vault and of a ballot, as pure functions. Runtime files:
+/// `experiments/failover/core/vault.ts` (`outranks`, `order`, `promise`, `install`, `append`)
+/// and `core/quorum.ts` (`campaign`). Every scenario uses these.
+///
+/// A ballot is `epoch << 6 | gen << 4 | inc << 2 | name`. 0 is "none".
+/// A table is the list of rows that made it, one nibble per row, oldest in the lowest nibble.
+namespace elastic.vault
+
+pub fn ballot(epoch: u64, gen: u64, inc: u64, name: u64) -> u64 { (epoch << 6) | (gen << 4) | (inc << 2) | name }
+pub fn epoch(b: u64) -> u64 { b >> 6 }
+pub fn gen(b: u64) -> u64 { (b >> 4) & 3 }
+pub fn inc(b: u64) -> u64 { (b >> 2) & 3 }
+pub fn name(b: u64) -> u64 { b & 3 }
+/// `order(a, b) > 0`: the name does not count.
+pub fn newer(a: u64, b: u64) -> bool { (a >> 2) > (b >> 2) }
+
+/// May `b` be promised after `a`? The first name to get a generation at this vault keeps it.
+pub fn outranks(b: u64, a: u64) -> bool {
+    if a == 0 || epoch(b) > epoch(a) { return true }
+    epoch(b) == epoch(a) && (gen(b) > gen(a) || (gen(b) == gen(a) && name(b) == name(a) && inc(b) > inc(a)))
+}
+
+// ── tables ─────────────────────────────────────────────────────────────────
+
+pub fn len(t: u64) -> u64 {
+    let n: u64 = 0
+    let x = t
+    while x != 0 { x = x >> 4; n += 1 }
+    n
+}
+/// Row `p`, counted from 1.
+pub fn at(t: u64, p: u64) -> u64 { (t >> ((p - 1) * 4)) & 15 }
+pub fn push(t: u64, row: u64) -> u64 { t | (row << (len(t) * 4)) }
+/// The first `n` rows.
+pub fn cut(t: u64, n: u64) -> u64 { if n == 0 { 0 } else { t & ((1 << (n * 4)) - 1) } }
+/// Where `row` is, or 0.
+pub fn find(t: u64, row: u64) -> u64 {
+    for p in 1..(len(t) + 1) { if at(t, p) == row { return p } }
+    0
+}
+pub fn has(t: u64, row: u64) -> bool { find(t, row) > 0 }
+pub fn times(t: u64, row: u64) -> u64 {
+    let n: u64 = 0
+    for p in 1..(len(t) + 1) { if at(t, p) == row { n += 1 } }
+    n
+}

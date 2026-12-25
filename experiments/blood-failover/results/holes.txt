@@ -1,0 +1,142 @@
+VIOLATED destroy bug=None fence=Off: failover failover custom:acknowledged a call that came after the end, and was not named, 10 steps, 24403 states, 68 ms
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.EndLife
+           Act.EndAnswered
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           peak memory 2 MB
+VIOLATED destroy-reads bug=None fence=Off: failover failover custom:answered a read after the end, and was not named, 13 steps, 23395 states, 97 ms
+           Act.Ask { 0: 1 }
+           Act.LeaseEnds { 0: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.LeaseEnds { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 1 }
+           Act.LeaseCounts { 0: 1, 1: 0 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 1 }
+           Act.LeaseCounts { 0: 1, 1: 1 }
+           Act.EndLife
+           Act.EndAnswered
+           Act.Read { 0: 1 }
+           peak memory 2 MB
+VIOLATED destroy-copy bug=None fence=Off: failover failover custom:a copy serves after the end, and was not named, 6 steps, 624 states, 0 ms
+           Act.StartCopy { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.CopyRuns { 0: 0 }
+           Act.EndLife
+           Act.EndAnswered
+           peak memory 1 MB
+VIOLATED create bug=None fence=Off: failover failover custom:acknowledged a call that came after the end, and was not named, 10 steps, 36104 states, 87 ms
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.EndLife
+           Act.EndAnswered
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           peak memory 4 MB
+VIOLATED destroy-reads bug=None fence=Epoch: failover failover custom:answered a read after the end, and was not named, 15 steps, 198099 states, 1300 ms
+           Act.Ask { 0: 1 }
+           Act.LeaseEnds { 0: 0 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.LeaseEnds { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 1 }
+           Act.LeaseCounts { 0: 1, 1: 0 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 1 }
+           Act.LeaseCounts { 0: 1, 1: 1 }
+           Act.EndLife
+           Act.FenceArrives { 0: 0 }
+           Act.FenceArrives { 0: 1 }
+           Act.EndAnswered
+           Act.Read { 0: 1 }
+           peak memory 97 MB
+VIOLATED destroy-copy bug=None fence=Epoch: failover failover custom:a copy serves after the end, and was not named, 8 steps, 6564 states, 15 ms
+           Act.StartCopy { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.CopyRuns { 0: 0 }
+           Act.EndLife
+           Act.FenceArrives { 0: 0 }
+           Act.FenceArrives { 0: 1 }
+           Act.EndAnswered
+           peak memory 1 MB
+VIOLATED destroy-copy bug=None fence=EpochAndLease: failover failover custom:a copy serves after the end, and was not named, 8 steps, 6564 states, 13 ms
+           Act.StartCopy { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.CopyRuns { 0: 0 }
+           Act.EndLife
+           Act.FenceArrives { 0: 0 }
+           Act.FenceArrives { 0: 1 }
+           Act.EndAnswered
+           peak memory 1 MB
+VIOLATED reset-copy bug=None fence=Census: failover failover custom:a copy serves after the end, and was not named, 16 steps, 861257 states, 6884 ms
+           Act.StartCopy { 0: 0 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.CopyRuns { 0: 0 }
+           Act.EndLife
+           Act.Ask { 0: 2 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.PromiseArrives { 0: 2, 1: 0 }
+           Act.Elected { 0: 2, 1: 3 }
+           Act.InitArrives { 0: 2 }
+           Act.WriteArrives { 0: 2, 1: 0, 2: 1 }
+           Act.WriteArrives { 0: 2, 1: 0, 2: 1 }
+           Act.InitAnswered { 0: 2 }
+           Act.FenceArrives { 0: 1 }
+           Act.FenceArrives { 0: 1 }
+           Act.EndAnswered
+           peak memory 576 MB
+VIOLATED twins bug=None fence=Off: failover failover custom:a read or refusal misses an acknowledged call, 11 steps, 30255 states, 239 ms
+           Act.LeaseCounts { 0: 0, 1: 0 }
+           Act.LeaseCounts { 0: 0, 1: 1 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.CallArrives { 0: 1, 1: 1 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           Act.Answer { 0: 1, 1: 1 }
+           Act.Read { 0: 0 }
+           peak memory 23 MB
+VIOLATED writes2 bug=SaysNo fence=Off: failover failover custom:a caller was told that its call did not run, and it did, 9 steps, 36638 states, 96 ms
+           Act.CallArrives { 0: 0, 1: 2 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Refused { 0: 0 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 1, 1: 1, 2: 2 }
+           peak memory 2 MB
+VIOLATED destroy bug=None fence=CensusFirst: failover failover custom:acknowledged a call that came after the end, and was not named, 14 steps, 290942 states, 2640 ms
+           Act.CallArrives { 0: 0, 1: 1 }
+           Act.WriteArrives { 0: 0, 1: 0, 2: 2 }
+           Act.WriteArrives { 0: 0, 1: 1, 2: 2 }
+           Act.Ask { 0: 1 }
+           Act.PromiseArrives { 0: 1, 1: 0 }
+           Act.PromiseArrives { 0: 1, 1: 1 }
+           Act.Elected { 0: 1, 1: 3 }
+           Act.WriteArrives { 0: 1, 1: 0, 2: 2 }
+           Act.LeaderReportsItself { 0: 1 }
+           Act.EndLife
+           Act.FenceArrives { 0: 0 }
+           Act.FenceArrives { 0: 1 }
+           Act.EndAnswered
+           Act.Answer { 0: 0, 1: 1 }
+           peak memory 163 MB

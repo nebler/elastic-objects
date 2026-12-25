@@ -1,0 +1,18 @@
+{
+  "name": "@elastic-objects/agent-guardrail",
+  "private": true,
+  "type": "module",
+  "description": "Does the runtime keep a coding agent from breaking its own rules? Specs, kits, hidden checks, subjects' code.",
+  "scripts": {
+    "references": "sh checks/refs.sh",
+    "judge": "sh checks/judge.sh",
+    "table": "node checks/table.mjs",
+    "typecheck": "tsc --noEmit",
+    "typecheck:subjects": "tsc --noEmit -p tsconfig.subjects.json"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,37 @@
+{
+ "task": "badges",
+ "kit": "plain",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "revoke": {
+   "asia": 192.1,
+   "eu": 106,
+   "us-east": 4.5
+  },
+  "swipe": {
+   "asia": 190.5,
+   "eu": 102.5,
+   "us-east": 2.5
+  },
+  "active": {
+   "asia": 2.5,
+   "eu": 2.5,
+   "us-east": 2.5
+  },
+  "grant": {
+   "asia": 190.9,
+   "eu": 104.4,
+   "us-east": 4.5
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/377",
+ "stray": 0
+}

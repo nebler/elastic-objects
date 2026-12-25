@@ -1,0 +1,32 @@
+{
+ "task": "bakery",
+ "kit": "plain",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "bake": {
+   "asia": 4.5,
+   "eu": 4.5,
+   "us-east": 4.5
+  },
+  "pantry": {
+   "asia": 2.5,
+   "eu": 2.5,
+   "us-east": 2.5
+  },
+  "deliver": {
+   "asia": 4.6,
+   "eu": 4.6,
+   "us-east": 4.6
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1951",
+ "stray": 0
+}

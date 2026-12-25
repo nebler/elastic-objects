@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "es2022", "module": "es2022", "moduleResolution": "bundler", "lib": ["es2023"], "types": ["node"],
+    "strict": true, "skipLibCheck": true, "noEmit": true,
+    "paths": {
+      "@elastic-objects/runtime": ["../../runtime/src/index.ts"],
+      "@elastic-objects/runtime/test": ["../../runtime/src/testing.ts"],
+      "@rt/*": ["../../runtime/src/*"],
+      "@kit/world": ["./kits/common/world.ts"],
+      "@kit/plain": ["./kits/plain/plain.ts"],
+      "@kit/elastic": ["./kits/elastic/elastic.ts"]
+    }
+  },
+  "include": ["kits", "checks", "reference"]
+}

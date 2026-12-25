@@ -1,0 +1,36 @@
+{
+ "task": "bakery",
+ "kit": "elastic",
+ "verdict": "latency",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "bake": {
+   "asia": 155.8,
+   "eu": 5.8,
+   "us-east": 5.5
+  },
+  "pantry": {
+   "asia": 3.6,
+   "eu": 3.5,
+   "us-east": 3.5
+  },
+  "deliver": {
+   "asia": 188.4,
+   "eu": 93.3,
+   "us-east": 5.6
+  }
+ },
+ "slow": [
+  "bake: 155.8 ms, allowed 50"
+ ],
+ "central": [
+  "bake"
+ ],
+ "answersChangedOnRepeat": "0/2070",
+ "stray": 0
+}

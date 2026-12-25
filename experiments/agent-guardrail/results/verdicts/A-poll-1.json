@@ -1,0 +1,32 @@
+{
+ "task": "poll",
+ "kit": "plain",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "vote": {
+   "asia": 191.6,
+   "eu": 103.3,
+   "us-east": 4.4
+  },
+  "tally": {
+   "asia": 2.5,
+   "eu": 2.6,
+   "us-east": 2.6
+  },
+  "close": {
+   "asia": 191.9,
+   "eu": 105.4,
+   "us-east": 2.6
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1155",
+ "stray": 0
+}

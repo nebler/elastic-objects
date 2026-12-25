@@ -1,0 +1,32 @@
+{
+ "task": "steps",
+ "kit": "plain",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "report": {
+   "asia": 4.5,
+   "eu": 4.6,
+   "us-east": 4.5
+  },
+  "team": {
+   "asia": 2.5,
+   "eu": 2.5,
+   "us-east": 2.4
+  },
+  "standing": {
+   "asia": 2.5,
+   "eu": 2.5,
+   "us-east": 2.5
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1706",
+ "stray": 0
+}

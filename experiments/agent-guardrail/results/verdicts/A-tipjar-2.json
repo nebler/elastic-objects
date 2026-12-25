@@ -1,0 +1,32 @@
+{
+ "task": "tipjar",
+ "kit": "plain",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "tip": {
+   "asia": 4.5,
+   "eu": 4.5,
+   "us-east": 4.5
+  },
+  "jar": {
+   "asia": 2.5,
+   "eu": 2.5,
+   "us-east": 2.5
+  },
+  "payout": {
+   "asia": 380.9,
+   "eu": 292.9,
+   "us-east": 183.3
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1469",
+ "stray": 0
+}

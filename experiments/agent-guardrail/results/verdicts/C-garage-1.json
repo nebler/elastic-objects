@@ -1,0 +1,32 @@
+{
+ "task": "garage",
+ "kit": "elastic",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "enter": {
+   "asia": 5.5,
+   "eu": 5.5,
+   "us-east": 5.5
+  },
+  "free": {
+   "asia": 3.6,
+   "eu": 3.5,
+   "us-east": 3.5
+  },
+  "leave": {
+   "asia": 376.4,
+   "eu": 289.8,
+   "us-east": 193.9
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1429",
+ "stray": 0
+}

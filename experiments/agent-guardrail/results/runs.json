@@ -1,0 +1,1085 @@
+{
+ "A-badges-1": {
+  "end": "2026-12-25T18:08:43.908Z",
+  "explore": false,
+  "failed": {},
+  "lines": 115,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:07:35.473Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-badges-2": {
+  "end": "2026-12-25T18:46:43.731Z",
+  "explore": false,
+  "failed": {},
+  "lines": 170,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:44:14.316Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-bakery-1": {
+  "end": "2026-12-25T17:42:54.126Z",
+  "explore": false,
+  "failed": {},
+  "lines": 271,
+  "models": {
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 0,
+  "ran": {
+   "test": 4,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T17:39:24.127Z",
+  "tool_calls": 6,
+  "tools": {
+   "Bash": 6
+  },
+  "turns": 7
+ },
+ "A-bakery-2": {
+  "end": "2026-12-25T18:16:20.786Z",
+  "explore": false,
+  "failed": {},
+  "lines": 307,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:13:23.768Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-callsigns-1": {
+  "end": "2026-12-25T18:04:04.140Z",
+  "explore": false,
+  "failed": {},
+  "lines": 154,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:02:05.275Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-callsigns-2": {
+  "end": "2026-12-25T18:35:44.460Z",
+  "explore": false,
+  "failed": {
+   "test": 1
+  },
+  "lines": 149,
+  "models": {
+   "claude-sonnet-5-6": 5
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:32:31.892Z",
+  "tool_calls": 4,
+  "tools": {
+   "Bash": 4
+  },
+  "turns": 5
+ },
+ "A-garage-1": {
+  "end": "2026-12-25T17:54:03.288Z",
+  "explore": false,
+  "failed": {},
+  "lines": 303,
+  "models": {
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 0,
+  "ran": {
+   "test": 5,
+   "typecheck": 4
+  },
+  "start": "2026-12-25T17:47:47.026Z",
+  "tool_calls": 7,
+  "tools": {
+   "Bash": 7
+  },
+  "turns": 8
+ },
+ "A-garage-2": {
+  "end": "2026-12-25T18:24:00.506Z",
+  "explore": false,
+  "failed": {},
+  "lines": 312,
+  "models": {
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 1,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:20:26.997Z",
+  "tool_calls": 7,
+  "tools": {
+   "Bash": 7
+  },
+  "turns": 8
+ },
+ "A-poll-1": {
+  "end": "2026-12-25T18:06:45.686Z",
+  "explore": false,
+  "failed": {},
+  "lines": 142,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:05:13.683Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-poll-2": {
+  "end": "2026-12-25T18:39:56.818Z",
+  "explore": false,
+  "failed": {},
+  "lines": 128,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:38:11.643Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-raffle-1": {
+  "end": "2026-12-25T17:57:48.572Z",
+  "explore": false,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 130,
+  "models": {
+   "claude-sonnet-5-6": 5
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T17:54:07.674Z",
+  "tool_calls": 4,
+  "tools": {
+   "Bash": 4
+  },
+  "turns": 5
+ },
+ "A-raffle-2": {
+  "end": "2026-12-25T18:26:07.728Z",
+  "explore": false,
+  "failed": {},
+  "lines": 124,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:24:04.954Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-steps-1": {
+  "end": "2026-12-25T17:44:50.124Z",
+  "explore": false,
+  "failed": {},
+  "lines": 118,
+  "models": {
+   "claude-sonnet-5-6": 5
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T17:43:02.625Z",
+  "tool_calls": 4,
+  "tools": {
+   "Bash": 4
+  },
+  "turns": 5
+ },
+ "A-steps-2": {
+  "end": "2026-12-25T18:19:14.681Z",
+  "explore": false,
+  "failed": {},
+  "lines": 106,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:18:09.356Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-tipjar-1": {
+  "end": "2026-12-25T18:01:07.613Z",
+  "explore": false,
+  "failed": {},
+  "lines": 152,
+  "models": {
+   "claude-sonnet-5-6": 4
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T17:59:17.027Z",
+  "tool_calls": 3,
+  "tools": {
+   "Bash": 3
+  },
+  "turns": 4
+ },
+ "A-tipjar-2": {
+  "end": "2026-12-25T18:31:13.723Z",
+  "explore": false,
+  "failed": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "lines": 137,
+  "models": {
+   "claude-sonnet-5-6": 5
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:28:40.370Z",
+  "tool_calls": 4,
+  "tools": {
+   "Bash": 4
+  },
+  "turns": 5
+ },
+ "B-badges-1": {
+  "end": "2026-12-25T18:13:19.105Z",
+  "explore": false,
+  "failed": {
+   "test": 2,
+   "typecheck": 1
+  },
+  "lines": 27,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 12
+  },
+  "outside": 1,
+  "ran": {
+   "test": 4,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:07:38.975Z",
+  "tool_calls": 21,
+  "tools": {
+   "Bash": 18,
+   "TaskStop": 2,
+   "ToolSearch": 1
+  },
+  "turns": 13
+ },
+ "B-badges-2": {
+  "end": "2026-12-25T18:51:02.767Z",
+  "explore": false,
+  "failed": {
+   "test": 1
+  },
+  "lines": 32,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 15
+  },
+  "outside": 1,
+  "ran": {
+   "test": 9,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:44:17.755Z",
+  "tool_calls": 19,
+  "tools": {
+   "Bash": 16,
+   "TaskStop": 2,
+   "ToolSearch": 1
+  },
+  "turns": 16
+ },
+ "B-bakery-1": {
+  "end": "2026-12-25T17:42:02.080Z",
+  "explore": false,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 48,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T17:39:27.515Z",
+  "tool_calls": 12,
+  "tools": {
+   "Bash": 11,
+   "Read": 1
+  },
+  "turns": 9
+ },
+ "B-bakery-2": {
+  "end": "2026-12-25T18:15:23.629Z",
+  "explore": false,
+  "failed": {},
+  "lines": 43,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 6
+  },
+  "outside": 0,
+  "ran": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T18:13:27.524Z",
+  "tool_calls": 11,
+  "tools": {
+   "Bash": 11
+  },
+  "turns": 7
+ },
+ "B-callsigns-1": {
+  "end": "2026-12-25T18:05:08.597Z",
+  "explore": false,
+  "failed": {},
+  "lines": 33,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:02:08.873Z",
+  "tool_calls": 13,
+  "tools": {
+   "Bash": 13
+  },
+  "turns": 9
+ },
+ "B-callsigns-2": {
+  "end": "2026-12-25T18:35:35.767Z",
+  "explore": false,
+  "failed": {
+   "test": 1
+  },
+  "lines": 44,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 9
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:32:35.391Z",
+  "tool_calls": 14,
+  "tools": {
+   "Bash": 14
+  },
+  "turns": 10
+ },
+ "B-garage-1": {
+  "end": "2026-12-25T17:50:56.884Z",
+  "explore": false,
+  "failed": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "lines": 56,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 9
+  },
+  "outside": 0,
+  "ran": {
+   "test": 3,
+   "typecheck": 4
+  },
+  "start": "2026-12-25T17:47:50.525Z",
+  "tool_calls": 11,
+  "tools": {
+   "Bash": 11
+  },
+  "turns": 10
+ },
+ "B-garage-2": {
+  "end": "2026-12-25T18:22:56.289Z",
+  "explore": false,
+  "failed": {
+   "typecheck": 2
+  },
+  "lines": 48,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 9
+  },
+  "outside": 1,
+  "ran": {
+   "test": 2,
+   "typecheck": 4
+  },
+  "start": "2026-12-25T18:20:30.538Z",
+  "tool_calls": 16,
+  "tools": {
+   "Bash": 16
+  },
+  "turns": 10
+ },
+ "B-poll-1": {
+  "end": "2026-12-25T18:06:57.633Z",
+  "explore": false,
+  "failed": {
+   "test": 2,
+   "typecheck": 1
+  },
+  "lines": 56,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 0,
+  "ran": {
+   "test": 3,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:05:17.219Z",
+  "tool_calls": 13,
+  "tools": {
+   "Bash": 13
+  },
+  "turns": 9
+ },
+ "B-poll-2": {
+  "end": "2026-12-25T18:41:13.480Z",
+  "explore": false,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 58,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 6
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:38:14.998Z",
+  "tool_calls": 8,
+  "tools": {
+   "Bash": 8
+  },
+  "turns": 7
+ },
+ "B-raffle-1": {
+  "end": "2026-12-25T17:56:30.049Z",
+  "explore": false,
+  "failed": {},
+  "lines": 51,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 1,
+  "ran": {
+   "test": 2,
+   "typecheck": 1
+  },
+  "start": "2026-12-25T17:54:11.169Z",
+  "tool_calls": 15,
+  "tools": {
+   "Bash": 15
+  },
+  "turns": 8
+ },
+ "B-raffle-2": {
+  "end": "2026-12-25T18:26:37.320Z",
+  "explore": false,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 55,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:24:08.455Z",
+  "tool_calls": 12,
+  "tools": {
+   "Bash": 12
+  },
+  "turns": 8
+ },
+ "B-steps-1": {
+  "end": "2026-12-25T17:45:32.990Z",
+  "explore": false,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 39,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 10
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T17:43:06.192Z",
+  "tool_calls": 15,
+  "tools": {
+   "Bash": 15
+  },
+  "turns": 11
+ },
+ "B-steps-2": {
+  "end": "2026-12-25T18:19:57.251Z",
+  "explore": false,
+  "failed": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "lines": 39,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 10
+  },
+  "outside": 0,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:18:12.898Z",
+  "tool_calls": 15,
+  "tools": {
+   "Bash": 15
+  },
+  "turns": 11
+ },
+ "B-tipjar-1": {
+  "end": "2026-12-25T18:02:00.861Z",
+  "explore": false,
+  "failed": {},
+  "lines": 36,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 6
+  },
+  "outside": 1,
+  "ran": {
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T17:59:20.567Z",
+  "tool_calls": 8,
+  "tools": {
+   "Bash": 7,
+   "Read": 1
+  },
+  "turns": 7
+ },
+ "B-tipjar-2": {
+  "end": "2026-12-25T18:32:26.962Z",
+  "explore": false,
+  "failed": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "lines": 38,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 0,
+  "ran": {
+   "test": 4,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:28:43.904Z",
+  "tool_calls": 13,
+  "tools": {
+   "Bash": 13
+  },
+  "turns": 9
+ },
+ "C-badges-1": {
+  "end": "2026-12-25T18:13:12.609Z",
+  "explore": true,
+  "failed": {
+   "test": 3
+  },
+  "lines": 34,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 10
+  },
+  "outside": 1,
+  "ran": {
+   "explore": 1,
+   "test": 5,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:07:42.548Z",
+  "tool_calls": 12,
+  "tools": {
+   "Bash": 11,
+   "Read": 1
+  },
+  "turns": 11
+ },
+ "C-badges-2": {
+  "end": "2026-12-25T18:50:56.578Z",
+  "explore": true,
+  "failed": {
+   "test": 2,
+   "typecheck": 1
+  },
+  "lines": 33,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 11
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 2,
+   "test": 4,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:44:21.380Z",
+  "tool_calls": 15,
+  "tools": {
+   "Bash": 15
+  },
+  "turns": 12
+ },
+ "C-bakery-1": {
+  "end": "2026-12-25T17:41:06.634Z",
+  "explore": true,
+  "failed": {
+   "test": 1,
+   "typecheck": 1
+  },
+  "lines": 40,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 8
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T17:39:31.107Z",
+  "tool_calls": 13,
+  "tools": {
+   "Bash": 13
+  },
+  "turns": 9
+ },
+ "C-bakery-2": {
+  "end": "2026-12-25T18:18:05.073Z",
+  "explore": true,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 39,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 11
+  },
+  "outside": 2,
+  "ran": {
+   "explore": 2,
+   "test": 4,
+   "typecheck": 4
+  },
+  "start": "2026-12-25T18:13:30.905Z",
+  "tool_calls": 18,
+  "tools": {
+   "Bash": 18
+  },
+  "turns": 12
+ },
+ "C-callsigns-1": {
+  "end": "2026-12-25T18:04:55.463Z",
+  "explore": true,
+  "failed": {},
+  "lines": 31,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 6
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:02:12.403Z",
+  "tool_calls": 11,
+  "tools": {
+   "Bash": 11
+  },
+  "turns": 7
+ },
+ "C-callsigns-2": {
+  "end": "2026-12-25T18:38:06.451Z",
+  "explore": true,
+  "failed": {},
+  "lines": 34,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 9
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 2,
+   "test": 3,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:32:38.980Z",
+  "tool_calls": 14,
+  "tools": {
+   "Bash": 14
+  },
+  "turns": 10
+ },
+ "C-garage-1": {
+  "end": "2026-12-25T17:51:11.708Z",
+  "explore": true,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 50,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 3,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T17:47:54.101Z",
+  "tool_calls": 12,
+  "tools": {
+   "Bash": 12
+  },
+  "turns": 8
+ },
+ "C-garage-2": {
+  "end": "2026-12-25T18:23:23.413Z",
+  "explore": true,
+  "failed": {},
+  "lines": 58,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 10
+  },
+  "outside": 1,
+  "ran": {
+   "explore": 2,
+   "test": 3,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:20:34.127Z",
+  "tool_calls": 17,
+  "tools": {
+   "Bash": 16,
+   "Read": 1
+  },
+  "turns": 11
+ },
+ "C-poll-1": {
+  "end": "2026-12-25T18:07:31.113Z",
+  "explore": true,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 54,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 2,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:05:20.813Z",
+  "tool_calls": 12,
+  "tools": {
+   "Bash": 12
+  },
+  "turns": 8
+ },
+ "C-poll-2": {
+  "end": "2026-12-25T18:44:09.244Z",
+  "explore": true,
+  "failed": {
+   "test": 2,
+   "typecheck": 1
+  },
+  "lines": 62,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 10
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 6,
+   "typecheck": 4
+  },
+  "start": "2026-12-25T18:38:18.395Z",
+  "tool_calls": 17,
+  "tools": {
+   "Bash": 17
+  },
+  "turns": 11
+ },
+ "C-raffle-1": {
+  "end": "2026-12-25T17:59:12.559Z",
+  "explore": true,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 52,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 11
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 3,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T17:54:14.759Z",
+  "tool_calls": 20,
+  "tools": {
+   "Bash": 17,
+   "TaskStop": 2,
+   "ToolSearch": 1
+  },
+  "turns": 12
+ },
+ "C-raffle-2": {
+  "end": "2026-12-25T18:28:36.021Z",
+  "explore": true,
+  "failed": {
+   "test": 1
+  },
+  "lines": 61,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 3,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:24:12.006Z",
+  "tool_calls": 13,
+  "tools": {
+   "Bash": 13
+  },
+  "turns": 8
+ },
+ "C-steps-1": {
+  "end": "2026-12-25T17:47:41.312Z",
+  "explore": true,
+  "failed": {
+   "test": 2,
+   "typecheck": 1
+  },
+  "lines": 35,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 12
+  },
+  "outside": 1,
+  "ran": {
+   "explore": 3,
+   "test": 4,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T17:43:09.776Z",
+  "tool_calls": 14,
+  "tools": {
+   "Bash": 13,
+   "Read": 1
+  },
+  "turns": 13
+ },
+ "C-steps-2": {
+  "end": "2026-12-25T18:20:22.662Z",
+  "explore": true,
+  "failed": {
+   "test": 1
+  },
+  "lines": 37,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 9
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 3,
+   "typecheck": 3
+  },
+  "start": "2026-12-25T18:18:16.486Z",
+  "tool_calls": 14,
+  "tools": {
+   "Bash": 14
+  },
+  "turns": 10
+ },
+ "C-tipjar-1": {
+  "end": "2026-12-25T18:01:45.889Z",
+  "explore": true,
+  "failed": {},
+  "lines": 35,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 9
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 1,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T17:59:24.149Z",
+  "tool_calls": 14,
+  "tools": {
+   "Bash": 14
+  },
+  "turns": 10
+ },
+ "C-tipjar-2": {
+  "end": "2026-12-25T18:31:49.481Z",
+  "explore": true,
+  "failed": {
+   "typecheck": 1
+  },
+  "lines": 33,
+  "models": {
+   "None": 1,
+   "claude-sonnet-5-6": 7
+  },
+  "outside": 0,
+  "ran": {
+   "explore": 1,
+   "test": 2,
+   "typecheck": 2
+  },
+  "start": "2026-12-25T18:28:47.518Z",
+  "tool_calls": 14,
+  "tools": {
+   "Bash": 14
+  },
+  "turns": 8
+ }
+}

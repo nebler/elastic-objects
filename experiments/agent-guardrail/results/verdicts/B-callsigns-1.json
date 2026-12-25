@@ -1,0 +1,32 @@
+{
+ "task": "callsigns",
+ "kit": "elastic",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "claim": {
+   "asia": 190.3,
+   "eu": 103.2,
+   "us-east": 5.5
+  },
+  "release": {
+   "asia": 190.9,
+   "eu": 104,
+   "us-east": 5.5
+  },
+  "lookup": {
+   "asia": 3.5,
+   "eu": 3.5,
+   "us-east": 3.5
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1140",
+ "stray": 0
+}

@@ -1,0 +1,32 @@
+{
+ "task": "raffle",
+ "kit": "elastic",
+ "verdict": "pass",
+ "seeds": {
+  "calm": 10,
+  "faulty": 30
+ },
+ "broken": {},
+ "useless": {},
+ "latency": {
+  "enter": {
+   "asia": 5.5,
+   "eu": 5.5,
+   "us-east": 5.5
+  },
+  "status": {
+   "asia": 3.5,
+   "eu": 3.5,
+   "us-east": 3.5
+  },
+  "draw": {
+   "asia": 374.5,
+   "eu": 303.1,
+   "us-east": 187.6
+  }
+ },
+ "slow": [],
+ "central": [],
+ "answersChangedOnRepeat": "0/1049",
+ "stray": 0
+}

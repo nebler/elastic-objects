@@ -10,7 +10,7 @@
 | `corrections.jsonl` (optional) | `corrections` | An audit's proposed changes to single fields of prior-art entries: `key`, `field`, `old`, `new`, `reason`, `source` |
 | `rescore.jsonl` (optional) | `rescores` | A second scoring of some entries by one hand: `key`, `agent_unlock`, `relevance`, `reason`. The view `rescored` puts both scores side by side |
 
-The two audit files change nothing in `prior_art`. An entry is corrected by editing its survey file.
+The two audit files change nothing in `prior_art`. An entry is corrected by editing its survey file. The ten corrections of the round-four audit were applied to the survey files on 2026-12-25, so `old` in that table is what the entry said before.
 
 Build it with `python3 research/db/build.py`. The script checks every entry and refuses a bad one.
 

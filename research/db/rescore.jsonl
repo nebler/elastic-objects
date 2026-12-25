@@ -1,0 +1,89 @@
+{"key": "agent-thesis/application-specific-concurrency-control", "agent_unlock": 2, "relevance": 2, "reason": "Agents write the scheme, but the check covers only the schedules that ran."}
+{"key": "agent-thesis/autoadmin-index-tuning", "agent_unlock": 0, "relevance": 1, "reason": "The advisor already did the work and people adopted it; nothing was blocked."}
+{"key": "agent-thesis/automatic-parallelisation", "agent_unlock": 1, "relevance": 1, "reason": "A model can try a new algorithm, but no tool proves that it means the same."}
+{"key": "agent-thesis/cambria-lenses", "agent_unlock": 2, "relevance": 2, "reason": "Agents write lenses and round-trip tests; what a lossy case means stays with people."}
+{"key": "agent-thesis/high-performance-fortran", "agent_unlock": 0, "relevance": 1, "reason": "The limit was tuning and speed, and an agent that writes the messages itself removes the need."}
+{"key": "agent-thesis/inductive-invariant-inference", "agent_unlock": 3, "relevance": 2, "reason": "All 29 protocols solved, with TLAPS proofs for any size; people still write the model and the property."}
+{"key": "agent-thesis/katara-crdt-synthesis", "agent_unlock": 2, "relevance": 3, "reason": "An agent can go past the hand-made grammar and the solver still judges; the conflict rule and the demand stay open."}
+{"key": "agent-thesis/proof-repair-pumpkin", "agent_unlock": 3, "relevance": 1, "reason": "A proof checker rejects a bad repair, and minutes-long repairs are measured at CCF and etcd."}
+{"key": "agent-thesis/schism-partitioning", "agent_unlock": 1, "relevance": 1, "reason": "Agents can collect the log and write the migration; moving live data stays risky."}
+{"key": "agent-thesis/slicer-auto-sharding", "agent_unlock": 0, "relevance": 2, "reason": "Adopted without agents; it stops at one hot key, which is this project's subject."}
+{"key": "agent-thesis/specs-from-system-code", "agent_unlock": 2, "relevance": 3, "reason": "Agents write model and logging, but the trace check samples runs and the rules come from the buggy code."}
+{"key": "durable-execution/amazon-swf", "agent_unlock": 1, "relevance": 1, "reason": "A better programming surface already removed the burden."}
+{"key": "durable-execution/ambrosia", "agent_unlock": 1, "relevance": 2, "reason": "Agents can write language bindings; the missing users and support do not come with them."}
+{"key": "durable-execution/distributed-speculative-execution", "agent_unlock": 1, "relevance": 2, "reason": "Agents can write persist and restore steps; shared rollback stays an operations cost."}
+{"key": "durable-execution/olive-beldi-boki", "agent_unlock": 0, "relevance": 2, "reason": "The cost named is logging, which is not labour."}
+{"key": "durable-execution/orthogonal-persistence", "agent_unlock": 1, "relevance": 1, "reason": "Agents can port programs; distrust of a closed store stays."}
+{"key": "durable-execution/thor-lazy-upgrades", "agent_unlock": 1, "relevance": 2, "reason": "Agents write the transforms, but the likely cause was a host nobody used."}
+{"key": "graveyard/electric-rich-crdts", "agent_unlock": 1, "relevance": 3, "reason": "The team blames size and coupling, and the reservations never shipped; cheap code helps a little."}
+{"key": "graveyard/foundationdb-layers", "agent_unlock": 2, "relevance": 2, "reason": "A small, testable layer over a trusted core suits an agent; tuning and operation stay."}
+{"key": "graveyard/joyent-manta-jobs", "agent_unlock": 0, "relevance": 1, "reason": "No source says that writing jobs was the obstacle."}
+{"key": "graveyard/litefs-cloud", "agent_unlock": 0, "relevance": 1, "reason": "It ended on revenue per customer."}
+{"key": "graveyard/mesos-frameworks", "agent_unlock": 1, "relevance": 1, "reason": "Agents can write a scheduler; the partial view of the cluster is a design flaw."}
+{"key": "graveyard/orleans-actor-word", "agent_unlock": 0, "relevance": 2, "reason": "The barrier named is a word and an ecosystem, and its author calls that speculation."}
+{"key": "graveyard/project-darkstar", "agent_unlock": 1, "relevance": 3, "reason": "Agents can split hot data; the measured loss was real conflict between machines."}
+{"key": "group-communication/agent-designed-consensus", "agent_unlock": 2, "relevance": 1, "reason": "Shown once, but the fastest unproved candidates were all unsafe and experts checked the specification."}
+{"key": "group-communication/caspaxos", "agent_unlock": 0, "relevance": 2, "reason": "Nothing blocked it; a small replicated record is useful for failover."}
+{"key": "group-communication/delos-virtual-consensus", "agent_unlock": 1, "relevance": 2, "reason": "Agents can write a new loglet; the seal and the live switch must still be right."}
+{"key": "group-communication/extensible-coordination", "agent_unlock": 1, "relevance": 3, "reason": "Agents can write extensions; the danger to the shared kernel stays, and the reason for no use is unknown."}
+{"key": "group-communication/horus-ensemble", "agent_unlock": 1, "relevance": 1, "reason": "Agents can write and fuse layers; the resistance was to anything beyond the basic Internet."}
+{"key": "group-communication/logact", "agent_unlock": 1, "relevance": 2, "reason": "Agents create the demand; fencing at outside services is not solved."}
+{"key": "group-communication/nopaxos", "agent_unlock": 0, "relevance": 0, "reason": "Needs control of the switch."}
+{"key": "group-communication/object-store-cas", "agent_unlock": 0, "relevance": 2, "reason": "A platform feature moved, not labour."}
+{"key": "group-communication/openreplica-concoord", "agent_unlock": 1, "relevance": 3, "reason": "Agents can make classes deterministic; the research prototype had no host."}
+{"key": "group-communication/quorum-and-roster-leases", "agent_unlock": 0, "relevance": 3, "reason": "The write waits for the farthest reader; that is distance. The fresh read is a gap in this project."}
+{"key": "languages/blazes-coordination-analysis", "agent_unlock": 2, "relevance": 2, "reason": "Agents can propose and attack labels; a wrong label passes in silence."}
+{"key": "languages/choreographic-programming", "agent_unlock": 1, "relevance": 1, "reason": "Agents can port endpoints; there was little reason to, and crashes are mostly outside the guarantee."}
+{"key": "languages/consistency-types", "agent_unlock": 1, "relevance": 2, "reason": "Agents can label code; each design still needs its own stores, and a wrong label is accepted."}
+{"key": "languages/hamsaz-coordination-synthesis", "agent_unlock": 2, "relevance": 3, "reason": "Agents can translate methods and rules to logic; the solver cannot tell whether either is the right one."}
+{"key": "languages/hydro-typed-streams", "agent_unlock": 2, "relevance": 2, "reason": "The compiler rejects most errors, but `manual_proof!` is unchecked and the rewrite stays."}
+{"key": "languages/katara-crdt-synthesis", "agent_unlock": 2, "relevance": 3, "reason": "Same as the other Katara entries: proposing gets cheap, choosing the conflict rule does not."}
+{"key": "languages/orca-shared-objects", "agent_unlock": 1, "relevance": 3, "reason": "Typed handles already replace the language; ordered writes still cross the distance."}
+{"key": "languages/p-language", "agent_unlock": 1, "relevance": 2, "reason": "In use without agents, mostly inside one firm; agents draft models faster."}
+{"key": "languages/swift-distributed-actors", "agent_unlock": 1, "relevance": 1, "reason": "Agents can modernise the cluster library; its small use is about demand."}
+{"key": "languages/unison", "agent_unlock": 1, "relevance": 1, "reason": "Agents can port libraries but know rare languages less well."}
+{"key": "mobility/amoeba", "agent_unlock": 0, "relevance": 1, "reason": "The authors name politics and marketing."}
+{"key": "mobility/edge-functions", "agent_unlock": 0, "relevance": 2, "reason": "Distance to the database."}
+{"key": "mobility/fork-aware-effects", "agent_unlock": 1, "relevance": 2, "reason": "Agents can add fork checks; outside services must take part."}
+{"key": "mobility/legoos", "agent_unlock": 0, "relevance": 0, "reason": "Hardware and distance to memory."}
+{"key": "mobility/orca", "agent_unlock": 1, "relevance": 3, "reason": "Typed handles remove the language; wide-area writes stay ordered and slow."}
+{"key": "mobility/remote-evaluation", "agent_unlock": 2, "relevance": 2, "reason": "An agent writes the one-off program; only limits, not correctness, are checked. Already absorbed."}
+{"key": "mobility/telescript", "agent_unlock": 0, "relevance": 1, "reason": "Ended with its devices and network."}
+{"key": "mobility/telescript-permits", "agent_unlock": 1, "relevance": 2, "reason": "Agents bring back the need; every service must still enforce the permit."}
+{"key": "objects-actors/akka-replicated-event-sourcing", "agent_unlock": 1, "relevance": 3, "reason": "Agents write handlers and order tests; whether the merge loses a user's edit is not checkable."}
+{"key": "objects-actors/argus-guardians", "agent_unlock": 1, "relevance": 2, "reason": "Agents could write atomic types; those are libraries now."}
+{"key": "objects-actors/clouds-passive-objects", "agent_unlock": 0, "relevance": 1, "reason": "Network and a new operating system."}
+{"key": "objects-actors/e-language-eventual-send", "agent_unlock": 1, "relevance": 1, "reason": "Its ideas moved to ordinary languages without agents."}
+{"key": "objects-actors/globe-distributed-shared-objects", "agent_unlock": 1, "relevance": 3, "reason": "Agents can write a policy per object; installing and running it was the named cost."}
+{"key": "objects-actors/macaroons", "agent_unlock": 1, "relevance": 2, "reason": "Agents can narrow every token; revocation and shared totals still need state."}
+{"key": "objects-actors/orleans-geo-replicated-actors", "agent_unlock": 1, "relevance": 3, "reason": "Agents could port the removed code; nothing shows how many wanted it."}
+{"key": "objects-actors/promise-pipelining", "agent_unlock": 0, "relevance": 2, "reason": "Already returned through async languages and products; saves trips in a chain."}
+{"key": "objects-actors/sandstorm", "agent_unlock": 0, "relevance": 1, "reason": "Almost nobody bought it."}
+{"key": "objects-actors/sapphire-deployment-managers", "agent_unlock": 1, "relevance": 3, "reason": "Agents can write managers; it had no host, and the cause is the survey's guess."}
+{"key": "objects-actors/sos-fragmented-objects", "agent_unlock": 1, "relevance": 2, "reason": "Agents can write the parts; the missing protection between them is not labour."}
+{"key": "objects-actors/three-party-handoff", "agent_unlock": 0, "relevance": 1, "reason": "Its author had no need for it."}
+{"key": "objects-actors/waterken-joe-e", "agent_unlock": 2, "relevance": 1, "reason": "A checker rejects bad code and an agent tolerates the small library; the reason for no use is a guess."}
+{"key": "replicated-data/bayou-merge-procedures", "agent_unlock": 2, "relevance": 3, "reason": "Agents write check and repair and test them by sampling; the right repair is a product decision."}
+{"key": "replicated-data/carol-guards", "agent_unlock": 2, "relevance": 2, "reason": "Agents can propose guards and refinement types check them; a guard too weak still compiles."}
+{"key": "replicated-data/electric-v1", "agent_unlock": 0, "relevance": 2, "reason": "The authors blame complexity, bugs and a promise most users did not need."}
+{"key": "replicated-data/gallifrey", "agent_unlock": 1, "relevance": 2, "reason": "Agents write the callbacks; the language was never finished."}
+{"key": "replicated-data/hamsaz-synthesis", "agent_unlock": 2, "relevance": 3, "reason": "Same as the other Hamsaz entry: translation gets cheap, intent does not."}
+{"key": "replicated-data/katara-crdt-synthesis", "agent_unlock": 2, "relevance": 3, "reason": "Same as the other Katara entries."}
+{"key": "replicated-data/orleans-geo", "agent_unlock": 1, "relevance": 3, "reason": "Agents can carry code through a refactoring; the release note names an incompatible directory, not demand."}
+{"key": "replicated-data/ot-wave-federation", "agent_unlock": 1, "relevance": 1, "reason": "The central form is easy already and the federated form was overtaken."}
+{"key": "replicated-data/verified-replicated-types", "agent_unlock": 2, "relevance": 2, "reason": "Solvers did most of it before agents: only 9 of 311 goals in Sal needed interactive proof."}
+{"key": "transactions/agent-compensation", "agent_unlock": 1, "relevance": 2, "reason": "Agents create the demand; the evidence favours fixed recovery code over a model's choice."}
+{"key": "transactions/calvin-deterministic", "agent_unlock": 1, "relevance": 1, "reason": "Agents can derive read sets; ordering delay and capital remain."}
+{"key": "transactions/commutativity-synthesis", "agent_unlock": 2, "relevance": 2, "reason": "An agent can write the method specifications; that they match the code is only tested."}
+{"key": "transactions/farm-rdma-transactions", "agent_unlock": 0, "relevance": 1, "reason": "Hardware, which moved without agents."}
+{"key": "transactions/foundationdb-layers", "agent_unlock": 0, "relevance": 2, "reason": "Already adopted; the shape is worth copying."}
+{"key": "transactions/lucy-invariant-confluence", "agent_unlock": 2, "relevance": 3, "reason": "Agents write rules and answer reachability questions; a wrong answer there is unsound."}
+{"key": "transactions/promises-isolation", "agent_unlock": 1, "relevance": 2, "reason": "Agents can write per-resource checks; a shared protocol between firms is not labour."}
+{"key": "transactions/salt-base-transactions", "agent_unlock": 2, "relevance": 1, "reason": "Agents can split a hot transaction; the argument that visible states are harmless is only sampled."}
+{"key": "verification/agentic-model-checking", "agent_unlock": 2, "relevance": 3, "reason": "Measured bug finding at about $12 a bug by its authors; proves nothing, and intent is inferred."}
+{"key": "verification/extreme-modelling-mongodb", "agent_unlock": 2, "relevance": 3, "reason": "Logging and model repair are labour; the check samples runs, and a poor model shape is a design matter."}
+{"key": "verification/lineage-driven-fault-injection", "agent_unlock": 1, "relevance": 2, "reason": "Lineage came from traces at Netflix without agents; what a good outcome is still needs a person."}
+{"key": "verification/p-and-pobserve", "agent_unlock": 2, "relevance": 2, "reason": "Agents write log parsers and models; people choose the rules."}
+{"key": "verification/self-checking-workloads", "agent_unlock": 3, "relevance": 2, "reason": "Agents did nearly all proof work, and an outside group without experience repeated it; people still chose a wrong statement once."}
+{"key": "verification/trace-validation-ccf", "agent_unlock": 2, "relevance": 3, "reason": "Agents add logging and repair models; sampling only, and repair can go the wrong way."}
+{"key": "verification/verdi-raft", "agent_unlock": 3, "relevance": 1, "reason": "In etcd, agents re-proved 143 of the last 155 changed versions; proof maintenance was the named cost."}

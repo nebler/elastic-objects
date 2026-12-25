@@ -38,3 +38,14 @@
 {"study": "assurance", "claim": "The stress harness alone kills 144 of 158 hand-written mutants in 200 seeds.", "basis": "measured"}
 {"study": "blood", "claim": "The Blood oracle accepted 10,986 steps over 40 runs and rejected 26 of 40 runs with a known defect put back.", "basis": "measured"}
 {"study": "failover", "claim": "With vaults, exact calls resume a median of 3.5 s after the leader's region is cut off; exact calls from the leader's region go from 5 to 117 ms.", "basis": "simulated"}
+{"study": "revival-agent-thesis", "claim": "Of 289 prior-art entries, 9 were scored 3 for what agents unlock, 99 scored 2, 126 scored 1 and 55 scored 0.", "basis": "judgement"}
+{"study": "revival-agent-thesis", "claim": "Mean agent score by main blocker: verification cost 2.14, programmer burden 1.86, language adoption 1.37, business 0.65, fundamental 0.59, hardware of the time 0.13.", "basis": "judgement"}
+{"study": "revival-agent-thesis", "claim": "Entries marked failed average 0.90 for what agents unlock; entries marked never adopted or niche average about 1.47.", "basis": "judgement"}
+{"study": "revival-agent-thesis", "claim": "With a checker in the loop, agents found 249 bugs in 48 systems, 68 confirmed upstream; modelling real code in TLA+ in one attempt matched the code about 46% of the time.", "basis": "reported"}
+{"study": "revival-agent-thesis", "claim": "After a lost reply, agents duplicated a write in 56% of cases when the first write was still in flight; offering a key on every write cut the overall rate from 28% to 4%.", "basis": "reported"}
+{"study": "revival-verification", "claim": "MongoDB generated 4,913 tests from a model and reached 100% branch coverage, against 21% for handwritten tests and 92% for a fuzzer.", "basis": "reported"}
+{"study": "revival-group-communication", "claim": "Two consensus protocols found by an agent beat four published ones on mean latency in eight settings, for an estimated $85 and $199; without the checking harness the four fastest candidates were all unsafe.", "basis": "reported"}
+{"study": "revival-graveyard", "claim": "ElectricSQL described escrow with 1,000 tickets over ten nodes and shares moving toward demand in 2022, and replaced the system in 2024 with one that only sends reads out of Postgres.", "basis": "reported"}
+{"study": "revival-objects-actors", "claim": "Geo-replicated actors in Orleans were removed in 2020; the request to bring multi-cluster support back is still open.", "basis": "reported"}
+{"study": "revival-mobility", "claim": "In Orca most programs came within 1% of the speedup from hand placement when the runtime chose between one copy and copies everywhere.", "basis": "reported"}
+{"study": "revival-mobility", "claim": "In one 2026 test all ten restores of an agent sandbox committed twice, because the model wrote a new request id each time.", "basis": "reported"}

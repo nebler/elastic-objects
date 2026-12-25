@@ -40,4 +40,5 @@ Research prototype. Nothing here is production-ready.
 - `REVIEW.md`: code review findings and their status
 - `AGENTS.md`, `llms.txt`: guidance for AI coding agents working in this repo
 - `reviews/`: independent reviews of the API and primitive, and of platform readiness
+- `research/revival/`: ten surveys of earlier distributed-systems ideas that failed or were never adopted, and whether code-writing agents change that; `research/db/research.sqlite` holds every study and prior-art entry in a form you can query
 - `PLAN.md`: the prioritised plan for what to do next, with the evidence in `plan/`

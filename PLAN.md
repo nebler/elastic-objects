@@ -1,6 +1,6 @@
 # How to push this: the prioritised plan
 
-Rewritten 2026-12-25 after a second round of seven studies. The first round's nine studies are in the lower table. Each line points at the file with the evidence. Times are simulated and costs are modelled unless marked. Nothing has run on real Cloudflare.
+Rewritten 2026-12-25 after a second round of seven studies, with a section added after a third round of ten prior-art surveys. The first round's nine studies are in the lower table. Each line points at the file with the evidence. Times are simulated and costs are modelled unless marked. Nothing has run on real Cloudflare.
 
 ## Where we are, in five sentences
 
@@ -23,6 +23,16 @@ The primitive works in simulation and on a local Cloudflare runtime, and it has 
 | Failover, model-checked in Blood | **Do not merge the failover patch yet.** The checker found a new defect that 200 random runs missed: a caller is told "did not run" about a call that ran, repeats it, and it is applied twice (reproduced on the patched core). The known hole is real, and the planned fix does not close it. A fix that passes is described. Takeover itself held in every complete search (up to 2 million states). 25 of 25 planted defects caught. | `plan/blood-failover.md` |
 | Who has a hot object | Strong evidence that one writer sometimes hurts, weak evidence that this prototype beats what people already do, no verified buyer. Best leads: shared job slots for workflow engines (Cloudflare Workflows reports thousands of requests/s at one account object; they batch once a second), then stock holds on one popular item. No public case of a scarce balance losing sales because demand moved between regions. | `plan/hot-objects.md` |
 | Literature | 51 sources. Recalling stock to one place when it runs low is a known remedy (and is step 4 of the tails patch). Per-key ownership that moves has precedents (Zeus, SLOG). Three costs can only be moved, not removed: the last unit behind a partition, a surprise burst, and two isolated copies wanting the same key. | `research/tails-and-ownership.md` |
+
+## What round three adds: old ideas, and what agents change
+
+Ten surveys of distributed-systems prior art (289 entries, in `research/db/research.sqlite`; summary in `research/revival/README.md`). They change the order of work in three ways.
+
+- **Before merging the two patches (item 2), run two controls on the workload atlas:** one object that moves to its callers and never splits, and plain regional read copies. Round two's wins came from the leader following callers and from local reads. If no win survives both controls, merge and escrow are not what wins, and item 2 is not worth a week.
+- **Test the agent claim on ourselves.** Ten small objects with hidden checks; an agent on a plain store, against an agent with this runtime, against an agent with the runtime and classifier feedback. If the runtime does not clearly help, "built for the agentic age" is not a claim we can make.
+- **The demand warning got stronger.** The three closest relatives of an elastic object were shipped and withdrawn or never taken up: geo-replicated Orleans actors (removed 2020), ElectricSQL's escrow (dropped 2024), and user methods inside a coordination service. Read the 2017 Orleans paper before item 4's interviews.
+
+The surveys' verdict on "agents change which old ideas work": half right. It holds where a machine can reject a wrong result (proofs, model checks, generated tests, derived method classes). It does not hold for demand, operations or distance. Verification is where this project is strongest, and item 7 gains from it: tests generated from the model, and recorded runs checked against it.
 
 ## The plan, in priority order
 

@@ -22,7 +22,7 @@ import { within } from "./clock.js";
 import type { Meta } from "./envelope.js";
 import { failure, failureOf } from "./errors.js";
 import { type Amounts, type Bundle, type Purse, type Till, Tokens, bundleSize } from "./escrow.js";
-import type { KeyEntry } from "./keys.js";
+import type { KeyEntry, KeyRecord } from "./keys.js";
 import type { Loan, TokenReturn } from "./leader.js";
 import { RateMeter } from "./events.js";
 import { type Deps, type OpRequest, type Outcome, type Reply, type Topology, clone } from "./node.js";
@@ -148,6 +148,12 @@ export class Copy extends Replica {
    */
   private borrowSeq = 0;
   /**
+   * The last borrow got no answer, or we have restarted: the leader may have
+   * granted units that we do not have. Nobody can take them until we ask again,
+   * so ask, also if no buyer here needs any.
+   */
+  private grantLost = false;
+  /**
    * Tokens handed back but not yet acknowledged by a gossip reply. They are
    * resent every round until acknowledged; the leader applies each seq once.
    * They are in neither the share nor the pool meanwhile, so a lost reply
@@ -227,7 +233,7 @@ export class Copy extends Replica {
       this.pendingCount++;
     }
     if (this.pending) this.state = this.schema.join(this.state, clone(this.pending));
-    this.needSync = true;
+    this.needSync = this.grantLost = true;
     this.sinceVer = -1; // ask for a full snapshot
     this.syncedAt = -Infinity;
     this.lastTick = clock.now();
@@ -299,7 +305,9 @@ export class Copy extends Replica {
       // Out of contact: sync first, but never hold a read longer than a quarter
       // of the bound; if the leader is slow the reply says how stale it is.
       if (this.age().sync > config.maxStalenessMs) await this.syncBriefly();
-      if (this.drained) return this.forward(req);
+      // Looked at again: while the read waited, this copy may have learned that its leader is newer,
+      // and from then on it hears that time passes but not what was written.
+      if (this.drained || this.outdated()) return this.forward(req);
       return this.serveRead(req);
     }
     return this.instead(req) ?? this.serveMerge(req);
@@ -317,6 +325,7 @@ export class Copy extends Replica {
    */
   private instead(req: OpRequest): Outcome | Promise<Outcome> | null {
     if (this.drained || this.sealed) return this.forward(req); // nobody would collect the delta
+    if (this.outdated()) return this.forward(req); // learned while the op waited
     const rec = this.answered(req);
     if (!rec) return null;
     return rec.out ? this.replay(rec, req) : this.forward(req);
@@ -426,6 +435,13 @@ export class Copy extends Replica {
   }
 
   private async forward(req: OpRequest): Promise<Outcome> {
+    if (req.key !== undefined && req.first && !this.drained && this.deps.def.classOf(req.op) !== "read") {
+      // The same message may arrive again. Then this copy must not run what it now gives away, and
+      // must not give away what it has run: with `first`, the leader does not ask.
+      const rec = this.answered(req);
+      if (rec?.out) return this.replay(rec, req);
+      if (!rec) this.fence(req.key, req.op);
+    }
     try {
       return await this.send<Outcome>(this.leader, "op", req, { ms: this.deps.config.opTimeoutMs });
     } catch (e) {
@@ -604,6 +620,7 @@ export class Copy extends Replica {
     this.escrowRate.tick(now - this.lastTick);
     this.lastTick = now;
     const busy = (this.needSync && !this.outdated()) || this.pendingCount > 0 || this.pendingKeys.length > 0 || this.servedSinceGossip > 0 || [...this.desks.values()].some((d) => d.put > d.issued);
+    if (this.grantLost && !this.needSync && !this.borrowing && !this.nextBorrow) this.refillAll();
     if (busy || now - this.syncedAt >= this.deps.config.idleGossipMs) await this.gossip();
   }
 
@@ -616,12 +633,15 @@ export class Copy extends Replica {
    */
   private seek(m: { key: string; op: string }): { key: string; out: Outcome | null; op: string; a?: string } {
     const now = this.deps.clock.now();
-    let rec = this.keys.get(m.key, now);
-    if (!rec) {
-      rec = this.keys.set(m.key, { op: m.op, out: null }, now);
-      if (this.ready) this.journal.log({ n: this.logged, d: undefined, k: [[m.key, rec]] });
-    }
+    const rec = this.keys.get(m.key, now) ?? this.fence(m.key, m.op);
     return { key: m.key, out: rec.out, op: rec.op, a: rec.a };
+  }
+
+  /** Promise, durably, that this copy never runs a call with this key. */
+  private fence(key: string, op: string): KeyRecord {
+    const rec = this.keys.set(key, { op, out: null }, this.deps.clock.now());
+    if (this.ready) this.journal.log({ n: this.logged, d: undefined, k: [[key, rec]] });
+    return rec;
   }
 
   // ---- escrow --------------------------------------------------------------
@@ -698,7 +718,8 @@ export class Copy extends Replica {
         await this.deps.clock.sleep(this.deps.config.gossipMs);
       }
     }
-    const answered = res?.ranges !== undefined; // else unreachable, or retired by a reset: the next borrow asks for the same grant
+    const answered = res?.ranges !== undefined;
+    this.grantLost = !answered; // else unreachable, or retired by a reset: the next borrow asks for the same grant
     for (const p of pools) {
       const d = this.desk(p);
       d.incomplete = answered ? (res!.missing[p] ?? "") : "the leader is unreachable";

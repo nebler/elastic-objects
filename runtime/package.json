@@ -17,6 +17,8 @@
     "test": "vitest run",
     "test:sim": "vitest run --project sim",
     "test:workers": "vitest run --project workers",
+    "stress": "vitest run --project sim test/stress --testTimeout=60000000",
+    "mutants": "node mutants/run.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

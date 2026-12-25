@@ -177,8 +177,10 @@ export class ElasticClient {
     try {
       t = await this.topology(false, origin, until - clock.now());
     } catch (e) {
-      if (clock.now() >= until) return failure("timeout", "no", "the time was over before the object's directory answered");
-      return failure("unreachable", "no", `the object's directory is unreachable: ${e}`);
+      // This call has not run. But if its key may have been sent before, nobody has looked.
+      const ran = opts.key !== undefined && !opts.first && cls !== "read" ? "unknown" : "no";
+      if (clock.now() >= until) return failure("timeout", ran, "the time was over before the object's directory answered", true);
+      return failure("unreachable", ran, `the object's directory is unreachable: ${e}`, true);
     }
     if (!t || t.destroyed) return failure("not_found", "no", t ? "the object was destroyed" : "there is no object with this id: call create() first");
     if (!t.leader.name) return failure("unreachable", "no", "the object is being created");
@@ -193,6 +195,8 @@ export class ElasticClient {
     /** Some attempt may have run, so a later "no" is only about the later one. */
     let doubt = false;
     const verdict = (f: Failure): Failure => (doubt && f.ran === "no" ? { ...f, ran: "unknown", retryable: true } : f);
+    /** The caller may have sent this key before, in another call. Then "no" counts only from the leader, once it has looked. */
+    const repeat = req.key !== undefined && !req.first;
     for (let attempt = 1; ; attempt++) {
       let out: Reply;
       let silent = false;
@@ -206,11 +210,12 @@ export class ElasticClient {
         out = failureOf(e);
         silent = out.ran === "unknown";
       }
-      if (out.topo) {
-        this.adopt(out.topo);
-        const { topo: _, ...rest } = out;
-        out = rest as Outcome;
-      }
+      if (out.topo) this.adopt(out.topo);
+      const { topo: _, sure, ...rest } = out;
+      out = rest as Outcome;
+      // ("retired" is dealt with below: this route is stale, and the call goes on to a node that can look.)
+      const unsure = !out.ok && repeat && !sure && out.ran === "no";
+      if (unsure && !out.ok && out.code !== "retired") out = { ...out, ran: "unknown", retryable: true };
       if (silent) {
         this.suspect(target);
         if (read || req.key === undefined) this.refreshSoon(origin); // the next call should not hit the same dead route
@@ -227,6 +232,7 @@ export class ElasticClient {
         await clock.sleep(Math.min(wait, Math.max(0, repeatUntil - clock.now())));
         const asked = await this.fetchTopology(origin, Math.max(1, until - clock.now())).catch(() => null);
         if (asked?.destroyed) return verdict(failure("not_found", "no", "the object was destroyed"));
+        if (clock.now() >= repeatUntil) return verdict(out); // the lookup took too long: a repeat now might outlive the key
         t = this.topo?.leader.name ? this.topo : t;
         // The object that may have run it is gone, and its keys with it: here it would run a second time.
         if (t.epoch !== life) return failure("not_found", "unknown", "the object was destroyed, and another one made");
@@ -234,7 +240,7 @@ export class ElasticClient {
         target = pick();
         continue;
       }
-      if (attempt >= (read ? 3 : 2) || clock.now() >= until) return out;
+      if (attempt >= (read ? 3 : 2) || clock.now() >= until) return unsure ? { ...out, ran: "unknown", retryable: true } : out;
       const last = target;
       if (silent) {
         if (!read) return out;
@@ -244,7 +250,7 @@ export class ElasticClient {
       } else if (out.code === "retired") {
         // Stale route. The op did not run, but it is no longer the first attempt: another copy may be asked next.
         const asked = await this.topology(true, origin, Math.max(1, until - clock.now())).catch(() => null);
-        if (asked?.destroyed) return failure("not_found", "no", "the object was destroyed");
+        if (asked?.destroyed) return failure("not_found", repeat ? "unknown" : "no", "the object was destroyed");
         t = this.topo?.leader.name ? this.topo : t;
         life = t.epoch;
         req.first = undefined;
@@ -309,10 +315,15 @@ export class ElasticClient {
     return r;
   }
 
-  /** Erase the object, if there is one, and start it again. To make sure an object exists, use `create`. */
-  async reset(params: unknown): Promise<void> {
-    await this.admin(this.dir, "reset", { params });
+  /**
+   * Erase the object, if there is one, and start it again. To make sure an
+   * object exists, use `create`. When it returns, no node of the old object
+   * answers any more, except those in `silent`, as for `destroy`.
+   */
+  async reset(params: unknown): Promise<{ silent: string[] }> {
+    const { silent = [] } = await this.admin<{ silent?: string[] }>(this.dir, "reset", { params });
     await this.refresh();
+    return { silent };
   }
 
   /** Leader-side stats plus this router's view of rates and latency. */

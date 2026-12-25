@@ -70,6 +70,8 @@ export interface ElasticDef<S = any> {
   compact?(state: S, finished: (writer: string) => boolean): { state: S; entries: number; removed: number };
   /** The object's quantities. Each has its own tokens. */
   readonly pools: Record<string, PoolSpec>;
+  /** What the state says was ever put into and taken out of each quantity. `audit()` compares it with the books. */
+  units?(state: S): Record<string, { put: number; taken: number }>;
   /** First delta of a fresh object; its first units go through `till`. */
   init(params: any, till: Till): S | undefined;
   classOf(op: string): OpClass | undefined;

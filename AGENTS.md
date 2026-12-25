@@ -49,7 +49,8 @@ cd experiments/elastic-prototype && cargo check
 
 - To reproduce a failing simulator test, reuse its seed. The same seed gives the same run.
 - `SEEDS=150 npm run test:sim` (runtime) and `SEEDS=40 npm test` (examples) run the random tests longer. Do this after any change to `copy.ts`, `leader.ts`, `escrow.ts` or `fields.ts`. Add `-- --testTimeout=60000000`.
-- `SEEDS=50 KEEP_GOING=1 npx vitest run --project sim test/stress --testTimeout=60000000` (runtime) mixes every feature. Run it after a change to keys, versions, the journal or the lifecycle. It takes 3 to 20 s per seed; `FROM=n` picks the first seed.
+- `SEEDS=100 KEEP_GOING=1 npm run stress` (runtime) runs one object with every feature against every fault, and checks it against a sequential model. Run it after any change to `runtime/src/core`. It takes about a second per seed; `FROM=n` picks the first seed, and a failure names its own.
+- `npm run mutants` (runtime) breaks the core on purpose, one mechanism at a time, and checks that the stress harness notices. Run it after a change to the harness (`test/stress/`), and `npm run mutants -- --all` before you claim that a round of changes is safe. If a mutant no longer applies because you changed its code, rewrite it. If you add a mechanism, add a mutant without it. Never make a survivor go away by adding a one-off test: teach the harness the schedule or the check that it lacks, or explain the survivor in `mutants/known.mjs`.
 - `npm run test:workers` prints many `uncaught exception ... test crash` lines. They are deliberate; read the summary at the end. If its crash test misses its count, the machine was probably busy: run it again.
 - `npm run dev` in `demo/worker` serves on port 8787 and keeps running. Stop what you start.
 - `wrangler dev` reloads when a runtime file changes, and that resets in-memory objects. Do not edit `runtime/` during a benchmark.
@@ -62,11 +63,11 @@ A change that breaks one of these is wrong, even if the tests pass.
 2. **One live leader per object.** A sealed leader only forwards. If a handoff step fails, keep the gate closed and retry; do not reopen it.
 3. **Every field's `join` (`fields.ts`) is commutative, associative and idempotent**, and keeps no reference to mutable parts of `from`.
 4. **Deltas carry totals, not increments.** `{[writer]: n + 1}`, never `+1`. Only the writer itself writes its slot.
-5. **After an ambiguous failure only reads and calls with an idempotency key are retried.** A thrown call may have run. The retry of a keyed call goes to the leader, without `first`. `overloaded` and `retired` mean that this attempt did not run.
+5. **After an ambiguous failure only reads and calls with an idempotency key are retried.** A thrown call may have run. The retry of a keyed call goes to the leader, without `first`. A copy that forwards a call with `first` promises, durably, never to run it: the same message may arrive again. `overloaded` and `retired` mean that this attempt did not run.
 6. **Methods are synchronous and may run again.** An `await` inside one breaks its atomicity and, for exclusive ones, the total order. A run that lacks units is thrown away and repeated, so nothing may leave a run except through its delta and its till.
 7. **Recovery can fail and run again on the same node.** `recover()` and `Journal.load()` start from nothing each time, and nothing is served before one has succeeded.
 8. **State from a peer goes through `schema.adopt` with the peer's signature**, never straight into `join`. A node joins nothing from a newer version than its own.
-9. **`ran: "no"` is a promise.** Return it only if the op did not run and never will. Callers repeat such a call. If an earlier attempt of the same call may have run, the answer is `unknown`.
+9. **`ran: "no"` is a promise.** Return it only if the op did not run and never will. Callers repeat such a call. If an earlier attempt of the same call may have run, the answer is `unknown`. About a key that may have been sent before, only the leader can say `no`, after it has looked (`sure`).
 10. **A key outlives every repeat.** A `KeyTable` drops nothing younger than `keepKeysMs`. If there is no room, refuse the call before it runs.
 11. **A compacted state replaces, it is never joined.** Only the leader compacts, with an empty log afterwards, and a finished copy's messages are ignored (`Leader.compact`).
 12. **The core stays deterministic.** Use the injected `Clock` and `Rand`. No `Date.now()`, `Math.random()` or `setTimeout` in the core or in object methods; use `ctx.now`.
@@ -115,6 +116,7 @@ These were on this list for v1 and are now impossible in an object made with `de
 ## Before you finish
 
 - Run typecheck and tests in every package you touched, and in `examples/` after a runtime change.
+- After a change to `runtime/src/core`: `SEEDS=100 npm run stress` and `npm run mutants -- --check`, and a new or rewritten mutant for each mechanism you added or changed. `.github/workflows/runtime.yml` runs a short version of all this on every push.
 - `runtime/CONTRACT.md` names a test for every sentence. If you change what is promised, change both.
 - Label each number as measured, simulated or modelled, and say on what. Local runs inject the latency and model the CPU.
 - Update the README beside the code. If a claim in `site/` changed, update the chapter too.

@@ -94,8 +94,9 @@ export function simulate<S extends Shape, P, M extends Methods>(def: Elastic<S, 
       return driven<Admin<S, P>>({
         ...admin,
         async reset(params) {
-          await admin.reset(params);
+          const r = await admin.reset(params);
           if (everywhere) await cover(id);
+          return r;
         },
       });
     },

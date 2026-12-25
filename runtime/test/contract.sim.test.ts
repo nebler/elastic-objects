@@ -8,7 +8,7 @@ import { Leader } from "../src/core/leader.js";
 import { SimWorld } from "../src/core/sim.js";
 import { settled } from "../src/core/elastic.js";
 import { typedClient } from "../src/core/typed.js";
-import { counter, defineElastic, quantity } from "../src/index.js";
+import { counter, defineElastic, quantity, register } from "../src/index.js";
 import { simulate } from "../src/testing.js";
 
 const here = (path: string) => join(dirname(fileURLToPath(import.meta.url)), path);
@@ -257,5 +257,128 @@ describe("sentences", () => {
       cut = false;
       await w.clock.sleep(2000);
       await expect(old.join({ userId: "later" })).rejects.toMatchObject({ code: "not_found", ran: "no" });
+    }));
+
+  it("'none left' can be early while units are on their way to a copy", () =>
+    pinned(async (w, sales) => {
+      const eu = [...w.nodes.keys()].find((n) => n.includes("/copy/eu/"))!;
+      // One unit is left, and eu holds nothing.
+      const left = async () => (await sales.admin("s").audit())!.quantities.stock!;
+      const us = sales.get("s", { region: "us-east" });
+      while ((await left()).minted - (await left()).spent > 1) await us.buy({ userId: "all" });
+      await w.clock.sleep(1500);
+      const inner = w.net.call.bind(w.net) as any;
+      (w.net as any).call = async (f: string, t: string, m: string, a: any) => {
+        const r = await inner(f, t, m, a);
+        if (m === "borrow" && f === "eu") await w.clock.sleep(1000); // granted, and under way
+        return r;
+      };
+      const first = sales.get("s", { region: "eu" }).buy({ userId: "eu" });
+      await w.clock.sleep(300);
+      expect(await left()).toMatchObject({ inTransit: 1 });
+      expect(await us.buy({ userId: "early" })).toEqual({ soldOut: true }); // the unit exists, and nobody has bought it
+      expect((await left()).minted - (await left()).spent).toBe(1);
+      expect((await first).soldOut).toBe(false);
+      expect(w.nodes.has(eu)).toBe(true);
+    }));
+
+  it("retryable is true only if the same call can be repeated without harm, whichever message is lost", async () => {
+    let failures = 0;
+    let repeated = 0;
+    for (const method of ["buy", "join", "addTickets", "stock"]) {
+      for (const key of [undefined, "k"]) {
+        // Lose the nth message of the call, on its way there or back, and those of the router's own repeats.
+        for (let nth = 0; nth < 3; nth++) {
+          for (const how of ["request", "reply"] as const) {
+            let n = -1;
+            const w = new SimWorld(TicketSale.core, { seed: 5, jitter: 0, config: { ...PIN, opTimeoutMs: 2000 }, fault: (m) => (n >= 0 && m.method !== "gossip" && n++ >= nth ? how : null) });
+            await w.run(async () => {
+              await w.client.create({ tickets: 5 });
+              await ([...w.nodes.values()].find((x) => x instanceof Leader) as Leader).spawnCopy("eu");
+              await w.client.topology(true);
+              await w.clock.sleep(300);
+              const args = { userId: "ann", n: 1 };
+              n = 0;
+              const out = await w.client.call("eu", method, args, { key, first: true });
+              n = -1;
+              if (out.ok) return;
+              failures++;
+              const harmless = out.ran === "no" || key !== undefined || method === "stock";
+              expect(out.retryable && !harmless, `${method}, ${key}, ${how} ${nth}: ${JSON.stringify(out)}`).toBe(false);
+              if (!out.retryable) return;
+              repeated++;
+              expect(await w.client.call("eu", method, args, { key })).toMatchObject({ ok: true });
+              await w.clock.sleep(2500);
+              const s = settled(TicketSale, (await w.client.audit())!.state);
+              expect([s.sales.value().length, s.queue.value(), s.released.value()]).toEqual([Number(method === "buy"), Number(method === "join"), 5 + Number(method === "addTickets")]);
+            }, 1e9);
+          }
+        }
+      }
+    }
+    expect(failures).toBeGreaterThan(12);
+    expect(repeated).toBeGreaterThan(5);
+  });
+
+  it("a copy that has just restarted forwards a merge until it has heard from the leader", () =>
+    pinned(async (w) => {
+      const eu = [...w.nodes.keys()].find((n) => n.includes("/copy/eu/"))!;
+      const join = async () => ((await w.client.get("s").call("eu", "join", { userId: "a" })) as any).served as string;
+      expect(await join()).toBe(eu);
+      const inner = w.net.call.bind(w.net) as any;
+      let slow = true;
+      (w.net as any).call = async (f: string, t: string, m: string, a: unknown) => (m === "gossip" && slow && (await w.clock.sleep(2000)), inner(f, t, m, a));
+      w.crash(eu, 0);
+      expect(await join()).toContain("/leader/");
+      slow = false;
+      await w.clock.sleep(3000);
+      expect(await join()).toBe(eu);
+    }));
+
+  it("if the leader is silent, a copy that it had just started may be missing from the list of destroy", () =>
+    pinned(async (w, sales) => {
+      const l = [...w.nodes.values()].find((x) => x instanceof Leader) as Leader;
+      const inner = w.net.call.bind(w.net) as any;
+      (w.net as any).call = (f: string, t: string, m: string, a: unknown) => (m === "setTopology" ? Promise.reject(new Error("lost")) : inner(f, t, m, a));
+      const unseen = await l.spawnCopy("sa");
+      w.crash(l.name);
+      expect(await sales.destroy("s")).toEqual({ destroyed: true, silent: [l.name] });
+      expect((w.nodes.get(unseen) as any).retired).toBe(false);
+      // It learns of the end from the leader, once that is back.
+      w.restart(l.name);
+      await w.clock.sleep(5000);
+      expect((w.nodes.get(unseen) as any).retired).toBe(true);
+    }));
+
+  it("exclusive calls with one key are ordered, also from different regions", async () => {
+    const Doc = defineElastic({
+      name: "Doc",
+      state: { last: register<{ by: string; n: number }>({ by: "", n: 0 }) },
+      create() {},
+      methods: ({ exclusive }) => ({ write: exclusive({ key: "doc" }, (s, a: { doc: string; by: string }) => (s.last.set({ by: a.by, n: s.last.value().n + 1 }), s.last.value().n)) }),
+    });
+    const w = simulate(Doc);
+    await w.create("d", {});
+    let ended = 0;
+    for (let i = 0; i < 10; i++) {
+      // Three at once, and all of them after those of the round before.
+      const ns = await Promise.all(["eu", "asia", "sa"].map((region) => w.get("d", { region }).write({ doc: "one", by: region })));
+      expect(Math.min(...ns)).toBeGreaterThan(ended);
+      expect(new Set(ns).size).toBe(3);
+      ended = Math.max(...ns);
+    }
+  });
+
+  it("reset ends the old object like destroy, and starts a new one", () =>
+    pinned(async (w, sales) => {
+      const eu = [...w.nodes.keys()].find((n) => n.includes("/copy/eu/"))!;
+      const old = client(w, w.router()).get("s", { region: "eu" });
+      await old.buy({ userId: "ann" });
+      w.crash(eu, 30_000);
+      expect(await sales.admin("s").reset({ tickets: 2 })).toEqual({ silent: [eu] });
+      const s = sales.get("s", { region: "asia" });
+      expect(await s.buy({ userId: "bob" })).toEqual({ soldOut: false, ticketId: 0 });
+      const a = (await sales.admin("s").audit())!;
+      expect([a.consistent, a.state.stock.value(), a.state.sales.value().length]).toEqual([true, 1, 1]);
     }));
 });

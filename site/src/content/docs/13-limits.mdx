@@ -33,7 +33,7 @@ that really shows them; round 3 lists five.
 5. **Keys are kept for a limited time**: 10 minutes, or as little as 20 s above 33 keyed calls a second. About 1,000 new
    keys a second per object; more are refused.
 6. **`destroy` cannot stop a node that it cannot reach.** It lists the node, and what that node accepts is lost.
-   `reset` does not wait for old copies at all.
+   `reset` does the same with the nodes of the old object.
 7. **Sets and keys of `each` only grow**, and compaction, checkpoints and moves handle the state in one piece.
 8. **A merge can decide from old data.** The types do not stop it; `explore` finds many cases, not all.
 9. **`audit()` does not compare the state with the books.** It checks where units are, not that a quantity in the state
@@ -68,7 +68,7 @@ every exclusive operation, and paid for it: at 40% load its p99 went from **14 �
 | about 7.8× on one machine at ≤ 10% exclusive, no mismatch | Rust prototype, threads, loaded laptop | measured, one machine |
 | the ceiling is about 1,000 ÷ <var>x</var> | a cost model in Python, and the runtime's code on a virtual clock (1,100 ÷ <var>x</var>) | simulated twice, with assumed costs |
 | 4× the load of one object, no refusals, nothing oversold | the demo on local workerd | the protocol is real; the capacity of each object is modelled |
-| nothing oversold, lost or run twice under faults | 250 stress seeds on the final code, and about 180 tests | simulated |
+| nothing oversold, lost or run twice under faults | 1,000 stress seeds, about 200 tests, and 158 deliberate defects of which the stress harness finds nine in ten | simulated |
 | the same on another host | Rivet Actors on a local engine, with killed and frozen processes | measured locally, few runs |
 | idle objects sleep | simulator and local workerd | not seen on a bill |
 | it works across real regions | nothing | **not done** |

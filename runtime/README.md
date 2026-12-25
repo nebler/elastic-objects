@@ -220,7 +220,7 @@ It runs every pair of methods on two copies that do not see each other and compa
 | `create(id, params)` | makes the object unless it exists, and returns `{ created }`. Repeat it, race it, retry it: nothing is erased. Bad parameters are refused before anything is made |
 | `get(id, { region })` | the object's methods. `region` is where the caller is |
 | `destroy(id)` | stops the leader and every copy, removes the object, and returns `{ destroyed, silent }`. After that no call to it is answered, whatever route the caller has. The exception is a node listed in `silent`: it could not be reached, and what it accepts until it is back is lost. If the leader is in `silent`, a copy that it had just started may be missing from the list. Nodes keep only a tombstone, which fences late messages. It takes a round trip to the farthest copy, and up to about 15 s if nodes do not answer |
-| `admin(id)` | `audit()`, `stats()`, `topology()`, `moveLeader(region)` and `reset(params)`, which **erases** a live object. For operators, tests and dashboards; not part of the contract |
+| `admin(id)` | `audit()`, `stats()`, `topology()`, `moveLeader(region)` and `reset(params)`, which **erases** a live object and, like `destroy`, returns `silent`: the old nodes that did not confirm that they stopped. For operators, tests and dashboards; not part of the contract |
 
 An id is any non-empty string of up to 256 characters. `config.home` is part of an object's address: changing it makes existing objects unreachable.
 
@@ -284,7 +284,7 @@ After `version` was raised, copies that are older than their leader forward ever
 
 ### Audit
 
-`admin(id).audit()` returns the state and where every unit is, as one consistent snapshot. The runtime counts taken units itself. For each quantity it checks that `pool + Σ shares + spent == minted` and that no unit is in two places. `shares` counts units in flight (`inTransit` says how many), and `unissued` counts units that a copy has put and the leader has not heard of. Calls at the leader pause meanwhile, for one round trip to the farthest copy. `consistent` is `false` if anything is wrong: `missing` names copies that did not answer, and `problems` says the rest in words.
+`admin(id).audit()` returns the state and where every unit is, as one consistent snapshot. The runtime counts taken units itself. For each quantity it checks that `pool + Σ shares + spent == minted`, that no unit is in two places, and that the `quantity` in the state shows as many units left as the books. `shares` counts units in flight (`inTransit` says how many), and `unissued` counts units that a copy has put and the leader has not heard of. Calls at the leader pause meanwhile, for one round trip to the farthest copy. `consistent` is `false` if anything is wrong: `missing` names copies that did not answer, and `problems` says the rest in words.
 
 ### Untrusted callers
 
@@ -450,7 +450,7 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
 
 ## Tests
 
-`npm test` runs two Vitest projects: 180 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
+`npm test` runs two Vitest projects: 205 tests in the simulator and 10 in workerd, all passing. `npm run typecheck` also runs the type tests (`test/types.ts`): 40 mistakes that must not compile, among them the ten of the API review. `SEEDS=n` sets the number of seeds of the randomized harnesses (add `-- --testTimeout=60000000`). On a busy laptop two workers tests can miss a count of crashes or leader moves; run them again.
 
 - **sim** (Node, deterministic, virtual time; `test/sim.test.ts`, `test/policy.test.ts`):
   - a ticket sale sells exactly the stock, from every region, with no duplicates, and conserves tokens;
@@ -471,7 +471,9 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
   - the quick start above, and that this file still shows it;
   - the typed API (`test/v2.sim.test.ts`): every field and handle, generated joins, two quantities under loss, crashes and leader moves, the router's own retries, a rolling deploy that adds, renames and removes fields, `simulate` and `explore`;
   - the contract (`test/contract.sim.test.ts`): every sentence of `CONTRACT.md` names a test that exists, and the ones nothing else covers are tested here;
-  - the stress harness (`test/stress.sim.test.ts`): keys, create / destroy / create again, a rolling deploy through three versions with short rollbacks, crashes, lost, late and repeated messages, late answers, leader moves, sell-outs, naps, compactions, dropped log records, removed fields, a full key table and `destroy` with nodes down, all at once. Each op leaves a mark for every time it ran, so it checks that nothing acknowledged is missing, that nothing ran twice, and that nothing reported as `ran: "no"` ran at all. It also checks that nobody outside `silent` answers after `destroy`, and that an idle object runs no timer and writes nothing.
+  - round 6 tests (`test/round6.sim.test.ts`): what the stress harness found by itself;
+  - the stress harness (`test/stress.sim.test.ts`, `test/stress/`): one object with every kind of field and every class of method, in three versions. Each seed draws its own mix of faults (crashes, also at the moment of a given message; lost, late, repeated and slow messages; nodes that are cut off; failed reads and writes of the disk), schedules (leader moves, copies that come and go, compactions, a rolling deploy with rollbacks, create / destroy / reset, naps) and sizes (logs, journal rows, key tables), and runs in about a second. Every run of a method leaves its order and its id in the state. So any snapshot can be checked against a small sequential model (`test/stress/model.ts`): what a read sees, what an exact method sees, and the final state.
+- **mutants** (`npm run mutants`, `mutants/`): 158 hand-written defects, one at a time, each against the stress harness. See [Mutants](#mutants).
 - **workers** (`@cloudflare/vitest-plugin`: real workerd, real DOs, RPC and alarms; `test/workers.test.ts`):
   - copies spawn, merges converge and nothing is oversold under 25 concurrent clients;
   - exclusive ops stay linearizable among themselves through 3 leader migrations;
@@ -483,6 +485,21 @@ Near sell-out a copy can answer `sold_out` while another region still holds a fe
   - errors keep their code and `ran` across real RPC;
   - with a secret, only `handle` can be called over RPC, and no caller can give a node another name;
   - a node that cannot recover keeps its alarm.
+
+### Mutants
+
+A test suite is worth what it notices. `mutants/curated.mjs` lists edits that each break one mechanism: a dropped fence, a skipped journal entry, a joined snapshot, a forgotten key. `npm run mutants` applies them one at a time to a copy of the source in the temporary directory and runs the stress harness on it.
+
+```sh
+npm run mutants                              # a subset, a few minutes
+npm run mutants -- --all                     # all of them
+npm run mutants -- --only no-fence --seeds 100
+npm run mutants -- --all --suite tests       # against all other simulator tests
+npm run mutants -- --auto 60                 # generated mutants; many of them change nothing that matters
+npm run mutants -- --check                   # does every mutant still apply?
+```
+
+It fails if a mutant survives that `mutants/known.mjs` does not explain. If you change the runtime and a mutant no longer applies, rewrite the mutant. If you add a mechanism, add a mutant that removes it. The results are in `plan/assurance.md`.
 
 The randomized harness found one real bug during development. A client-forced handoff raced the leader's own control loop: two handoffs ran at once, and a copy registered on a sealed leader lost acknowledged sales. Control actions now run under one lock.
 
@@ -523,8 +540,6 @@ await w.run(async () => {
 - **Some state only grows.** Logs shrink by `dropWhile`. The leader drops markers of deleted rows and merges the slots of finished copies by itself (every 2,000 changes, if at least 64 entries and a tenth of the state go; each copy then fetches the whole state once). Sets, and keys of `each`, are never removed.
 - **Compaction is per object and whole.** It looks at the full state in one step, which blocks the leader while it runs: 82 ms for 300,000 entries and 229 ms for 900,000 (one run in Node on a laptop, without the checkpoint that follows).
 - **Every leader move leaves a sealed leader behind.** It forwards for ever and keeps one row. A copy that was away for many moves goes through all of them until they have learned a shorter way.
-- **`reset` does not wait for the old copies.** Until they hear of it they may still answer routers with an old route. `destroy` does wait.
-- **`audit()` does not compare the state with the books.** It checks where every unit is, but not that a `quantity` in the state shows the same number.
 - **Serials are finite.** A quantity can issue 2^53 units in its life. Units put on a copy beyond that are dropped, with a `warn` event.
 - **Two copies may add the floats of a counter in different orders**, and so differ in the last bit. Use whole numbers for money.
 - **Gossip** is a star through the leader. That is fine for a handful of copies and becomes a bottleneck with many.

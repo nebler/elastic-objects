@@ -50,17 +50,21 @@ interface Row {
   data: string;
 }
 
-/** Log rows kept between checkpoints, at most. Slots are reused, never deleted. */
-const RING = 512;
-const MIN_CHECKPOINT_BYTES = 64 * 1024;
-/** SQLite-backed DO storage takes at most 2 MB per value; a char is at most 2 bytes. */
-const PART_CHARS = 500_000;
+/** Sizes on disk. `ring` is part of the format: it must never change for an object that exists. The stress harness makes them small. */
+export const limits = {
+  /** Log rows kept between checkpoints, at most. Slots are reused, never deleted. */
+  ring: 512,
+  /** No checkpoint before the log is this long. */
+  checkpointChars: 64 * 1024,
+  /** SQLite-backed DO storage takes at most 2 MB per value; a char is at most 2 bytes. */
+  partChars: 500_000,
+};
 
 /** Version of the layout below. Code refuses to load any other. */
 const FORMAT = 3;
 
 export const CHECKPOINT = "j/ckpt";
-const slot = (lsn: number) => `j/log/${lsn % RING}`;
+const slot = (lsn: number) => `j/log/${lsn % limits.ring}`;
 const part = (key: string, i: number) => (i === 0 ? key : `${key}~${i}`);
 
 export class Journal {
@@ -189,7 +193,7 @@ export class Journal {
   private async commit(): Promise<void> {
     // Capture synchronously: one instant, one consistent cut.
     const { sections, base } = this.source;
-    const full = this.wantCheckpoint || this.logRows >= RING || this.logChars > Math.max(MIN_CHECKPOINT_BYTES, this.checkpointChars);
+    const full = this.wantCheckpoint || this.logRows >= limits.ring || this.logChars > Math.max(limits.checkpointChars, this.checkpointChars);
     const names = full ? Object.keys(sections) : [...this.dirty];
     const s = Object.fromEntries(names.map((n) => [n, sections[n]!()]));
     const data = encode(full ? { v: FORMAT, sig: this.source.sig, s, b: base.call(this.source), slotParts: this.slotParts } : { s, e: this.entries });
@@ -199,10 +203,10 @@ export class Journal {
 
     const lsn = ++this.lsn;
     const key = full ? CHECKPOINT : slot(lsn);
-    const parts = Math.max(1, Math.ceil(data.length / PART_CHARS));
+    const parts = Math.max(1, Math.ceil(data.length / limits.partChars));
     const rows: Record<string, unknown> = {};
     for (let i = 0; i < parts; i++) {
-      rows[part(key, i)] = { lsn, parts, data: data.slice(i * PART_CHARS, (i + 1) * PART_CHARS) } satisfies Row;
+      rows[part(key, i)] = { lsn, parts, data: data.slice(i * limits.partChars, (i + 1) * limits.partChars) } satisfies Row;
     }
     if (full) {
       for (let i = parts; i < this.checkpointParts; i++) rows[part(key, i)] = undefined;
@@ -210,7 +214,7 @@ export class Journal {
       this.checkpointChars = data.length;
       this.logRows = this.logChars = 0;
       if (this.wipe) {
-        for (let l = 1; l <= Math.min(RING, lsn); l++) for (let i = 0; i < this.slotParts; i++) rows[part(slot(l), i)] = undefined;
+        for (let l = 1; l <= Math.min(limits.ring, lsn); l++) for (let i = 0; i < this.slotParts; i++) rows[part(slot(l), i)] = undefined;
         this.wipe = false;
       }
       this.stats.checkpoints++;
@@ -245,8 +249,8 @@ export class Journal {
     this.checkpointChars = ck.data.length;
     // Rows follow the checkpoint without gaps; the first slot that holds an
     // older lsn (or nothing) is the end of the log.
-    for (let done = false; !done && this.logRows < RING; ) {
-      const batch = Array.from({ length: Math.min(32, RING - this.logRows) }, (_, i) => this.lsn + 1 + i);
+    for (let done = false; !done && this.logRows < limits.ring; ) {
+      const batch = Array.from({ length: Math.min(32, limits.ring - this.logRows) }, (_, i) => this.lsn + 1 + i);
       for (const row of await Promise.all(batch.map((l) => this.read(slot(l), l)))) {
         if (!row) {
           done = true;

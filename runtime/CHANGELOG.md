@@ -16,6 +16,21 @@ A new API. State is made of typed fields, and escrow is a kind of field instead 
 - `stats()` and `audit()` report each quantity (`pools`), and `stats().client` counts calls per method.
 - **Breaking, for hosts:** messages (protocol 3) and journals (format 3) cannot be mixed with earlier ones. Journals written by 0.2 are refused, not migrated.
 
+Fixes from the assurance round (`plan/assurance.md`). Except for the last three, the stress harness found them by itself.
+
+- **A keyed call could run twice** if the network delivered one message with `first: true` twice, and the copy had forwarded it the first time (it had just restarted) or was retiring the second time. A copy now promises not to run what it forwards, and answers what it has run. (First reported by the failover work, `plan/failover.md`.)
+- **A read could be older than it said.** A read that was waiting on a copy when that copy learned that its leader runs a newer version was served from state that no longer followed the leader. It is now forwarded.
+- **A repeated call was told `ran: "no"` by somebody who could not know.** With a key and without `first: true`, a leader that was moving, a node that could not recover or an unreachable directory said "did not run", although an earlier call with the key may have. The answer is now `unknown`, and the router goes on trying within its deadline. Only the leader says `no`, after looking.
+- The router's last repeat of a keyed call could leave after `opTimeoutMs`, if the lookup before it was slow, and reach a leader that had forgotten the key.
+- `create` could fail for ever, although the object served, if the answer to its first message was lost and the leader kept moving.
+- `destroy` with the leader down did not know copies that had been unlisted a moment before: they went on, and `silent` did not name them.
+- Units granted to a copy that never got the answer stayed on their way until somebody bought in that region. The copy now asks again by itself.
+- **Half a write became visible.** A copy on older code whose leader had been upgraded kept back the fields that the new version renames or removes, and sent the rest of the same write. Until that copy was upgraded too, others saw a write without its renamed field, and the copy could not retire. It now sends whole writes, and the leader migrates them.
+- `audit()` that was overtaken by `destroy` or `reset` reported lost units. It now fails with `retired`.
+- `audit()` compares each quantity in the state with the books.
+- `reset` waits until the old nodes have stopped, like `destroy`, and returns `{ silent }`. It used to return nothing.
+- The simulator runs two to three times faster in Node, with the same results for the same seed. It can fail reads and writes of a node's storage (`storageFault`).
+
 Fixes from review round 3 (`reviews/round3.md`).
 
 - **Wrong data:** a copy's report that reached the leader after the copy had finished and its slots were compacted was joined again. Counters counted twice, and dropped log records came back.

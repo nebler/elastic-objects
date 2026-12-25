@@ -1,0 +1,67 @@
+name: runtime
+
+on:
+  push:
+    branches: [main]
+    paths: ["runtime/**", "examples/**", ".github/workflows/runtime.yml"]
+  pull_request:
+    paths: ["runtime/**", "examples/**", ".github/workflows/runtime.yml"]
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: Seeds of the stress harness
+        default: "100"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            runtime/package-lock.json
+            examples/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:sim -- --maxWorkers=2
+      - run: npm run test:workers
+      - name: examples
+        working-directory: examples
+        run: npm ci && npm run typecheck && npm test
+
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+      - run: npm ci
+      # Other seeds than the test suite uses, and others with every run. A failure names its seed.
+      - name: stress
+        env:
+          SEEDS: ${{ inputs.seeds || '100' }}
+          KEEP_GOING: "1"
+        run: FROM=$((1000 + GITHUB_RUN_NUMBER * 1000)) npm run stress
+      - name: mutants
+        run: npm run mutants

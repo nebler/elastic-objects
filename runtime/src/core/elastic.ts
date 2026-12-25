@@ -9,7 +9,7 @@
 import { type ElasticDef, type OpClass, type ReadCtx as CoreReadCtx, type WriteCtx, checkVersion } from "./define.js";
 import { ElasticError } from "./errors.js";
 import type { Till } from "./escrow.js";
-import type { Kind, Run, Shape, View, Where } from "./fields.js";
+import { type Kind, type Run, type Shape, type View, type Where, putAndTaken } from "./fields.js";
 
 export interface Ctx {
   /** The caller's idempotency key, if it sent one: the same on every retry. */
@@ -211,6 +211,7 @@ export function defineElastic<S extends Shape, P, M extends Methods>(spec: Elast
       return out;
     },
     pools: Object.fromEntries(names.filter((f) => fields[f]!.kind === "quantity").map((f) => [f, { typicalTake: fields[f]!.typicalTake }])),
+    units: (state: any) => Object.fromEntries(names.filter((f) => fields[f]!.kind === "quantity").map((f) => [f, putAndTaken(state[f] ?? {})])),
     classOf: (op) => (Object.hasOwn(defs, op) ? defs[op]!.class : undefined),
     fresh: new Set(Object.keys(defs).filter((m) => defs[m]!.sees)),
     init: (params, till) => run("exclusive", empty(), "create", till, (s) => notAsync(spec.create(s, params), "create")).delta,

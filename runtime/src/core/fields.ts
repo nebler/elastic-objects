@@ -247,6 +247,13 @@ export function quantity(opts: { /** Usual size of one take. Sizes the shares th
   });
 }
 
+/** What a stored quantity says was ever put in and taken out. */
+export function putAndTaken(state: Record<string, number>): { put: number; taken: number } {
+  const out = { put: 0, taken: 0 };
+  for (const k in state) out[k[0] === "+" ? "put" : "taken"] += state[k]!;
+  return out;
+}
+
 // ---- counter, max ----------------------------------------------------------------
 
 /** A sum. Negative amounts are fine; it has no floor. Use whole numbers for money. */

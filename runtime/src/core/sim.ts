@@ -93,8 +93,15 @@ export class SimClock implements Clock {
 }
 
 const less = (a: Timer, b: Timer) => a.at < b.at || (a.at === b.at && a.seq < b.seq);
-/** Let every pending promise continuation run (one macrotask turn). */
-const drain = () => new Promise<void>((r) => setImmediate(r));
+/**
+ * Let every pending promise continuation run. In Node a `nextTick` that is
+ * asked for in a continuation comes after all of them, and costs no trip
+ * through the event loop, which would take most of the time of a run. Now and
+ * then a real turn, so that whoever runs the simulation gets a word in.
+ */
+let turns = 0;
+const nextTick = (globalThis as any).process?.nextTick as ((f: () => void) => void) | undefined;
+const drain = () => new Promise<void>((r) => (nextTick && ++turns % 1000 ? nextTick(r) : setImmediate(r)));
 
 /** workerd's RPC refuses objects without a prototype, which structured clone accepts. Looks a few levels deep. */
 function sendable<T>(v: T, depth = 3): T {
@@ -117,12 +124,16 @@ export interface SimOptions {
    * stay deterministic.
    */
   fault?: (m: { from: string; to: string; method: string; args: unknown }) => "request" | "reply" | null | undefined;
+  /** Return true to fail this access of a node to its storage. A failed write may have landed all the same. */
+  storageFault?: (m: { node: string; op: "read" | "write" }) => boolean;
   /** Clock error of a node, in ms. Routers have none. */
   clockErrorMs?: (name: string) => number;
   /** Every message between nodes, and from routers, must carry it. */
   secret?: Secret;
   /** How long a storage commit takes, in virtual ms (default 2: an assumption, not a measurement). */
   storageMs?: number;
+  /** How long a read of the storage takes (default 0). */
+  readMs?: number;
 }
 
 /** One life of a node, from start to crash. */
@@ -146,6 +157,8 @@ export class SimWorld {
   readonly net: Net;
   readonly client: ElasticClient;
   messages = 0;
+  /** While `net.call` starts: the node that sends, or null for a router. For tests that wrap `net`. */
+  sender: string | null = null;
   /** Timer ticks of all nodes. An idle object must add none. */
   ticks = 0;
   crashes = 0;
@@ -164,7 +177,7 @@ export class SimWorld {
   constructor(
     /** The code that nodes run when they start. Assign it to begin a deploy. */
     public def: ElasticDef,
-    opts: SimOptions = {},
+    private readonly opts: SimOptions = {},
   ) {
     this.secret = opts.secret;
     this.clockErrorMs = opts.clockErrorMs ?? (() => 0);
@@ -238,8 +251,17 @@ export class SimWorld {
   /** Bring a crashed node back: it recovers from storage and resumes its timers and retries. */
   restart(name: string): void {
     if (!this.down.delete(name)) return;
-    // The platform would do this with the node's alarm, or its next message.
-    void this.node(name).wake?.().catch(() => {});
+    // The platform would do this with the node's alarm, or its next message, and try again if it fails.
+    const node = this.node(name);
+    void (async () => {
+      while (this.nodes.get(name) === node) {
+        try {
+          return await node.wake?.();
+        } catch {
+          await this.clock.sleep(1000);
+        }
+      }
+    })();
   }
 
   isDown(name: string): boolean {
@@ -292,19 +314,36 @@ export class SimWorld {
     const write = async (rows: Record<string, unknown>) => {
       const copy = clone(rows);
       const landsAt = this.rand() * this.storageMs;
+      const fails = this.opts.storageFault?.({ node: name, op: "write" }) ?? false;
       await clock.sleep(landsAt);
+      if (fails && this.rand() < 0.5) throw new Error("sim: the write failed");
       for (const [k, v] of Object.entries(copy)) v === undefined ? kv.delete(k) : kv.set(k, v);
       this.storage.commits++;
       this.storage.rows += Object.keys(copy).length;
       for (const v of Object.values(copy) as any[]) this.storage.chars += v?.data?.length ?? 0;
       await clock.sleep(this.storageMs - landsAt);
+      if (fails) throw new Error("sim: the write failed, but landed");
+    };
+    const get = async (k: string) => {
+      if (this.opts.readMs) await clock.sleep(this.opts.readMs);
+      if (this.opts.storageFault?.({ node: name, op: "read" })) throw new Error("sim: the read failed");
+      return clone(kv.get(k));
+    };
+    const send: Net["call"] = (from, to, method, args) => {
+      if (!life.alive) return never;
+      this.sender = name;
+      try {
+        return mine(this.net.call(from, to, method, args));
+      } finally {
+        this.sender = null;
+      }
     };
 
     life.node = createNode(name, {
-      storage: { get: async (k) => clone(kv.get(k)), put: (k, v) => write({ [k]: v }), write },
+      storage: { get, put: (k, v) => write({ [k]: v }), write },
       def: this.code.get(name) ?? this.def,
       secret: this.secret,
-      net: { call: (from, to, method, args) => (life.alive ? mine(this.net.call(from, to, method, args)) : never) },
+      net: { call: send },
       clock,
       rand: this.rand,
       latency: this.latency,

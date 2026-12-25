@@ -152,6 +152,8 @@ export function withConfig(over: DeepPartial<Config> = {}): Config {
 /**
  * No key is forgotten sooner. The router sends its last repeat within
  * `opTimeoutMs`; the rest is for that message to arrive, wait and be looked up.
+ * A leader that is moving holds it for up to `rpcTimeoutMs`, so `opTimeoutMs`
+ * should be well above that, as it is by default.
  */
 export const keepKeysMs = (c: Config) => 2 * c.opTimeoutMs;
 
@@ -212,8 +214,12 @@ export type Outcome =
     }
   | Failure;
 
-/** An op's answer on the wire: it may tell the router about a newer topology. */
-export type Reply = Outcome & { topo?: Topology };
+/**
+ * An op's answer on the wire: it may tell the router about a newer topology.
+ * `sure`: the leader has looked the key up, so "did not run" is also about
+ * earlier calls with it. Without it, it is about this message only.
+ */
+export type Reply = Outcome & { topo?: Topology; sure?: true };
 
 export interface OpRequest {
   op: string;

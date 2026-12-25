@@ -22,6 +22,8 @@ import { type Deps, type Topology, names, newer } from "./node.js";
 
 /** How often and for how long `destroy` asks nodes to stop before it reports the ones that did not confirm. */
 const STOP_ROUNDS = 3;
+/** Copies that were unlisted lately, which `destroy` asks as well if the leader does not answer. */
+const FORMER = 32;
 /** What a leader needs on top of a round trip to ask its copies to stop. */
 const STOP_MS = 2000;
 /** How long `create` and `reset` wait for the new leader before reporting that they are still trying. */
@@ -31,9 +33,13 @@ export class Directory extends DurableNode {
   private topo: Topology | null = null;
   private retiring: string[] = [];
   private starting: { leader: string; params: unknown } | null = null;
+  /** Copies that were in an earlier topology of this life and are not in the present one: they may not know it yet. */
+  private left: string[] = [];
   private delivering: Promise<void> | null = null;
-  /** Nodes of a destroyed object that have not confirmed that they stopped, by the leader that asked them. */
+  /** Nodes of an object that is over that have not confirmed that they stopped, by the leader that asked them. */
   private silent = new Map<string, string[]>();
+  /** Leaders that a `destroy` or `reset` is waiting for. */
+  private halting = new Set<string>();
   /** Lifecycle changes run one at a time: two resets cannot share an epoch, and two creators make one object. */
   private lock: Promise<unknown> = Promise.resolve();
 
@@ -42,7 +48,7 @@ export class Directory extends DurableNode {
   }
 
   protected sections() {
-    return { main: () => ({ topo: this.topo, retiring: this.retiring, starting: this.starting }) };
+    return { main: () => ({ topo: this.topo, retiring: this.retiring, starting: this.starting, left: this.left }) };
   }
 
   protected base() {
@@ -55,6 +61,7 @@ export class Directory extends DurableNode {
     this.topo = main.topo;
     this.retiring = main.retiring;
     this.starting = main.starting;
+    this.left = main.left ?? [];
     this.schedule();
   }
 
@@ -80,7 +87,12 @@ export class Directory extends DurableNode {
     // A leader that wakes up sends what it last published, to learn whether it still leads.
     if (cur && cur.epoch === t.epoch && cur.version === t.version && cur.leader.name === t.leader.name) return { ok: true };
     if (!newer(t, cur)) return { ok: false, current: cur };
+    const gone = (cur?.copies ?? []).map((c) => c.name).filter((n) => !t.copies.some((c) => c.name === n));
+    this.left = cur?.epoch === t.epoch ? [...this.left, ...gone].slice(-FORMER) : [];
     this.topo = t;
+    // Only a leader that has been started publishes. So the answer to its `init` is not needed any more. It may never
+    // come: a leader that has moved since passes the question on, through every leader there has been.
+    if (this.starting && names.parse(this.starting.leader).epoch === t.epoch) this.starting = null;
     this.journal.mark("main");
     return { ok: true };
   }
@@ -110,14 +122,34 @@ export class Directory extends DurableNode {
   private async destroy(epoch?: number) {
     if (!this.topo || this.topo.destroyed) return { destroyed: false, silent: [...this.retiring] };
     if (epoch !== undefined && epoch !== this.topo.epoch) return { destroyed: false, silent: [] };
-    const owed = new Set([...(this.topo.leader.name ? [this.topo.leader.name] : []), ...(this.starting ? [this.starting.leader] : [])]);
-    this.retiring.push(...owed);
-    const running = new Set(this.topo.copies.map((c) => c.name));
-    const stop = (name: string) => this.send(name, "stop").then(() => running.delete(name), () => {});
+    const old = this.topo;
+    const [owed, copies] = [this.owe(), this.known()];
     this.starting = null;
-    this.topo = { epoch: this.topo.epoch + 1, version: 0, leader: { name: "", region: this.region }, copies: [], destroyed: true };
+    this.topo = { epoch: old.epoch + 1, version: 0, leader: { name: "", region: this.region }, copies: [], destroyed: true };
     this.journal.tombstone();
     this.schedule(); // from here on it happens, whether or not anybody waits
+    return { destroyed: true, silent: await this.halt(owed, copies) };
+  }
+
+  /** The leaders of the present life are to be retired: the current one, and one that an earlier `create` never managed to start, which may exist all the same. */
+  private owe(): Set<string> {
+    const owed = new Set([...(this.topo?.leader.name ? [this.topo.leader.name] : []), ...(this.starting ? [this.starting.leader] : [])]);
+    this.retiring.push(...owed);
+    return owed;
+  }
+
+  /** The copies that we know of, and forget: this life is over. */
+  private known(): string[] {
+    const all = [...(this.topo?.copies ?? []).map((c) => c.name), ...this.left];
+    this.left = [];
+    return all;
+  }
+
+  /** Wait until the leaders in `owed` and all copies have stopped. Returns those that did not confirm it. */
+  private async halt(owed: Set<string>, copies: string[]): Promise<string[]> {
+    const running = new Set(copies);
+    const stop = (name: string) => this.send(name, "stop").then(() => running.delete(name), () => {});
+    for (const l of owed) this.halting.add(l);
     let silent: string[] = [];
     for (let n = 0; n < STOP_ROUNDS; n++) {
       if (n > 0) await this.backoff(n);
@@ -127,12 +159,16 @@ export class Directory extends DurableNode {
       if (!silent.length) break;
       for (const l of owed) if (n < STOP_ROUNDS - 1 && !this.retiring.includes(l) && this.silent.has(l)) this.retiring.push(l);
     }
-    for (const l of owed) this.silent.delete(l);
+    for (const l of owed) this.silent.delete(l), this.halting.delete(l);
     this.schedule();
-    return { destroyed: true, silent };
+    return silent;
   }
 
-  /** Start a new epoch: a fresh leader (new DO names), and retire the old one. */
+  /**
+   * Start a new epoch: a fresh leader (new DO names), and retire the old one.
+   * Like `destroy`, it answers when the old nodes have stopped, and `silent`
+   * lists those that did not say so. The new object may serve before that.
+   */
   private async reset(params: unknown) {
     const { config, storage } = this.deps;
     firstState(this.schema, params); // throws now, while the old object is still there
@@ -145,15 +181,13 @@ export class Directory extends DurableNode {
     if (!this.journal.enabled) await storage.put("epoch", epoch);
     const leader = names.leader(names.parse(this.name).obj, epoch, config.home, 0);
     // One atomic step: fence the old epoch (its late topology updates are now
-    // rejected) and owe the two messages. A leader that an earlier reset never
-    // managed to start may exist all the same, so it is retired too.
-    if (old?.leader.name) this.retiring.push(old.leader.name);
-    if (this.starting) this.retiring.push(this.starting.leader);
+    // rejected) and owe the two messages.
+    const [owed, copies] = [this.owe(), this.known()];
     this.starting = { leader, params };
     this.topo = { epoch, version: 0, leader: { name: "", region: config.home }, copies: [] };
     this.journal.mark("main");
-    await this.started(epoch);
-    return { ok: true, epoch };
+    const [silent] = await Promise.all([owed.size ? this.halt(owed, copies) : [], this.started(epoch)]);
+    return { ok: true, epoch, silent };
   }
 
   /** Deliver what is owed until the new leader has answered. */
@@ -197,7 +231,7 @@ export class Directory extends DurableNode {
       } catch {
         return; // still owed
       }
-      if (silent.length && this.topo?.destroyed) this.silent.set(name, silent);
+      if (silent.length && this.halting.has(name)) this.silent.set(name, silent);
       else this.silent.delete(name);
       this.retiring = this.retiring.filter((n) => n !== name);
       this.journal.markSoft("main"); // lost: it is retired once more

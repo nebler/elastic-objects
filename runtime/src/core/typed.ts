@@ -43,8 +43,8 @@ export interface Admin<S extends Shape, P> {
   stats(): ReturnType<ElasticClient["stats"]>;
   topology(): ReturnType<ElasticClient["topology"]>;
   moveLeader(region: string): Promise<void>;
-  /** Erase the object, if there is one, and start it again. */
-  reset(params: P): Promise<void>;
+  /** Erase the object, if there is one, and start it again. `silent`: as for `destroy`, nodes of the old object that did not confirm that they stopped. */
+  reset(params: P): Promise<{ silent: string[] }>;
 }
 
 /** Give a router the types of a definition. Hosts call this; applications get the result from `elasticClient`. */

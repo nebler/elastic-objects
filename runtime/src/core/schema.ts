@@ -125,6 +125,8 @@ export class Schema {
   split(delta: any, peer: Sig | undefined): { now: any; later: any } {
     if (!peer || delta === null || delta === undefined) return { now: delta, later: null };
     if (peer.v < this.sig.v || this.clash(peer)) return { now: null, later: delta };
+    // A newer peer knows our fields, also those that it has renamed or removed. Without them it would see half a write.
+    if (peer.v > this.sig.v) return { now: delta, later: null };
     if (!peer.f || !this.sig.f || !isRecord(delta)) return { now: delta, later: null };
     const theirs = new Set(peer.f);
     const wait = Object.keys(delta).filter((k) => this.known.has(k) && !theirs.has(k) && !isEmpty(delta[k]));

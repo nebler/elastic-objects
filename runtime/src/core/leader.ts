@@ -138,8 +138,9 @@ export interface Audit extends PoolAudit {
   pools: Record<string, PoolAudit>;
   /**
    * True: one consistent snapshot with nothing wrong in it. The runtime has
-   * checked for each quantity that `pool + Σ shares + spent == minted` and that
-   * no token is in two places. False: see `missing` and `problems`.
+   * checked for each quantity that `pool + Σ shares + spent == minted`, that no
+   * token is in two places, and that the state shows as many units left as
+   * the books. False: see `missing` and `problems`.
    */
   consistent: boolean;
   /** Copies that did not answer. Their sales are missing from `state` and their tokens from `shares`. */
@@ -156,10 +157,15 @@ export interface TokenReturn {
 
 /** Runs of one method before the leader gives up on it: a method that asks for ever more units. */
 const MAX_RUNS = 50;
-const LOG_MAX = 4000;
-/** Look for something to compact after this many changes, and do it if at least so many entries go, and one in ten. */
-const COMPACT_EVERY = 2000;
-const COMPACT_MIN = 64;
+/** Sizes that change when something happens, never what happens. The stress harness makes them small, so that it happens often. */
+export const limits = {
+  /** Entries in the log for copies that are behind. */
+  log: 4000,
+  /** Look for something to compact after this many changes, and do it if at least so many entries go, and one in `compactShare`. */
+  compactEvery: 2000,
+  compactMin: 64,
+  compactShare: 10,
+};
 /** How long the leader waits for a copy's report before calling it unreachable. */
 const REPORT_TIMEOUT_MS = 2000;
 /** How long a copy that did not hand back tokens is left alone. */
@@ -510,7 +516,10 @@ export class Leader extends Replica {
 
   async op(req: OpRequest, meta: Meta = {}): Promise<Reply> {
     try {
-      return this.hint(await this.guarded("op", req, meta, async () => this.keyed(req)), req);
+      return this.hint(await this.guarded<Reply>("op", req, meta, async () => {
+        const out = await this.keyed(req);
+        return out.ok || req.key === undefined ? out : { ...out, sure: true };
+      }), req);
     } catch (e) {
       return failureOf(e);
     }
@@ -710,8 +719,8 @@ export class Leader extends Replica {
     const entry: LogEntry = { ver: ++this.ver, from, delta, ...(keys?.length && { k: keys }) };
     this.log.push(entry);
     this.journal.log(entry);
-    if (this.log.length > LOG_MAX) {
-      this.log.splice(0, this.log.length - LOG_MAX / 2);
+    if (this.log.length > limits.log) {
+      this.log.splice(0, this.log.length - limits.log / 2);
       this.logFloor = this.log[0]!.ver - 1;
     }
   }
@@ -1068,7 +1077,7 @@ export class Leader extends Replica {
     for (const r of d.spawn) this.spawnSoon(r, now);
     // A move strands copies that are just being started, so let those finish, but not for ever.
     const starting = [...this.spawning.values()].some((t) => now - t < config.rpcTimeoutMs);
-    if (this.ver - this.compactedAt >= COMPACT_EVERY) this.compact();
+    if (this.ver - this.compactedAt >= limits.compactEvery) this.compact();
     if (d.moveLeaderTo && !starting) await this.handoff(d.moveLeaderTo);
   }
 
@@ -1084,11 +1093,11 @@ export class Leader extends Replica {
    *  - a handoff runs under the same lock, so it sees one form or the other;
    *  - the journal starts again with a checkpoint.
    */
-  compact(min = COMPACT_MIN): number {
+  compact(min = limits.compactMin): number {
     this.compactedAt = this.ver;
     const live = new Set([this.name, ...this.copies.keys(), ...this.unlisted]);
     const c = this.deps.def.compact?.(this.state, (w) => !live.has(w));
-    if (!c || c.removed < min || c.removed * 10 < c.entries) return 0;
+    if (!c || c.removed < min || c.removed * limits.compactShare < c.entries) return 0;
     this.state = this.schema.fill(c.state);
     this.log = [];
     this.logFloor = this.compactedAt = ++this.ver;
@@ -1530,10 +1539,13 @@ export class Leader extends Replica {
         let state = this.schema.join(this.deps.def.state(), clone(this.state));
         const missing: string[] = [];
         const problems: string[] = [];
+        let unread = false;
         if (this.damage) problems.push(this.damage);
         // A copy that is being started serves nobody yet, but it may have borrowed.
         const holders = [...this.everyCopy(), ...[...this.starting].filter((n) => this.books.has(n))];
         const reports = await Promise.all(holders.map((name) => this.ask<CopyReport>(name, "report")));
+        // Destroyed meanwhile: copies that have stopped report nothing, and it would look like a loss.
+        if (this.retired) throw new ElasticError("retired", `${this.name} does not lead`);
         const answers: { name: string; r: CopyReport; flying: Bundle[] }[] = [];
         holders.forEach((name, i) => {
           const r = reports[i];
@@ -1541,7 +1553,7 @@ export class Leader extends Replica {
           if (r.damage) problems.push(`${name}: ${r.damage}`);
           if (r.delta !== undefined) {
             const refused = this.schema.refuses(r.delta, r.sig);
-            if (refused) problems.push(`${name} holds writes that the leader cannot read: ${refused}`);
+            if (refused) (unread = true), problems.push(`${name} holds writes that the leader cannot read: ${refused}`);
             else state = this.schema.join(state, this.schema.adopt(r.delta, r.sig));
           }
           const applied = this.returnsApplied.get(name) ?? [];
@@ -1554,6 +1566,14 @@ export class Leader extends Replica {
         const pools: Record<string, PoolAudit> = {};
         const known = [Object.keys(this.deps.def.pools), [...this.pools.keys()], ...answers.flatMap(({ r }) => [Object.keys(r.share), Object.keys(r.put)])];
         for (const pool of new Set(known.flat())) pools[pool] = this.auditPool(pool, answers, missing.length === 0, problems);
+        // The state counts what methods did, the books where units went. They move in one step, so they must agree.
+        if (!missing.length && !unread) {
+          // (Not each total by itself: units of a removed field of the same name are in the books as spent.)
+          for (const [pool, { put, taken }] of Object.entries(this.deps.def.units?.(state) ?? {})) {
+            const { minted, unissued, spent } = pools[pool]!;
+            if (put - taken !== minted + unissued - spent) problems.push(`${label(pool)}: the state shows ${put - taken} units (${put} put, ${taken} taken), and the books ${minted + unissued - spent} (${minted + unissued} and ${spent})`);
+          }
+        }
         return {
           state,
           ...sumPools(Object.values(pools), { pool: 0, shares: {}, minted: 0, inTransit: 0, spent: 0, unissued: 0 }),

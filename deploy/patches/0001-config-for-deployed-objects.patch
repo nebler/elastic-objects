@@ -1,0 +1,153 @@
+diff --git a/runtime/src/core/cpu.ts b/runtime/src/core/cpu.ts
+index 5ae5880..d85ea77 100644
+--- a/runtime/src/core/cpu.ts
++++ b/runtime/src/core/cpu.ts
+@@ -20,6 +20,8 @@ export class VirtualCpu {
+   constructor(
+     private clock: Clock,
+     public maxQueueMs: number,
++    /** false: `costMs` is only an estimate that is added up. Nothing waits and nothing is refused: the real machine does both. */
++    private virtual = true,
+   ) {
+     this.windowStart = clock.now();
+   }
+@@ -34,6 +36,10 @@ export class VirtualCpu {
+    * Returns `undefined` (and does not run `fn`) if the op is rejected.
+    */
+   async run<T>(costMs: number, fn: () => T): Promise<{ value: T } | undefined> {
++    if (!this.virtual) {
++      this.busyMsInWindow += costMs;
++      return { value: fn() };
++    }
+     const now = this.clock.now();
+     const start = Math.max(now, this.busyUntil);
+     if (start - now > this.maxQueueMs) return undefined;
+diff --git a/runtime/src/core/leader.ts b/runtime/src/core/leader.ts
+index 3dd504d..fb546f3 100644
+--- a/runtime/src/core/leader.ts
++++ b/runtime/src/core/leader.ts
+@@ -1048,7 +1048,7 @@ export class Leader extends Replica {
+     const d = decide(
+       {
+         now,
+-        regions: latency.regions,
++        regions: config.hostRegions ?? latency.regions,
+         copies: [...this.copies].map(([name, c]) => ({ name, region: c.region, util: c.util })),
+         demand,
+         exclusiveDemand: exDemand,
+diff --git a/runtime/src/core/node.ts b/runtime/src/core/node.ts
+index 4870493..5297b78 100644
+--- a/runtime/src/core/node.ts
++++ b/runtime/src/core/node.ts
+@@ -23,6 +23,14 @@ export interface Config {
+   maxStalenessMs: number;
+   /** Virtual CPU cost per op, by class, in ms (1 ms ≈ the ~1k req/s DO limit). */
+   cpuMs: { read: number; merge: number; exclusive: number; gossip: number };
++  /**
++   * true: each node takes `cpuMs` per op, and queues and refuses like a real one (simulator, demo).
++   * false: for deployed objects. `cpuMs` is then only the estimate from which a copy's
++   * utilization is computed, so that busy regions still get more copies.
++   */
++  virtualCpu: boolean;
++  /** Regions that may hold copies and the leader. Callers may be in any region. Default: all. */
++  hostRegions?: Region[];
+   /** An object rejects ops with "overloaded" once it has this much queued work. */
+   maxQueueMs: number;
+   /** A copy refuses merges once this many deltas are waiting to be gossiped. */
+@@ -111,6 +119,7 @@ export const DEFAULT_CONFIG: Config = {
+   controlMs: 250,
+   maxStalenessMs: 1000,
+   cpuMs: { read: 1, merge: 1, exclusive: 1, gossip: 0.05 },
++  virtualCpu: true,
+   maxQueueMs: 1000,
+   maxPendingDeltas: 20_000,
+   spawnOpsPerSec: 10,
+diff --git a/runtime/src/core/replica.ts b/runtime/src/core/replica.ts
+index 53443cb..1a13e07 100644
+--- a/runtime/src/core/replica.ts
++++ b/runtime/src/core/replica.ts
+@@ -27,7 +27,7 @@ export abstract class Replica extends DurableNode {
+     super(name, deps);
+     this.id = names.parse(name).id;
+     this.state = deps.def.state();
+-    this.cpu = new VirtualCpu(deps.clock, deps.config.maxQueueMs);
++    this.cpu = new VirtualCpu(deps.clock, deps.config.maxQueueMs, deps.config.virtualCpu);
+     this.keys = new KeyTable({ ...deps.config.keys, keepMs: keepKeysMs(deps.config) });
+   }
+ 
+diff --git a/runtime/src/do.ts b/runtime/src/do.ts
+index 529765e..48cd092 100644
+--- a/runtime/src/do.ts
++++ b/runtime/src/do.ts
+@@ -22,6 +22,8 @@ import { type Client, typedClient } from "./core/typed.js";
+ export interface RuntimeOptions {
+   config?: DeepPartial<Config>;
+   latency?: LatencyOptions;
++  /** Durable Object location hint per region, over the defaults. Used if `config.locationHints` is true. Applies to nodes not yet created. */
++  hints?: Record<string, string>;
+   /**
+    * Refuse messages that do not carry this. A Durable Object can only be
+    * reached through a binding, so it is needed only if code you do not trust
+@@ -40,12 +42,13 @@ export class DoNet implements Net {
+     private locationHints: boolean,
+     /** Stubs are I/O objects: a Worker must not reuse them across requests, a DO may. */
+     private cacheStubs = true,
++    private hints: Record<string, string> = {},
+   ) {}
+ 
+   private stub(name: string) {
+     let s = this.cacheStubs ? this.stubs.get(name) : undefined;
+     if (!s) {
+-      const hint = this.locationHints ? LOCATION_HINTS[names.regionOf(name)] : undefined;
++      const hint = this.locationHints ? (this.hints[names.regionOf(name)] ?? LOCATION_HINTS[names.regionOf(name)]) : undefined;
+       s = this.ns.get(this.ns.idFromName(name), hint ? { locationHint: hint as DurableObjectLocationHint } : undefined);
+       if (this.cacheStubs) this.stubs.set(name, s);
+     }
+@@ -115,7 +118,7 @@ export function elasticObject(
+         // Memory is ahead of the disk: restart this object from storage.
+         fatal: (e) => this.ctx.abort(e.message),
+         def: def.core,
+-        net: new DoNet(this.env[binding], latency, config.locationHints),
++        net: new DoNet(this.env[binding], latency, config.locationHints, true, opts.hints),
+         clock: this.clock,
+         rand: Math.random,
+         latency,
+@@ -236,6 +239,6 @@ export function elasticRouter(def: Pick<Elastic, "core">, ns: DurableObjectNames
+   if (typeof ns?.idFromName !== "function") throw new Error(`elasticClient(${def.core.name}): the second argument must be a Durable Object binding, e.g. env.TICKETS; is it in the wrangler config?`);
+   const config = withConfig(opts.config);
+   const latency = new Latency(opts.latency);
+-  const net = new DoNet(ns, latency, config.locationHints, false);
++  const net = new DoNet(ns, latency, config.locationHints, false, opts.hints);
+   return new ElasticClient({ def: def.core, net, clock: realClock, rand: Math.random, latency, config, secret: opts.secret, background: (p) => waitUntil(p) });
+ }
+diff --git a/runtime/test/deployed-config.test.ts b/runtime/test/deployed-config.test.ts
+new file mode 100644
+index 0000000..3897a3f
+--- /dev/null
++++ b/runtime/test/deployed-config.test.ts
+@@ -0,0 +1,12 @@
++import { expect, test } from "vitest";
++import { VirtualCpu } from "../src/core/cpu.js";
++
++test("with virtualCpu off nothing waits or is refused, but utilization is still counted", async () => {
++  const clock = { now: () => t, sleep: async () => { throw new Error("must not sleep"); } } as any;
++  let t = 0;
++  const cpu = new VirtualCpu(clock, 10, false);
++  for (let i = 0; i < 100; i++) expect(await cpu.run(1, () => i)).toEqual({ value: i });
++  t = 200;
++  expect(cpu.takeUtilization()).toBe(0.5);
++  expect(cpu.queueMs()).toBe(0);
++});
+diff --git a/runtime/vitest.config.ts b/runtime/vitest.config.ts
+index dc7ab7e..6cd58b1 100644
+--- a/runtime/vitest.config.ts
++++ b/runtime/vitest.config.ts
+@@ -5,7 +5,7 @@ export default defineConfig({
+   test: {
+     projects: [
+       {
+-        test: { name: "sim", include: ["test/**/*.sim.test.ts", "test/sim.test.ts", "test/policy.test.ts", "examples/quick-start/*.test.ts"], environment: "node", testTimeout: 120_000 },
++        test: { name: "sim", include: ["test/**/*.sim.test.ts", "test/sim.test.ts", "test/policy.test.ts", "test/deployed-config.test.ts", "examples/quick-start/*.test.ts"], environment: "node", testTimeout: 120_000 },
+       },
+       {
+         plugins: [cloudflareTest({ wrangler: { configPath: "./test/worker/wrangler.jsonc" } })],

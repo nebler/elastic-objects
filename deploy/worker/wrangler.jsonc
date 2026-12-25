@@ -1,0 +1,27 @@
+{
+  // The lab Worker: owns every Durable Object. Deployed only by ../run.mjs, after approval.
+  // ADMIN_TOKEN and INTERNAL_SECRET are Wrangler secrets; run.mjs makes them.
+  "name": "eo-lab",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Refused on the Free plan, which is wanted: a run there would stop half-way at a daily limit.
+  "limits": { "cpu_ms": 10000, "subrequests": 10000 },
+  "vars": { "BUILD": "v1", "REGION": "ingress", "LOCAL": "0" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SALES", "class_name": "SaleDO" },
+      { "name": "BUDGETS", "class_name": "BudgetDO" },
+      { "name": "PLAIN", "class_name": "PlainDO" },
+      { "name": "PROBE", "class_name": "ProbeDO" },
+      { "name": "GUARD", "class_name": "GuardDO" }
+    ],
+    // How long an awake object may stay on the old code after a deploy: the version-skew window.
+    "code_update_strategy": { "mode": "deferred", "max_delay": 60 }
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SaleDO", "BudgetDO", "PlainDO", "ProbeDO", "GuardDO"] }],
+  // Logs are billed; the results come back in the responses.
+  "observability": { "enabled": false }
+}

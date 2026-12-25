@@ -1,0 +1,19 @@
+{
+  "name": "elastic-objects-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test ../scripts/*.test.mjs",
+    "dry-run": "node ../run.mjs dry-run",
+    "rehearse": "node ../run.mjs local"
+  },
+  "dependencies": {
+    "@elastic-objects/runtime": "file:../../runtime"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "typescript": "6.0.3",
+    "wrangler": "4.177.0"
+  }
+}

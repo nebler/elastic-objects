@@ -1,0 +1,85 @@
+{
+  // The load generators: the same code, one Worker per region, each pinned by a placement hint.
+  // They own no Durable Object. A placement hint moves only fetch() on the default entrypoint.
+  // https://developers.cloudflare.com/workers/configuration/placement/
+  "name": "eo-lab-gen",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "limits": { "cpu_ms": 30000, "subrequests": 10000 },
+  "observability": { "enabled": false },
+  "env": {
+    "us-east": {
+      "name": "eo-lab-gen-us-east",
+      "placement": { "region": "aws:us-east-1" },
+      "vars": { "BUILD": "v1", "REGION": "us-east", "LOCAL": "0" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "SALES", "class_name": "SaleDO", "script_name": "eo-lab" },
+          { "name": "BUDGETS", "class_name": "BudgetDO", "script_name": "eo-lab" },
+          { "name": "PLAIN", "class_name": "PlainDO", "script_name": "eo-lab" },
+          { "name": "PROBE", "class_name": "ProbeDO", "script_name": "eo-lab" },
+          { "name": "GUARD", "class_name": "GuardDO", "script_name": "eo-lab" }
+        ]
+      }
+    },
+    "us-west": {
+      "name": "eo-lab-gen-us-west",
+      "placement": { "region": "aws:us-west-1" },
+      "vars": { "BUILD": "v1", "REGION": "us-west", "LOCAL": "0" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "SALES", "class_name": "SaleDO", "script_name": "eo-lab" },
+          { "name": "BUDGETS", "class_name": "BudgetDO", "script_name": "eo-lab" },
+          { "name": "PLAIN", "class_name": "PlainDO", "script_name": "eo-lab" },
+          { "name": "PROBE", "class_name": "ProbeDO", "script_name": "eo-lab" },
+          { "name": "GUARD", "class_name": "GuardDO", "script_name": "eo-lab" }
+        ]
+      }
+    },
+    "eu": {
+      "name": "eo-lab-gen-eu",
+      "placement": { "region": "aws:eu-central-1" },
+      "vars": { "BUILD": "v1", "REGION": "eu", "LOCAL": "0" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "SALES", "class_name": "SaleDO", "script_name": "eo-lab" },
+          { "name": "BUDGETS", "class_name": "BudgetDO", "script_name": "eo-lab" },
+          { "name": "PLAIN", "class_name": "PlainDO", "script_name": "eo-lab" },
+          { "name": "PROBE", "class_name": "ProbeDO", "script_name": "eo-lab" },
+          { "name": "GUARD", "class_name": "GuardDO", "script_name": "eo-lab" }
+        ]
+      }
+    },
+    "asia": {
+      "name": "eo-lab-gen-asia",
+      "placement": { "region": "aws:ap-northeast-1" },
+      "vars": { "BUILD": "v1", "REGION": "asia", "LOCAL": "0" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "SALES", "class_name": "SaleDO", "script_name": "eo-lab" },
+          { "name": "BUDGETS", "class_name": "BudgetDO", "script_name": "eo-lab" },
+          { "name": "PLAIN", "class_name": "PlainDO", "script_name": "eo-lab" },
+          { "name": "PROBE", "class_name": "ProbeDO", "script_name": "eo-lab" },
+          { "name": "GUARD", "class_name": "GuardDO", "script_name": "eo-lab" }
+        ]
+      }
+    },
+    "sa": {
+      "name": "eo-lab-gen-sa",
+      "placement": { "region": "aws:sa-east-1" },
+      "vars": { "BUILD": "v1", "REGION": "sa", "LOCAL": "0" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "SALES", "class_name": "SaleDO", "script_name": "eo-lab" },
+          { "name": "BUDGETS", "class_name": "BudgetDO", "script_name": "eo-lab" },
+          { "name": "PLAIN", "class_name": "PlainDO", "script_name": "eo-lab" },
+          { "name": "PROBE", "class_name": "ProbeDO", "script_name": "eo-lab" },
+          { "name": "GUARD", "class_name": "GuardDO", "script_name": "eo-lab" }
+        ]
+      }
+    }
+  }
+}

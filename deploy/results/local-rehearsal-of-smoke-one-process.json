@@ -1,0 +1,1778 @@
+{
+ "label": "LOCAL REHEARSAL on workerd on one busy laptop. No number here is a measurement of Cloudflare",
+ "local": true,
+ "stage": "smoke",
+ "startedAt": "2026-12-25T04:50:46.695Z",
+ "stage_config": {
+  "armMinutes": 15,
+  "maxOps": 60000,
+  "objectsAwake": 25,
+  "probes": {
+   "rtt": 20,
+   "commits": 50
+  },
+  "sale": {
+   "tickets": 20000,
+   "rate": 40,
+   "seconds": 90,
+   "mix": {
+    "stock": 50,
+    "join": 20,
+    "buy": 29,
+    "addTickets": 1
+   },
+   "moves": [
+    "eu",
+    "asia",
+    "us-east"
+   ]
+  },
+  "sellOut": {
+   "tickets": 500,
+   "rate": 30,
+   "seconds": 15
+  },
+  "budget": {
+   "cents": 30000,
+   "rate": 20,
+   "seconds": 20
+  },
+  "cold": {
+   "objects": 3,
+   "idleSeconds": 45
+  },
+  "ceiling": null,
+  "skew": false,
+  "crashes": 0
+ },
+ "steps": {
+  "placement": {
+   "generators": {
+    "us-east": {
+     "colo": "local",
+     "hint": "?",
+     "ingress": "local",
+     "honoured": null
+    },
+    "us-west": {
+     "colo": "local",
+     "hint": "?",
+     "ingress": "local",
+     "honoured": null
+    },
+    "eu": {
+     "colo": "local",
+     "hint": "?",
+     "ingress": "local",
+     "honoured": null
+    },
+    "asia": {
+     "colo": "local",
+     "hint": "?",
+     "ingress": "local",
+     "honoured": null
+    },
+    "sa": {
+     "colo": "local",
+     "hint": "?",
+     "ingress": "local",
+     "honoured": null
+    }
+   },
+   "objects": {
+    "us-east": {
+     "colo": "local",
+     "hint": "?",
+     "honoured": null
+    },
+    "us-west": {
+     "colo": "local",
+     "hint": "?",
+     "honoured": null
+    },
+    "eu": {
+     "colo": "local",
+     "hint": "?",
+     "honoured": null
+    },
+    "asia": {
+     "colo": "local",
+     "hint": "?",
+     "honoured": null
+    },
+    "sa": {
+     "colo": "local",
+     "hint": "?",
+     "honoured": null
+    }
+   },
+   "tookMs": 82
+  },
+  "fanout": {
+   "calls": 24,
+   "napMs": 250,
+   "ms": 315,
+   "queues": false,
+   "lanesUsed": 30,
+   "tookMs": 340
+  },
+  "rtt": {
+   "fromWorker": {
+    "us-east": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.55,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 1,
+      "p99": 12,
+      "mean": 2.25,
+      "n": 20
+     },
+     "eu": {
+      "p50": 2,
+      "min": 0,
+      "p99": 10,
+      "mean": 2.15,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 0,
+      "p99": 3,
+      "mean": 1.25,
+      "n": 20
+     },
+     "sa": {
+      "p50": 1,
+      "min": 0,
+      "p99": 4,
+      "mean": 1.25,
+      "n": 20
+     }
+    },
+    "us-west": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.35,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 0,
+      "p99": 11,
+      "mean": 1.75,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 0,
+      "p99": 6,
+      "mean": 1.65,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.65,
+      "n": 20
+     },
+     "sa": {
+      "p50": 2,
+      "min": 0,
+      "p99": 12,
+      "mean": 2.5,
+      "n": 20
+     }
+    },
+    "eu": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.4,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.55,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.5,
+      "n": 20
+     },
+     "asia": {
+      "p50": 2,
+      "min": 0,
+      "p99": 20,
+      "mean": 2.7,
+      "n": 20
+     },
+     "sa": {
+      "p50": 2,
+      "min": 1,
+      "p99": 10,
+      "mean": 2,
+      "n": 20
+     }
+    },
+    "asia": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 6,
+      "mean": 1.7,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 2,
+      "min": 0,
+      "p99": 15,
+      "mean": 2.45,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 1,
+      "p99": 30,
+      "mean": 3.5,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 0,
+      "p99": 2,
+      "mean": 1.2,
+      "n": 20
+     },
+     "sa": {
+      "p50": 1,
+      "min": 0,
+      "p99": 4,
+      "mean": 1.25,
+      "n": 20
+     }
+    },
+    "sa": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 18,
+      "mean": 2.2,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 0,
+      "p99": 2,
+      "mean": 0.95,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 0,
+      "p99": 8,
+      "mean": 1.6,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.4,
+      "n": 20
+     },
+     "sa": {
+      "p50": 2,
+      "min": 0,
+      "p99": 25,
+      "mean": 4.3,
+      "n": 20
+     }
+    }
+   },
+   "fromObject": {
+    "us-east": {
+     "us-east": {
+      "p50": 1,
+      "min": 1,
+      "p99": 2,
+      "mean": 1.25,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.55,
+      "n": 20
+     },
+     "eu": {
+      "p50": 2,
+      "min": 1,
+      "p99": 10,
+      "mean": 2.35,
+      "n": 20
+     },
+     "asia": {
+      "p50": 2,
+      "min": 1,
+      "p99": 7,
+      "mean": 2.05,
+      "n": 20
+     },
+     "sa": {
+      "p50": 2,
+      "min": 1,
+      "p99": 16,
+      "mean": 3.2,
+      "n": 20
+     }
+    },
+    "us-west": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.75,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 0,
+      "p99": 3,
+      "mean": 1.3,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.7,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 1,
+      "p99": 3,
+      "mean": 1.55,
+      "n": 20
+     },
+     "sa": {
+      "p50": 1,
+      "min": 1,
+      "p99": 8,
+      "mean": 1.9,
+      "n": 20
+     }
+    },
+    "eu": {
+     "us-east": {
+      "p50": 2,
+      "min": 1,
+      "p99": 7,
+      "mean": 2.15,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 2,
+      "min": 0,
+      "p99": 3,
+      "mean": 1.65,
+      "n": 20
+     },
+     "eu": {
+      "p50": 2,
+      "min": 1,
+      "p99": 15,
+      "mean": 2.95,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 0,
+      "p99": 3,
+      "mean": 1.4,
+      "n": 20
+     },
+     "sa": {
+      "p50": 2,
+      "min": 1,
+      "p99": 13,
+      "mean": 2.45,
+      "n": 20
+     }
+    },
+    "asia": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 7,
+      "mean": 1.55,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 1,
+      "p99": 3,
+      "mean": 1.45,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 0,
+      "p99": 4,
+      "mean": 1.45,
+      "n": 20
+     },
+     "asia": {
+      "p50": 1,
+      "min": 0,
+      "p99": 3,
+      "mean": 1.35,
+      "n": 20
+     },
+     "sa": {
+      "p50": 1,
+      "min": 0,
+      "p99": 5,
+      "mean": 1.25,
+      "n": 20
+     }
+    },
+    "sa": {
+     "us-east": {
+      "p50": 1,
+      "min": 0,
+      "p99": 6,
+      "mean": 1.6,
+      "n": 20
+     },
+     "us-west": {
+      "p50": 1,
+      "min": 1,
+      "p99": 15,
+      "mean": 2.15,
+      "n": 20
+     },
+     "eu": {
+      "p50": 1,
+      "min": 0,
+      "p99": 3,
+      "mean": 1.4,
+      "n": 20
+     },
+     "asia": {
+      "p50": 2,
+      "min": 1,
+      "p99": 40,
+      "mean": 5.1,
+      "n": 20
+     },
+     "sa": {
+      "p50": 2,
+      "min": 0,
+      "p99": 23,
+      "mean": 3.9,
+      "n": 20
+     }
+    }
+   },
+   "tookMs": 2558
+  },
+  "commits": {
+   "byRegion": {
+    "us-east": {
+     "300": {
+      "p50": 0,
+      "p90": 2,
+      "p99": 5,
+      "mean": 0.66,
+      "n": 50
+     },
+     "20000": {
+      "p50": 0,
+      "p90": 1,
+      "p99": 2,
+      "mean": 0.34,
+      "n": 50
+     }
+    },
+    "us-west": {
+     "300": {
+      "p50": 0,
+      "p90": 1,
+      "p99": 3,
+      "mean": 0.22,
+      "n": 50
+     },
+     "20000": {
+      "p50": 0,
+      "p90": 1,
+      "p99": 7,
+      "mean": 0.6,
+      "n": 50
+     }
+    },
+    "eu": {
+     "300": {
+      "p50": 0,
+      "p90": 1,
+      "p99": 16,
+      "mean": 0.7,
+      "n": 50
+     },
+     "20000": {
+      "p50": 1,
+      "p90": 4,
+      "p99": 14,
+      "mean": 1.32,
+      "n": 50
+     }
+    },
+    "asia": {
+     "300": {
+      "p50": 0,
+      "p90": 1,
+      "p99": 8,
+      "mean": 0.52,
+      "n": 50
+     },
+     "20000": {
+      "p50": 0,
+      "p90": 1,
+      "p99": 1,
+      "mean": 0.3,
+      "n": 50
+     }
+    },
+    "sa": {
+     "300": {
+      "p50": 0,
+      "p90": 2,
+      "p99": 15,
+      "mean": 0.8,
+      "n": 50
+     },
+     "20000": {
+      "p50": 1,
+      "p90": 2,
+      "p99": 15,
+      "mean": 1.28,
+      "n": 50
+     }
+    }
+   },
+   "tookMs": 582
+  },
+  "sale: warm-up and steady load": {
+   "warmUp": {
+    "planned": 2000,
+    "sent": 2000,
+    "ok": 2000,
+    "okPerSec": 198.8466892026248,
+    "errors": {},
+    "examples": [],
+    "generatorRequestsLost": 0,
+    "lossExamples": [],
+    "stoppedByGuard": [],
+    "byRegion": {
+     "us-east": {
+      "buy": {
+       "ok": 103,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 95.76337929521195,
+       "responseP50": 75.0331134672424,
+       "responseP99": 707.8817647368646
+      },
+      "stock": {
+       "ok": 221,
+       "refused": 0,
+       "p50": 4.882612063146043,
+       "p99": 50.78536465019443,
+       "responseP50": 68.05724577527656,
+       "responseP99": 707.8817647368646
+      },
+      "join": {
+       "ok": 72,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 122.22103535717328,
+       "responseP50": 71.46010806404038,
+       "responseP99": 707.8817647368646
+      },
+      "addTickets": {
+       "ok": 4,
+       "refused": 0,
+       "p50": 6.870325497719304,
+       "p99": 46.06382281196773,
+       "responseP50": 105.57912567297119,
+       "responseP99": 582.3760797090632
+      }
+     },
+     "us-west": {
+      "stock": {
+       "ok": 209,
+       "refused": 0,
+       "p50": 4.882612063146043,
+       "p99": 43.87030743996927,
+       "responseP50": 82.72400759763477,
+       "responseP99": 707.8817647368646
+      },
+      "buy": {
+       "ok": 120,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 68.05724577527656,
+       "responseP50": 55.99086452683937,
+       "responseP99": 707.8817647368646
+      },
+      "join": {
+       "ok": 66,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 155.9884539760209,
+       "responseP50": 86.8602079775165,
+       "responseP99": 707.8817647368646
+      },
+      "addTickets": {
+       "ok": 5,
+       "refused": 0,
+       "p50": 2.997500257463346,
+       "p99": 4.882612063146043,
+       "responseP50": 26.932563174304907,
+       "responseP99": 116.40098605445074
+      }
+     },
+     "eu": {
+      "stock": {
+       "ok": 196,
+       "refused": 0,
+       "p50": 4.882612063146043,
+       "p99": 100.55154825997255,
+       "responseP50": 58.790407753181334,
+       "responseP99": 707.8817647368646
+      },
+      "buy": {
+       "ok": 115,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 95.76337929521195,
+       "responseP50": 78.78476914060452,
+       "responseP99": 707.8817647368646
+      },
+      "join": {
+       "ok": 84,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 266.7931922469038,
+       "responseP50": 58.790407753181334,
+       "responseP99": 707.8817647368646
+      },
+      "addTickets": {
+       "ok": 5,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 19.140469820528534,
+       "responseP50": 26.932563174304907,
+       "responseP99": 357.52839387850344
+      }
+     },
+     "sa": {
+      "stock": {
+       "ok": 200,
+       "refused": 0,
+       "p50": 4.882612063146043,
+       "p99": 46.06382281196773,
+       "responseP50": 58.790407753181334,
+       "responseP99": 707.8817647368646
+      },
+      "buy": {
+       "ok": 112,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 95.76337929521195,
+       "responseP50": 78.78476914060452,
+       "responseP99": 743.2758529737079
+      },
+      "join": {
+       "ok": 86,
+       "refused": 0,
+       "p50": 6.870325497719304,
+       "p99": 241.98929001986738,
+       "responseP50": 58.790407753181334,
+       "responseP99": 707.8817647368646
+      },
+      "addTickets": {
+       "ok": 2,
+       "refused": 0,
+       "p50": 14.997058942883953,
+       "p99": 19.140469820528534,
+       "responseP50": 28.27919133302015,
+       "responseP99": 707.8817647368646
+      }
+     },
+     "asia": {
+      "stock": {
+       "ok": 188,
+       "refused": 0,
+       "p50": 4.882612063146043,
+       "p99": 64.81642454788243,
+       "responseP50": 53.32463288270416,
+       "responseP99": 707.8817647368646
+      },
+      "buy": {
+       "ok": 110,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 122.22103535717328,
+       "responseP50": 82.72400759763477,
+       "responseP99": 743.2758529737079
+      },
+      "addTickets": {
+       "ok": 5,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 36.09221050074343,
+       "responseP50": 61.72992814084041,
+       "responseP99": 375.4048135724286
+      },
+      "join": {
+       "ok": 97,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 241.98929001986738,
+       "responseP50": 82.72400759763477,
+       "responseP99": 707.8817647368646
+      }
+     }
+    }
+   },
+   "load": {
+    "planned": 6000,
+    "sent": 5729,
+    "ok": 5729,
+    "okPerSec": 184.04651760472885,
+    "errors": {},
+    "examples": [],
+    "generatorRequestsLost": 0,
+    "lossExamples": [],
+    "stoppedByGuard": [],
+    "byRegion": {
+     "us-east": {
+      "stock": {
+       "ok": 542,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 189.60494073569077,
+       "responseP50": 324.28879263356316,
+       "responseP99": 1401.5574746694444
+      },
+      "buy": {
+       "ok": 346,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 230.46599049511178,
+       "responseP50": 219.49141951915408,
+       "responseP99": 1334.8166425423278
+      },
+      "join": {
+       "ok": 244,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 199.08518777247534,
+       "responseP50": 266.7931922469038,
+       "responseP99": 1545.2171158230626
+      },
+      "addTickets": {
+       "ok": 18,
+       "refused": 0,
+       "p50": 14.997058942883953,
+       "p99": 39.79166207706963,
+       "responseP50": 266.7931922469038,
+       "responseP99": 1098.1569552129638
+      }
+     },
+     "asia": {
+      "buy": {
+       "ok": 345,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 155.9884539760209,
+       "responseP50": 357.52839387850344,
+       "responseP99": 1401.5574746694444
+      },
+      "stock": {
+       "ok": 559,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 189.60494073569077,
+       "responseP50": 254.08875452086076,
+       "responseP99": 1471.6353484029166
+      },
+      "join": {
+       "ok": 238,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 209.0394471610991,
+       "responseP50": 266.7931922469038,
+       "responseP99": 1271.2539452784074
+      },
+      "addTickets": {
+       "ok": 8,
+       "refused": 0,
+       "p50": 6.870325497719304,
+       "p99": 55.99086452683937,
+       "responseP50": 503.07835413805253,
+       "responseP99": 1153.0648029736121
+      }
+     },
+     "eu": {
+      "stock": {
+       "ok": 593,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 122.22103535717328,
+       "responseP50": 324.28879263356316,
+       "responseP99": 1471.6353484029166
+      },
+      "join": {
+       "ok": 194,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 340.50323226524137,
+       "responseP50": 241.98929001986738,
+       "responseP99": 1471.6353484029166
+      },
+      "buy": {
+       "ok": 348,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 254.08875452086076,
+       "responseP50": 280.132851859249,
+       "responseP99": 1271.2539452784074
+      },
+      "addTickets": {
+       "ok": 9,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 32.73669886688746,
+       "responseP50": 141.48612605534774,
+       "responseP99": 860.4347092986886
+      }
+     },
+     "us-west": {
+      "stock": {
+       "ok": 577,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 134.74869148128354,
+       "responseP50": 294.13949445221147,
+       "responseP99": 1401.5574746694444
+      },
+      "join": {
+       "ok": 221,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 128.33208712503196,
+       "responseP50": 324.28879263356316,
+       "responseP99": 1334.8166425423278
+      },
+      "buy": {
+       "ok": 337,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 134.74869148128354,
+       "responseP50": 254.08875452086076,
+       "responseP99": 1471.6353484029166
+      },
+      "addTickets": {
+       "ok": 7,
+       "refused": 0,
+       "p50": 25.65006016600467,
+       "p99": 78.78476914060452,
+       "responseP50": 743.2758529737079,
+       "responseP99": 1153.0648029736121
+      }
+     },
+     "sa": {
+      "stock": {
+       "ok": 575,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 110.85808195661974,
+       "responseP50": 254.08875452086076,
+       "responseP99": 1401.5574746694444
+      },
+      "buy": {
+       "ok": 334,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 241.98929001986738,
+       "responseP50": 280.132851859249,
+       "responseP99": 1471.6353484029166
+      },
+      "join": {
+       "ok": 220,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 241.98929001986738,
+       "responseP50": 375.4048135724286,
+       "responseP99": 1401.5574746694444
+      },
+      "addTickets": {
+       "ok": 14,
+       "refused": 0,
+       "p50": 11.19103628744703,
+       "p99": 280.132851859249,
+       "responseP50": 134.74869148128354,
+       "responseP99": 819.461627903513
+      }
+     }
+    }
+   },
+   "topology": {
+    "epoch": 1,
+    "version": 12,
+    "leader": "Sale:sale-my2iiomf/1/leader/sa/6",
+    "nodes": [
+     {
+      "name": "Sale:sale-my2iiomf/1/leader/sa/6",
+      "region": "sa",
+      "colo": "local",
+      "instance": "0714bccf-ba0f-42e7-bece-aeaf93afbb8d",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/us-east/0",
+      "region": "us-east",
+      "colo": "local",
+      "instance": "af4e9163-9e90-45ea-a5b6-848f4c06662d",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/us-west/1",
+      "region": "us-west",
+      "colo": "local",
+      "instance": "446aad79-6c1c-4505-ab15-7a9c5ff8bf12",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/eu/2",
+      "region": "eu",
+      "colo": "local",
+      "instance": "3805774a-3944-4e64-a251-7dfd1819469c",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/asia/3",
+      "region": "asia",
+      "colo": "local",
+      "instance": "513cd35d-7a0e-429e-a355-0b46edf2b954",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/sa/4",
+      "region": "sa",
+      "colo": "local",
+      "instance": "ebc022a5-52d3-4aa3-862a-bf4c155109ae",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     }
+    ]
+   },
+   "tookMs": 41481
+  },
+  "sale: leader moves under load": {
+   "moves": [
+    {
+     "to": "eu",
+     "from": "Sale:sale-my2iiomf/1/leader/sa/6",
+     "after": "Sale:sale-my2iiomf/1/leader/eu/8",
+     "moved": true,
+     "callMs": 354,
+     "error": null,
+     "longestSilenceMs": 319,
+     "medianGapMs": 45,
+     "exclusive": {
+      "ok": 198,
+      "refused": 0,
+      "p50": 14.282913278937096,
+      "p99": 357.52839387850344,
+      "responseP50": 34.373533810231834,
+      "responseP99": 554.643885437203
+     },
+     "errors": {}
+    },
+    {
+     "to": "asia",
+     "from": "Sale:sale-my2iiomf/1/leader/us-east/9",
+     "after": "Sale:sale-my2iiomf/1/leader/asia/10",
+     "moved": true,
+     "callMs": 370,
+     "error": null,
+     "longestSilenceMs": 435,
+     "medianGapMs": 42,
+     "exclusive": {
+      "ok": 200,
+      "refused": 0,
+      "p50": 23.265360694788814,
+      "p99": 241.98929001986738,
+      "responseP50": 61.72992814084041,
+      "responseP99": 479.1222420362405
+     },
+     "errors": {}
+    },
+    {
+     "to": "us-east",
+     "from": "Sale:sale-my2iiomf/1/leader/us-east/11",
+     "after": "Sale:sale-my2iiomf/1/leader/us-east/11",
+     "moved": false,
+     "callMs": 595,
+     "error": null,
+     "longestSilenceMs": 493,
+     "medianGapMs": 41,
+     "exclusive": {
+      "ok": 200,
+      "refused": 0,
+      "p50": 14.997058942883953,
+      "p99": 141.48612605534774,
+      "responseP50": 46.06382281196773,
+      "responseP99": 674.1731092732043
+     },
+     "errors": {}
+    }
+   ],
+   "load": {
+    "planned": 10000,
+    "sent": 9782,
+    "ok": 9782,
+    "okPerSec": 186.62240537240538,
+    "errors": {},
+    "examples": [],
+    "generatorRequestsLost": 0,
+    "lossExamples": [],
+    "stoppedByGuard": [],
+    "byRegion": {
+     "us-east": {
+      "buy": {
+       "ok": 573,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 163.78787667482194,
+       "responseP50": 434.5779973117827,
+       "responseP99": 1622.4779716142157
+      },
+      "stock": {
+       "ok": 1004,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 141.48612605534774,
+       "responseP50": 456.3068971773719,
+       "responseP99": 1622.4779716142157
+      },
+      "join": {
+       "ok": 361,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 148.56043235811512,
+       "responseP50": 554.643885437203,
+       "responseP99": 1622.4779716142157
+      },
+      "addTickets": {
+       "ok": 15,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 122.22103535717328,
+       "responseP50": 528.2322718449552,
+       "responseP99": 1334.8166425423278
+      }
+     },
+     "us-west": {
+      "stock": {
+       "ok": 963,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 141.48612605534774,
+       "responseP50": 479.1222420362405,
+       "responseP99": 1622.4779716142157
+      },
+      "join": {
+       "ok": 376,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 280.132851859249,
+       "responseP50": 434.5779973117827,
+       "responseP99": 1622.4779716142157
+      },
+      "buy": {
+       "ok": 589,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 219.49141951915408,
+       "responseP50": 456.3068971773719,
+       "responseP99": 1622.4779716142157
+      },
+      "addTickets": {
+       "ok": 25,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 254.08875452086076,
+       "responseP50": 340.50323226524137,
+       "responseP99": 1471.6353484029166
+      }
+     },
+     "eu": {
+      "stock": {
+       "ok": 942,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 141.48612605534774,
+       "responseP50": 456.3068971773719,
+       "responseP99": 1622.4779716142157
+      },
+      "join": {
+       "ok": 396,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 266.7931922469038,
+       "responseP50": 528.2322718449552,
+       "responseP99": 1622.4779716142157
+      },
+      "buy": {
+       "ok": 590,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 155.9884539760209,
+       "responseP50": 456.3068971773719,
+       "responseP99": 1622.4779716142157
+      },
+      "addTickets": {
+       "ok": 27,
+       "refused": 0,
+       "p50": 24.428628729528256,
+       "p99": 134.74869148128354,
+       "responseP50": 413.8838069636026,
+       "responseP99": 1622.4779716142157
+      }
+     },
+     "asia": {
+      "buy": {
+       "ok": 545,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 134.74869148128354,
+       "responseP50": 503.07835413805253,
+       "responseP99": 1622.4779716142157
+      },
+      "stock": {
+       "ok": 1005,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 141.48612605534774,
+       "responseP50": 375.4048135724286,
+       "responseP99": 1703.6018701949265
+      },
+      "join": {
+       "ok": 386,
+       "refused": 0,
+       "p50": 11.750588101819382,
+       "p99": 340.50323226524137,
+       "responseP50": 434.5779973117827,
+       "responseP99": 1703.6018701949265
+      },
+      "addTickets": {
+       "ok": 24,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 413.8838069636026,
+       "responseP50": 324.28879263356316,
+       "responseP99": 1271.2539452784074
+      }
+     },
+     "sa": {
+      "buy": {
+       "ok": 555,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 171.97727050856307,
+       "responseP50": 434.5779973117827,
+       "responseP99": 1622.4779716142157
+      },
+      "join": {
+       "ok": 434,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 155.9884539760209,
+       "responseP50": 340.50323226524137,
+       "responseP99": 1622.4779716142157
+      },
+      "stock": {
+       "ok": 955,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 116.40098605445074,
+       "responseP50": 434.5779973117827,
+       "responseP99": 1622.4779716142157
+      },
+      "addTickets": {
+       "ok": 17,
+       "refused": 0,
+       "p50": 23.265360694788814,
+       "p99": 116.40098605445074,
+       "responseP50": 707.8817647368646,
+       "responseP99": 1401.5574746694444
+      }
+     }
+    }
+   },
+   "topology": {
+    "epoch": 1,
+    "version": 21,
+    "leader": "Sale:sale-my2iiomf/1/leader/sa/15",
+    "nodes": [
+     {
+      "name": "Sale:sale-my2iiomf/1/leader/sa/15",
+      "region": "sa",
+      "colo": "local",
+      "instance": "72302caf-ed45-4a0f-975a-481746236f41",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/us-east/0",
+      "region": "us-east",
+      "colo": "local",
+      "instance": "af4e9163-9e90-45ea-a5b6-848f4c06662d",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/us-west/1",
+      "region": "us-west",
+      "colo": "local",
+      "instance": "446aad79-6c1c-4505-ab15-7a9c5ff8bf12",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/eu/2",
+      "region": "eu",
+      "colo": "local",
+      "instance": "3805774a-3944-4e64-a251-7dfd1819469c",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/asia/3",
+      "region": "asia",
+      "colo": "local",
+      "instance": "513cd35d-7a0e-429e-a355-0b46edf2b954",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     },
+     {
+      "name": "Sale:sale-my2iiomf/1/copy/sa/4",
+      "region": "sa",
+      "colo": "local",
+      "instance": "ebc022a5-52d3-4aa3-862a-bf4c155109ae",
+      "build": "v1",
+      "alarm": true,
+      "hint": "?"
+     }
+    ]
+   },
+   "tookMs": 52561
+  },
+  "sale: audit": {
+   "audit": {
+    "consistent": true,
+    "missing": [],
+    "problems": [],
+    "pool": 15642,
+    "held": 19,
+    "taken": 5122,
+    "minted": 20783,
+    "unissued": 0,
+    "conserved": true,
+    "released": 20783,
+    "joined": 3475,
+    "notes": null,
+    "sold": 5122
+   },
+   "storage": {
+    "commits": 5,
+    "rows": 6,
+    "chars": 575329,
+    "checkpoints": 1
+   },
+   "tookMs": 3086
+  },
+  "sell-out": {
+   "load": {
+    "planned": 2250,
+    "sent": 2186,
+    "ok": 2186,
+    "okPerSec": 144.06221167787004,
+    "errors": {},
+    "examples": [],
+    "generatorRequestsLost": 0,
+    "lossExamples": [],
+    "stoppedByGuard": [],
+    "byRegion": {
+     "eu": {
+      "buy": {
+       "ok": 438,
+       "refused": 334,
+       "p50": 6.870325497719304,
+       "p99": 503.07835413805253,
+       "responseP50": 100.55154825997255,
+       "responseP99": 1210.7180431222928
+      }
+     },
+     "us-east": {
+      "buy": {
+       "ok": 437,
+       "refused": 336,
+       "p50": 6.870325497719304,
+       "p99": 100.55154825997255,
+       "responseP50": 100.55154825997255,
+       "responseP99": 1210.7180431222928
+      }
+     },
+     "us-west": {
+      "buy": {
+       "ok": 437,
+       "refused": 341,
+       "p50": 6.870325497719304,
+       "p99": 122.22103535717328,
+       "responseP50": 100.55154825997255,
+       "responseP99": 1210.7180431222928
+      }
+     },
+     "asia": {
+      "buy": {
+       "ok": 437,
+       "refused": 337,
+       "p50": 7.9532605542973105,
+       "p99": 105.57912567297119,
+       "responseP50": 105.57912567297119,
+       "responseP99": 1210.7180431222928
+      }
+     },
+     "sa": {
+      "buy": {
+       "ok": 437,
+       "refused": 338,
+       "p50": 6.870325497719304,
+       "p99": 100.55154825997255,
+       "responseP50": 100.55154825997255,
+       "responseP99": 1210.7180431222928
+      }
+     }
+    }
+   },
+   "audit": {
+    "consistent": true,
+    "missing": [],
+    "problems": [],
+    "pool": 0,
+    "held": 0,
+    "taken": 500,
+    "minted": 500,
+    "unissued": 0,
+    "conserved": true,
+    "released": 500,
+    "joined": 0,
+    "notes": null,
+    "sold": 500
+   },
+   "tookMs": 15784
+  },
+  "budget": {
+   "load": {
+    "planned": 2000,
+    "sent": 2000,
+    "ok": 2000,
+    "okPerSec": 100.05002501250625,
+    "errors": {},
+    "examples": [],
+    "generatorRequestsLost": 0,
+    "lossExamples": [],
+    "stoppedByGuard": [],
+    "byRegion": {
+     "eu": {
+      "spend": {
+       "ok": 364,
+       "refused": 0,
+       "p50": 10.15059980720819,
+       "p99": 100.55154825997255,
+       "responseP50": 21.102367977132708,
+       "responseP99": 479.1222420362405
+      },
+      "left": {
+       "ok": 33,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 36.09221050074343,
+       "responseP50": 15.746911890028152,
+       "responseP99": 434.5779973117827
+      },
+      "refill": {
+       "ok": 3,
+       "refused": 0,
+       "p50": 15.746911890028152,
+       "p99": 18.22901887669384,
+       "responseP50": 75.0331134672424,
+       "responseP99": 503.07835413805253
+      }
+     },
+     "us-east": {
+      "spend": {
+       "ok": 363,
+       "refused": 0,
+       "p50": 10.15059980720819,
+       "p99": 100.55154825997255,
+       "responseP50": 21.102367977132708,
+       "responseP99": 479.1222420362405
+      },
+      "left": {
+       "ok": 34,
+       "refused": 0,
+       "p50": 5.934845479079411,
+       "p99": 55.99086452683937,
+       "responseP50": 15.746911890028152,
+       "responseP99": 503.07835413805253
+      },
+      "refill": {
+       "ok": 3,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 28.27919133302015,
+       "responseP50": 71.46010806404038,
+       "responseP99": 134.74869148128354
+      }
+     },
+     "us-west": {
+      "spend": {
+       "ok": 354,
+       "refused": 0,
+       "p50": 10.15059980720819,
+       "p99": 100.55154825997255,
+       "responseP50": 21.102367977132708,
+       "responseP99": 528.2322718449552
+      },
+      "left": {
+       "ok": 39,
+       "refused": 0,
+       "p50": 6.870325497719304,
+       "p99": 28.27919133302015,
+       "responseP50": 14.282913278937096,
+       "responseP99": 324.28879263356316
+      },
+      "refill": {
+       "ok": 7,
+       "refused": 0,
+       "p50": 14.282913278937096,
+       "p99": 50.78536465019443,
+       "responseP50": 29.69315089967116,
+       "responseP99": 86.8602079775165
+      }
+     },
+     "asia": {
+      "spend": {
+       "ok": 372,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 100.55154825997255,
+       "responseP50": 21.102367977132708,
+       "responseP99": 503.07835413805253
+      },
+      "left": {
+       "ok": 26,
+       "refused": 0,
+       "p50": 6.870325497719304,
+       "p99": 48.367013952566126,
+       "responseP50": 23.265360694788814,
+       "responseP99": 266.7931922469038
+      },
+      "refill": {
+       "ok": 2,
+       "refused": 0,
+       "p50": 7.9532605542973105,
+       "p99": 9.206893249168425,
+       "responseP50": 12.955023382255868,
+       "responseP99": 14.997058942883953
+      }
+     },
+     "sa": {
+      "spend": {
+       "ok": 349,
+       "refused": 0,
+       "p50": 9.206893249168425,
+       "p99": 86.8602079775165,
+       "responseP50": 24.428628729528256,
+       "responseP99": 503.07835413805253
+      },
+      "left": {
+       "ok": 44,
+       "refused": 0,
+       "p50": 6.870325497719304,
+       "p99": 41.781245180923115,
+       "responseP50": 20.09749331155496,
+       "responseP99": 413.8838069636026
+      },
+      "refill": {
+       "ok": 7,
+       "refused": 0,
+       "p50": 12.955023382255868,
+       "p99": 340.50323226524137,
+       "responseP50": 61.72992814084041,
+       "responseP99": 413.8838069636026
+      }
+     }
+    }
+   },
+   "audit": {
+    "consistent": true,
+    "missing": [],
+    "problems": [],
+    "pool": 9406,
+    "held": 634,
+    "taken": 22160,
+    "minted": 32200,
+    "unissued": 0,
+    "conserved": true,
+    "granted": 32200,
+    "spent": 22160
+   },
+   "tookMs": 20609
+  },
+  "idle and cold start": {
+   "idleSeconds": 45,
+   "objects": [
+    {
+     "createMs": 28,
+     "firstCallMs": 6,
+     "afterIdleMs": 10,
+     "warmMs": 2,
+     "slept": true,
+     "alarmHeldBeforeIdle": false,
+     "colo": "local"
+    },
+    {
+     "createMs": 121,
+     "firstCallMs": 3,
+     "afterIdleMs": 14,
+     "warmMs": 1,
+     "slept": true,
+     "alarmHeldBeforeIdle": false,
+     "colo": "local"
+    },
+    {
+     "createMs": 77,
+     "firstCallMs": 2,
+     "afterIdleMs": 34,
+     "warmMs": 5,
+     "slept": true,
+     "alarmHeldBeforeIdle": false,
+     "colo": "local"
+    }
+   ],
+   "tookMs": 45639
+  },
+  "kill switch": {
+   "killMs": 164,
+   "generatorRanMs": 5503,
+   "destroyed": 6,
+   "tookMs": 5555
+  }
+ },
+ "checks": [
+  {
+   "name": "warm-up: at most 30% of calls failed",
+   "ok": true,
+   "detail": "0 of 2000 {}"
+  },
+  {
+   "name": "steady load: at most 5% of calls failed",
+   "ok": true,
+   "detail": "0 of 5729 {}"
+  },
+  {
+   "name": "load during moves: at most 30% of calls failed",
+   "ok": true,
+   "detail": "0 of 9782 {}"
+  },
+  {
+   "name": "leader moves: at least one took place",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sale: the audit is consistent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sale: pool + shares + taken == issued",
+   "ok": true,
+   "detail": "15642 + 19 + 5122 = 20783"
+  },
+  {
+   "name": "sale: no ticket was sold twice",
+   "ok": true,
+   "detail": "5122 sold, 5122 different"
+  },
+  {
+   "name": "sale: nothing was oversold",
+   "ok": true,
+   "detail": "5122 of 20783"
+  },
+  {
+   "name": "sale: every acknowledged purchase is there",
+   "ok": true,
+   "detail": "0 of 5122 missing"
+  },
+  {
+   "name": "sale: purchases",
+   "ok": true,
+   "detail": "5122 in the object, 5122 acknowledged, 0 unknown"
+  },
+  {
+   "name": "sale: joins",
+   "ok": true,
+   "detail": "3475 in the object, 3475 acknowledged, 0 unknown"
+  },
+  {
+   "name": "sell-out: at most 5% of calls failed",
+   "ok": true,
+   "detail": "0 of 2186 {}"
+  },
+  {
+   "name": "sell-out: the audit is consistent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sell-out: pool + shares + taken == issued",
+   "ok": true,
+   "detail": "0 + 0 + 500 = 500"
+  },
+  {
+   "name": "sell-out: no ticket was sold twice",
+   "ok": true,
+   "detail": "500 sold, 500 different"
+  },
+  {
+   "name": "sell-out: nothing was oversold",
+   "ok": true,
+   "detail": "500 of 500"
+  },
+  {
+   "name": "sell-out: every acknowledged purchase is there",
+   "ok": true,
+   "detail": "0 of 500 missing"
+  },
+  {
+   "name": "sell-out: purchases",
+   "ok": true,
+   "detail": "500 in the object, 500 acknowledged, 0 unknown"
+  },
+  {
+   "name": "sell-out: joins",
+   "ok": true,
+   "detail": "0 in the object, 0 acknowledged, 0 unknown"
+  },
+  {
+   "name": "sell-out: every ticket was sold",
+   "ok": true,
+   "detail": "500 of 500"
+  },
+  {
+   "name": "budget: at most 5% of calls failed",
+   "ok": true,
+   "detail": "0 of 2000 {}"
+  },
+  {
+   "name": "budget: the audit is consistent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "budget: pool + shares + taken == issued",
+   "ok": true,
+   "detail": "9406 + 634 + 22160 = 32200"
+  },
+  {
+   "name": "budget: cents spent",
+   "ok": true,
+   "detail": "22160 in the object, 22160 acknowledged, 0 unknown"
+  },
+  {
+   "name": "budget: books and state agree",
+   "ok": true,
+   "detail": "22160 taken, 22160 recorded"
+  },
+  {
+   "name": "idle objects left memory",
+   "ok": true,
+   "detail": "3 of 3"
+  },
+  {
+   "name": "kill switch: the generator stopped",
+   "ok": true,
+   "detail": "after 5503 ms of 20 s"
+  },
+  {
+   "name": "kill switch: every object is destroyed",
+   "ok": true,
+   "detail": "6 destroyed "
+  },
+  {
+   "name": "kill switch: calls are refused",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "stopped": null,
+ "minutes": 3.13915,
+ "driverRequests": 106,
+ "ok": true,
+ "code": {
+  "commit": "aca7409",
+  "changed": [
+   "deploy/ (not committed yet)"
+  ]
+ }
+}

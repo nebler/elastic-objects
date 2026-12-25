@@ -1,0 +1,7 @@
+.state/
+node_modules/
+.wrangler/
+.dev.vars*
+*.log
+# Results of a real run are committed by hand, after a look at them.
+results/raw/

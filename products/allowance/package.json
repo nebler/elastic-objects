@@ -1,0 +1,25 @@
+{
+  "name": "@elastic-objects/allowance",
+  "private": true,
+  "type": "module",
+  "description": "A prepaid allowance that several regions can spend at once, and that cannot be overspent.",
+  "exports": { ".": "./src/index.ts", "./client": "./src/client.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=2",
+    "test:sim": "vitest run --project sim --maxWorkers=2",
+    "test:workers": "vitest run --project workers --maxWorkers=2",
+    "bench": "tsx bench/compare.ts",
+    "dev": "wrangler dev --port 8830",
+    "upstream": "tsx local/upstream.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "4.20260702.1",
+    "@types/node": "24.19.5",
+    "tsx": "^4.20.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
+  }
+}

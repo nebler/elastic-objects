@@ -1,0 +1,17 @@
+# For e2e.py: one fake model on the fake model server. No provider is called.
+model_list:
+  - model_name: fake-model
+    litellm_params:
+      model: openai/fake-model
+      api_base: http://127.0.0.1:8831/v1
+      api_key: not-a-key
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.00001
+    model_info:
+      max_input_tokens: 100000
+      max_output_tokens: 4096
+litellm_settings:
+  callbacks: allowance_hook.allowance
+  num_retries: 1
+general_settings:
+  custom_auth: local_auth.who

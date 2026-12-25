@@ -1,0 +1,12 @@
+{
+  // Local use. Nothing here has been deployed.
+  "name": "allowance",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // LATENCY_SCALE injects the latency between regions: 1 is realistic, "0" is for a real network.
+  // The token comes from the environment: `wrangler dev --var ALLOWANCE_TOKEN:dev`, or a secret.
+  "vars": { "LATENCY_SCALE": "1" },
+  "durable_objects": { "bindings": [{ "name": "ALLOWANCE", "class_name": "AllowanceDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AllowanceDO"] }]
+}
